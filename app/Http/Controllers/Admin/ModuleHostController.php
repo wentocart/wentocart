@@ -96,6 +96,12 @@ class ModuleHostController extends Controller
 
     protected function render(Request $request, PluginKernel $kernel, string $vendor, string $name, string $page): InertiaResponse|HttpResponse
     {
+        // The page belongs to this extension, so its buttons may POST back to its own pages only.
+        return PageDocument::forOwner($vendor.'/'.$name, fn () => $this->renderOwned($request, $kernel, $vendor, $name, $page));
+    }
+
+    private function renderOwned(Request $request, PluginKernel $kernel, string $vendor, string $name, string $page): InertiaResponse|HttpResponse
+    {
         $kernel->boot();
         $page = strtolower($page);
         $entry = ModuleBuses::findAdminPage($vendor, $name, $page);

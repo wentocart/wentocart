@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Checkout\CheckoutContext;
 use App\Domain\Checkout\Services\CartService;
 use App\Domain\Checkout\Services\CheckoutService;
+use App\Domain\Checkout\Services\PaymentMethodEligibility;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Localization\Money;
 use App\Domain\Payment\Models\PaymentMethod;
@@ -12,6 +13,7 @@ use App\Domain\Plugin\Support\ModuleBuses;
 use App\Domain\Settings\ProductSettings;
 use App\Domain\Shipping\Models\ShippingMethod;
 use App\Http\Controllers\Controller;
+use App\Support\ShopperError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -163,14 +165,7 @@ class ShopCheckoutController extends Controller
             $context['shipping_method_id'] = $shipId;
         }
 
-        $payments = PaymentMethod::query()
-            ->where('is_enabled', true)
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get()
-            ->filter(fn (PaymentMethod $m) => $m->matchesContext($context))
-            ->values();
-        $payments = ModuleBuses::applyPaymentFilters($payments, $context);
+        $payments = app(PaymentMethodEligibility::class)->eligible($cart, $customer instanceof Customer ? $customer : null, $context);
 
         $rows = $payments->map(function (PaymentMethod $m) {
             $code = (string) ($m->code ?: $m->type ?: 'payment_'.$m->id);
@@ -335,9 +330,11 @@ class ShopCheckoutController extends Controller
         try {
             $result = $checkout->place($cart, $payload, $customer instanceof Customer ? $customer : null);
         } catch (\Throwable $e) {
+            $message = ShopperError::message($e, 'Could not place the order.');
+
             return response()->json([
-                'detail' => $e->getMessage(),
-                'message' => $e->getMessage(),
+                'detail' => $message,
+                'message' => $message,
                 'success' => false,
             ], 500);
         }

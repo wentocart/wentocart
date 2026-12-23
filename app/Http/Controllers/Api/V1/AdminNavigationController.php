@@ -27,7 +27,7 @@ class AdminNavigationController extends Controller
         }
 
         return response()->json([[
-            'id' => $row['_id'],
+            'id' => 'menu',
             'tree' => $row['tree'],
         ]]);
     }
@@ -45,7 +45,7 @@ class AdminNavigationController extends Controller
         }
 
         return response()->json([[
-            'id' => $row['_id'],
+            'id' => 'permissions',
             'permissionType' => $row['permissionType'],
             'permissions' => $row['permissions'],
         ]]);

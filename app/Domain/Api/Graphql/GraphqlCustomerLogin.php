@@ -2,17 +2,18 @@
 
 namespace App\Domain\Api\Graphql;
 
-use App\Domain\Customer\Models\Customer;
+use App\Domain\Auth\CustomerLoginFailed;
+use App\Domain\Auth\CustomerPasswordLogin;
 use GraphQL\Error\UserError;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Headless customer login for GraphQL (Shop REST API login parity).
  */
 final class GraphqlCustomerLogin
 {
+    private const ATTEMPTED = 'wento.graphql_login_attempted';
+
     /**
      * @param  array<string, mixed>  $args
      * @return array{access_token: string, token_type: string, customer: array<string, mixed>}
@@ -26,34 +27,32 @@ final class GraphqlCustomerLogin
             $device = 'graphql';
         }
 
-        $ip = (string) request()->ip();
-        $key = 'gql-customer-login:'.$ip.'|'.$email;
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw new UserError('Too many login attempts.');
+        // Security: one sign-in attempt per HTTP request. A document may hold up to 20
+        // aliased login fields, which multiplied the per-request guess budget.
+        $request = request();
+        if ($request->attributes->get(self::ATTEMPTED)) {
+            throw new UserError('Only one sign-in is allowed per request.');
         }
+        $request->attributes->set(self::ATTEMPTED, true);
 
-        if (! \App\Domain\Settings\CustomerSettings::loginEmailPassword()) {
-            throw new UserError('Email and password sign-in is turned off.');
+        // Same checks as POST /api/v1/auth/login (shared limits, email verification,
+        // SMS and TOTP/passkey second steps). GraphQL cannot run a second step.
+        try {
+            $result = CustomerPasswordLogin::attempt($email, $password, (string) $request->ip());
+        } catch (CustomerLoginFailed $e) {
+            throw new UserError($e->getMessage());
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            // An extension's customer.login.before hook refused the sign-in.
+            throw new UserError((string) (collect($e->errors())->flatten()->first() ?: 'Sign-in was refused.'));
         }
-
-        $customer = Customer::query()
-            ->inCurrentShop()
-            ->where('email', $email)
-            ->first();
-
-        if (! $customer || ! Hash::check($password, $customer->password)) {
-            RateLimiter::hit($key, 60);
-            throw new UserError('Invalid credentials.');
-        }
-        if (! $customer->is_enabled) {
-            RateLimiter::hit($key, 60);
-            throw new UserError('Account disabled.');
-        }
-        if ($customer->totp_confirmed_at || $customer->hasPasskeys()) {
+        $customer = $result['customer'];
+        if ($result['stage'] === CustomerPasswordLogin::MFA) {
             throw new UserError('MFA is required for this account. Use the REST login flow.');
         }
+        if ($result['stage'] === CustomerPasswordLogin::SMS) {
+            throw new UserError('SMS verification is required for this account. Use the REST login flow.');
+        }
 
-        RateLimiter::clear($key);
         Auth::guard('customer')->login($customer);
         $token = $customer->createToken(mb_substr($device, 0, 80));
 

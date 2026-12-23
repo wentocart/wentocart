@@ -7,6 +7,7 @@ use App\Domain\Plugin\Support\ModuleBuses;
 use App\Domain\Security\CustomerPassword;
 use App\Domain\Security\SessionRevoker;
 use App\Domain\Security\Totp;
+use App\Domain\Security\TotpGuard;
 use App\Domain\Settings\CustomerSettings;
 use App\Domain\Settings\GdprSettings;
 use App\Domain\Settings\PrivacySettings;
@@ -91,8 +92,10 @@ class AuthController extends Controller
             'extra.*' => ['nullable', 'string', 'max:500'],
             'phone_token' => ['nullable', 'string', 'max:80'],
         ], [
+            // Phone uniqueness is checked after the SMS proof below, so this step cannot be
+            // used to test whether a number is registered.
             'phone' => CustomerSettings::mobileLoginEnabled()
-                ? ['required', 'string', 'max:40', Rule::unique('customers', 'phone')->where(fn ($q) => $q->where('store_id', $home))]
+                ? ['required', 'string', 'max:40']
                 : CustomerSettings::phoneRules(),
             'date_of_birth' => match (CustomerSettings::dateOfBirthMode()) {
                 'hidden' => ['prohibited'],
@@ -126,6 +129,9 @@ class AuthController extends Controller
             if ($proof === null || $proof !== $verifiedPhone) {
                 throw ValidationException::withMessages(['phone' => 'Verify your mobile number with the SMS code first.']);
             }
+            if (Customer::query()->where('store_id', $home)->where('phone', $verifiedPhone)->exists()) {
+                throw ValidationException::withMessages(['phone' => 'This number is already registered. Sign in instead.']);
+            }
         }
         if ($first === '' && $name !== '') {
             $parts = preg_split('/\s+/', $name, 2) ?: [];
@@ -155,6 +161,7 @@ class AuthController extends Controller
         $enabled = (bool) $config['is_enabled'] && $activation === 'automatic';
         $verification = CustomerSettings::emailVerification();
 
+        \App\Domain\Auth\CustomerAuthEvents::beforeRegister((string) $data['email'], 'storefront');
         $customer = Customer::createTrusted([
             'name' => $full,
             'first_name' => $first,
@@ -171,6 +178,7 @@ class AuthController extends Controller
             'customer_group_id' => $group?->id,
             'email_verified_at' => $verification === 'disabled' ? now() : null,
         ]);
+        \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'storefront');
 
         if ($extra !== []) {
             $profile = [];
@@ -199,7 +207,7 @@ class AuthController extends Controller
         $message = $reason === 'approval'
             ? 'Your account was created and is waiting for admin approval.'
             : ($reason === 'verify'
-                ? 'Your account was created. Please verify your email before signing in.'
+                ? 'Your account was created. We sent you an email: open the link in it to verify your address, then sign in.'
                 : 'Your account was created. Please sign in.');
 
         return response()->json([
@@ -221,78 +229,25 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
-        $raw = trim((string) $request->input('email'));
-        $emailHint = strtolower(filter_var($raw, FILTER_VALIDATE_EMAIL) ? $raw : $raw);
-        $key = 'customer-login:'.$request->ip().'|'.$emailHint;
-        $emailKey = 'customer-login-email:'.$emailHint;
-        if (RateLimiter::tooManyAttempts($key, 5) || RateLimiter::tooManyAttempts($emailKey, 15)) {
-            abort(429, 'Too many login attempts.');
+        // Security: one shared check for every password sign-in (limits, toggles, enabled,
+        // email verification, which second step is owed). See CustomerPasswordLogin.
+        try {
+            $result = \App\Domain\Auth\CustomerPasswordLogin::attempt(
+                (string) $request->input('email'),
+                (string) $request->input('password'),
+                $request->ip(),
+            );
+        } catch (\App\Domain\Auth\CustomerLoginFailed $e) {
+            abort($e->status, $e->getMessage());
         }
+        $customer = $result['customer'];
 
-        $email = ModuleBuses::resolveCustomerLogin($raw);
-        $usedPhone = false;
-        if ($email === null) {
-            if (filter_var($raw, FILTER_VALIDATE_EMAIL)) {
-                $email = $raw;
-            } elseif (($canonical = CustomerSettings::canonicalPhone($raw)) && CustomerSettings::loginMobilePassword()) {
-                $found = $this->findByPhone($canonical);
-                if (! $found) {
-                    RateLimiter::hit($key, 60);
-                    RateLimiter::hit($emailKey, 60);
-                    abort(422, 'Invalid credentials.');
-                }
-                $email = $found->email;
-                $usedPhone = true;
-            } else {
-                RateLimiter::hit($key, 60);
-                RateLimiter::hit($emailKey, 60);
-                abort(422, 'Invalid credentials.');
-            }
-        }
-
-        if ($usedPhone && ! CustomerSettings::loginMobilePassword()) {
-            abort(403, 'Mobile and password sign-in is turned off.');
-        }
-        if (! $usedPhone && ! CustomerSettings::loginEmailPassword()) {
-            abort(403, 'Email and password sign-in is turned off.');
-        }
-
-        $emailKey = 'customer-login-email:'.strtolower($email);
-        $key = 'customer-login:'.$request->ip().'|'.strtolower($email);
-        if (RateLimiter::tooManyAttempts($key, 5) || RateLimiter::tooManyAttempts($emailKey, 15)) {
-            abort(429, 'Too many login attempts.');
-        }
-
-        $customer = Customer::query()
-            ->inCurrentShop()
-            ->where('email', $email)
-            ->first();
-        if (! $customer || ! Hash::check($request->input('password'), $customer->password)) {
-            RateLimiter::hit($key, 60);
-            RateLimiter::hit($emailKey, 60);
-            abort(422, 'Invalid credentials.');
-        }
-
-        if (! $customer->is_enabled) {
-            RateLimiter::hit($key, 60);
-            RateLimiter::hit($emailKey, 60);
-            abort(403, 'Account disabled.');
-        }
-
-        if (CustomerSettings::emailVerification() === 'required' && ! $customer->email_verified_at) {
-            RateLimiter::hit($key, 60);
-            RateLimiter::hit($emailKey, 60);
-            abort(403, 'Please verify your email before signing in.');
-        }
-
-        if ($customer->totp_confirmed_at || $customer->hasPasskeys()) {
+        if ($result['stage'] === \App\Domain\Auth\CustomerPasswordLogin::MFA) {
             // Fresh session id before the MFA step so a pre-login fixed
             // session id cannot ride through the MFA pending window.
             $request->session()->regenerate();
             $request->session()->put('customer.mfa_pending_id', $customer->id);
             $request->session()->put('customer.mfa_remember', (bool) $request->boolean('remember'));
-            RateLimiter::clear($key);
-            RateLimiter::clear($emailKey);
 
             return response()->json([
                 'mfa_required' => true,
@@ -301,14 +256,12 @@ class AuthController extends Controller
             ]);
         }
 
-        if (\App\Domain\Settings\CommunityFeatures::smsOtp() && filled($customer->phone)) {
+        if ($result['stage'] === \App\Domain\Auth\CustomerPasswordLogin::SMS) {
             $otp = app(\App\Domain\Auth\SmsOtp::class);
             $code = $otp->send($customer);
             $request->session()->regenerate();
             $request->session()->put('customer.sms_pending_id', $customer->id);
             $request->session()->put('customer.mfa_remember', (bool) $request->boolean('remember'));
-            RateLimiter::clear($key);
-            RateLimiter::clear($emailKey);
 
             return response()->json([
                 'sms_required' => true,
@@ -318,9 +271,8 @@ class AuthController extends Controller
         }
 
         Auth::guard('customer')->login($customer, (bool) $request->boolean('remember'));
+        app(\App\Domain\Auth\Services\CustomerImpersonationService::class)->clearMarker($request);
 
-        RateLimiter::clear($key);
-        RateLimiter::clear($emailKey);
         $this->regenerateRequestSession($request);
 
         $payload = [
@@ -346,9 +298,10 @@ class AuthController extends Controller
         $request->validate(['code' => ['required', 'string']]);
         $id = (int) $request->session()->get('customer.mfa_pending_id');
         $customer = Customer::query()->find($id);
-        if (! $customer || ! $customer->totp_secret || ! Totp::verify((string) $customer->totp_secret, $request->string('code')->toString())) {
+        if (! $customer || ! $customer->totp_confirmed_at) {
             abort(422, 'Invalid authenticator code.');
         }
+        $this->checkTotp($customer, $request->string('code')->toString());
 
         Auth::guard('customer')->login($customer, (bool) $request->session()->get('customer.mfa_remember'));
         $request->session()->forget(['customer.mfa_pending_id', 'customer.mfa_remember']);
@@ -377,18 +330,23 @@ class AuthController extends Controller
             ->inCurrentShop()
             ->where('email', trim((string) $request->input('email')))
             ->first();
-        if (! $customer || ! $customer->is_enabled || ! filled($customer->phone)) {
-            return response()->json(['ok' => true]);
-        }
-
+        // Security: same body whether or not the email has an account with a phone. The old
+        // reply only carried sms_required for real accounts, which listed them.
         $otp = app(\App\Domain\Auth\SmsOtp::class);
-        $code = $otp->send($customer);
-        $request->session()->put('customer.sms_pending_id', $customer->id);
-        $request->session()->put('customer.mfa_remember', (bool) $request->boolean('remember'));
+        $code = null;
+        if (! $customer || ! $customer->is_enabled || ! filled($customer->phone)) {
+            // Drop any earlier pending login so a stale code cannot complete this one.
+            $request->session()->forget('customer.sms_pending_id');
+        } else {
+            $code = $otp->send($customer);
+            $request->session()->put('customer.sms_pending_id', $customer->id);
+            $request->session()->put('customer.mfa_remember', (bool) $request->boolean('remember'));
+        }
 
         return response()->json([
             'ok' => true,
             'sms_required' => true,
+            // local/testing only (SmsOtp::revealInResponse); never set in production.
             'sandbox_code' => $otp->revealInResponse() ? $code : null,
         ]);
     }
@@ -405,8 +363,31 @@ class AuthController extends Controller
         if (! $customer || ! app(\App\Domain\Auth\SmsOtp::class)->verify($customer, $request->string('code')->toString())) {
             abort(422, 'Invalid SMS code.');
         }
+        $remember = (bool) $request->session()->get('customer.mfa_remember');
+        $request->session()->forget('customer.sms_pending_id');
 
-        Auth::guard('customer')->login($customer, (bool) $request->session()->get('customer.mfa_remember'));
+        // Security: /auth/sms/send starts a pending login from an email alone, so the
+        // SMS code may be the only thing proven here. Apply the same gates as the
+        // password login: enabled account, email verification, and TOTP/passkey.
+        if (! $customer->is_enabled) {
+            abort(403, 'Account disabled.');
+        }
+        if (CustomerSettings::emailVerification() === 'required' && ! $customer->email_verified_at) {
+            abort(403, 'Please verify your email before signing in.');
+        }
+        if ($customer->totp_confirmed_at || $customer->hasPasskeys()) {
+            $request->session()->regenerate();
+            $request->session()->put('customer.mfa_pending_id', $customer->id);
+            $request->session()->put('customer.mfa_remember', $remember);
+
+            return response()->json([
+                'mfa_required' => true,
+                'passkey_available' => $customer->hasPasskeys(),
+                'customer' => null,
+            ]);
+        }
+
+        Auth::guard('customer')->login($customer, $remember);
         $request->session()->forget(['customer.sms_pending_id', 'customer.mfa_remember']);
         $this->regenerateRequestSession($request);
 
@@ -437,16 +418,16 @@ class AuthController extends Controller
         }
         RateLimiter::hit($key, 3600);
 
+        // Security: the answer must not say whether the number has an account. A login
+        // code is only sent to an enabled account (nothing else could use it); for any
+        // other number the caller gets the same "ok". A register code is sent either way;
+        // "already registered" is only reported after the code proves the number is theirs.
         $customer = $this->findByPhone($phone);
-        if ($data['purpose'] === 'login' && (! $customer || ! $customer->is_enabled)) {
-            throw ValidationException::withMessages(['phone' => 'No account is registered with this number.']);
-        }
-        if ($data['purpose'] === 'register' && $customer) {
-            throw ValidationException::withMessages(['phone' => 'This number is already registered. Sign in instead.']);
-        }
-
         $otp = app(\App\Domain\Auth\SmsOtp::class);
-        $code = $otp->sendTo($data['purpose'], $phone, $data['purpose']);
+        $code = null;
+        if ($data['purpose'] !== 'login' || ($customer && $customer->is_enabled)) {
+            $code = $otp->sendTo($data['purpose'], $phone, $data['purpose']);
+        }
 
         return response()->json([
             'ok' => true,
@@ -543,6 +524,7 @@ class AuthController extends Controller
         }
 
         Auth::guard('customer')->login($customer, (bool) $request->boolean('remember'));
+        app(\App\Domain\Auth\Services\CustomerImpersonationService::class)->clearMarker($request);
         RateLimiter::clear($key);
         $this->regenerateRequestSession($request);
 
@@ -555,8 +537,13 @@ class AuthController extends Controller
         if (! $customer) {
             abort(401);
         }
+        // Security: once confirmed, the secret is never shown again. Turn the
+        // authenticator off (with a current code) before setting up a new one.
+        if ($customer->totp_confirmed_at) {
+            abort(409, 'An authenticator app is already set up. Turn it off before adding a new one.');
+        }
         if (! $customer->totp_secret) {
-            $customer->forceFill(['totp_secret' => Totp::secret()])->save();
+            $customer->forceFill(['totp_secret' => Totp::secret(), 'totp_last_step' => null])->save();
         }
         $issuer = (string) config('wento.name', config('app.name'));
 
@@ -570,9 +557,13 @@ class AuthController extends Controller
     {
         $request->validate(['code' => ['required', 'string']]);
         $customer = $request->user('customer');
-        if (! $customer || ! $customer->totp_secret || ! Totp::verify((string) $customer->totp_secret, $request->string('code')->toString())) {
+        if (! $customer || ! $customer->totp_secret) {
             abort(422, 'Invalid authenticator code.');
         }
+        if ($customer->totp_confirmed_at) {
+            abort(409, 'An authenticator app is already set up.');
+        }
+        $this->checkTotp($customer, $request->string('code')->toString());
         $customer->forceFill(['totp_confirmed_at' => now()])->save();
 
         return response()->json(['customer' => $customer->fresh()->toStorefrontArray()]);
@@ -582,12 +573,27 @@ class AuthController extends Controller
     {
         $request->validate(['code' => ['required', 'string']]);
         $customer = $request->user('customer');
-        if (! $customer || ! $customer->totp_secret || ! Totp::verify((string) $customer->totp_secret, $request->string('code')->toString())) {
+        if (! $customer || ! $customer->totp_secret) {
             abort(422, 'Invalid authenticator code.');
         }
-        $customer->forceFill(['totp_secret' => null, 'totp_confirmed_at' => null])->save();
+        $this->checkTotp($customer, $request->string('code')->toString());
+        $customer->forceFill(['totp_secret' => null, 'totp_confirmed_at' => null, 'totp_last_step' => null])->save();
 
         return response()->json(['customer' => $customer->fresh()->toStorefrontArray()]);
+    }
+
+    /**
+     * Per-account limit + replay-safe TOTP check. Messages stay generic.
+     */
+    private function checkTotp(Customer $customer, string $code): void
+    {
+        $result = TotpGuard::attempt($customer, $code);
+        if ($result === TotpGuard::LOCKED) {
+            abort(429, 'Too many attempts. Wait a few minutes and try again.');
+        }
+        if ($result !== TotpGuard::OK) {
+            abort(422, 'Invalid authenticator code.');
+        }
     }
 
     public function passkeyRegisterOptions(Request $request): JsonResponse
@@ -647,11 +653,22 @@ class AuthController extends Controller
     {
         $customer = $request->user('customer');
         if (! $customer) {
-            return response()->json(['customer' => null]);
+            return response()->json(['customer' => null, 'impersonation' => ['active' => false]]);
         }
 
+        $impersonatorId = $request->hasSession() ? (int) $request->session()->get('impersonator_admin_id', 0) : 0;
+        $impersonation = $impersonatorId > 0
+            ? [
+                'active' => true,
+                'admin_id' => $impersonatorId,
+                'stop_url' => '/api/v1/account/stop-impersonation',
+                'banner' => \App\Domain\Plugin\Support\ModuleBuses::impersonationBanner($customer, $impersonatorId),
+            ]
+            : ['active' => false];
+
         return response()->json(['customer' => $customer->toStorefrontArray() + [
-            'impersonating' => (bool) $request->session()->get('impersonator_admin_id'),
+            'impersonating' => $impersonatorId > 0,
+            'impersonation' => $impersonation,
         ]]);
     }
 
@@ -660,6 +677,15 @@ class AuthController extends Controller
         $request->validate(['email' => ['required', 'email']]);
 
         Password::broker('customers')->sendResetLink($request->only('email'));
+
+        return response()->json(['ok' => true]);
+    }
+
+    /** Resend the verification link. Always answers ok, so it does not reveal which emails have accounts. */
+    public function resendVerification(Request $request): JsonResponse
+    {
+        $request->validate(['email' => ['required', 'email', 'max:255']]);
+        app(\App\Domain\Customer\Services\CustomerEmailVerification::class)->resendTo((string) $request->input('email'));
 
         return response()->json(['ok' => true]);
     }

@@ -21,6 +21,7 @@ import {
 } from '../../../ui';
 import Editor from '../../../ui/Editor';
 import { catalogImageUrl } from '../../../lib/catalogMedia';
+import { confirmDialog, notify } from '../../../ui';
 
 const TRANSLATABLE_FIELDS = [
     'name',
@@ -318,12 +319,12 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                 type="button"
                                 className={cx(ui.rowActionsBtn, 'text-red-600 hover:bg-red-50 hover:text-red-700')}
                                 aria-label={t('admin.common.delete', 'Delete')}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (assigned > 0) {
-                                        window.alert(`This brand is currently assigned to ${assigned} product${assigned === 1 ? '' : 's'}. Please reassign these products before deleting the brand.`);
+                                        notify('warning', t('admin.brands.delete_blocked', 'This brand is assigned to {count} product(s). Reassign them before deleting the brand.', { count: assigned }));
                                         return;
                                     }
-                                    if (window.confirm(`Delete “${brand.name}”?`)) {
+                                    if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: brand.name }))) {
                                         if (isMultivendor && multivendor.deletePath) {
                                             router.delete(multivendor.deletePath, { preserveScroll: true });
                                             return;
@@ -346,11 +347,11 @@ export default function Form({ brand, countries = [], multivendor = null }) {
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>General</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.general', 'General')}</h2>
                         </div>
                         <div className="grid gap-3">
                             <LocalizedField
-                                label="Brand name"
+                                label={t('admin.brands.brand_name', 'Brand name')}
                                 required
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
@@ -362,11 +363,11 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                     invalid={!!errorForField('name')}
                                     value={valueForField('name')}
                                     onChange={(e) => setTranslationField('name', e.target.value)}
-                                    placeholder="e.g. Acme"
+                                    placeholder={t('admin.brands.e_g_acme', 'e.g. Acme')}
                                 />
                             </LocalizedField>
                             <LocalizedField
-                                label="Description"
+                                label={t('admin.customer_groups.description', 'Description')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={setSelectedLanguage}
@@ -379,10 +380,10 @@ export default function Form({ brand, countries = [], multivendor = null }) {
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Contact</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.contact', 'Contact')}</h2>
                         </div>
                         <div className={ui.fieldGrid}>
-                            <Field label="Contact email" error={form.errors.email}>
+                            <Field label={t('admin.brands.contact_email', 'Contact email')} error={form.errors.email}>
                                 <Input
                                     wide
                                     type="email"
@@ -391,10 +392,10 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                     onChange={(e) => form.setData('email', e.target.value)}
                                 />
                             </Field>
-                            <Field label="Contact phone" error={form.errors.phone}>
+                            <Field label={t('admin.theme_settings.top_bar_phone', 'Contact phone')} error={form.errors.phone}>
                                 <Input wide invalid={!!form.errors.phone} value={form.data.phone} onChange={(e) => form.setData('phone', e.target.value)} />
                             </Field>
-                            <Field label="Website" error={form.errors.website}>
+                            <Field label={t('admin.suppliers.website', 'Website')} error={form.errors.website}>
                                 <Input
                                     wide
                                     type="url"
@@ -458,7 +459,7 @@ export default function Form({ brand, countries = [], multivendor = null }) {
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Social media</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.brands.social_media', 'Social media')}</h2>
                         </div>
                         <div className={ui.fieldGrid}>
                             {[
@@ -489,12 +490,12 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                         </div>
                         <div className="grid gap-3">
                             <LocalizedField
-                                label="Slug / SEO URL"
+                                label={t('admin.brands.slug_seo_url', 'Slug / SEO URL')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={setSelectedLanguage}
                                 error={errorForField('slug')}
-                                hint="Auto-generated from the name. You can edit it."
+                                hint={t('admin.brands.auto_generated_from_name', 'Auto-generated from the name. You can edit it.')}
                             >
                                 <div className={ui.row}>
                                     <Input
@@ -509,7 +510,7 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                 </div>
                             </LocalizedField>
                             <LocalizedField
-                                label="Meta title"
+                                label={t('admin.brands.meta_title', 'Meta title')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={setSelectedLanguage}
@@ -519,7 +520,7 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                 <p className={`${ui.muted} text-right mt-1`}>{(valueForField('meta_title') || '').length} / 60 characters</p>
                             </LocalizedField>
                             <LocalizedField
-                                label="Meta description"
+                                label={t('admin.brands.meta_description', 'Meta description')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={setSelectedLanguage}
@@ -529,7 +530,7 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                 <p className={`${ui.muted} text-right mt-1`}>{(valueForField('meta_description') || '').length} / 160 characters</p>
                             </LocalizedField>
                             <LocalizedField
-                                label="Meta keywords"
+                                label={t('admin.brands.meta_keywords', 'Meta keywords')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={setSelectedLanguage}
@@ -539,7 +540,7 @@ export default function Form({ brand, countries = [], multivendor = null }) {
                                     wide
                                     value={valueForField('meta_keywords')}
                                     onChange={(e) => setTranslationField('meta_keywords', e.target.value)}
-                                    placeholder="e.g. coffee, espresso, home appliances"
+                                    placeholder={t('admin.brands.e_g_coffee_espresso_home_appliances', 'e.g. coffee, espresso, home appliances')}
                                 />
                                 <p className={ui.fieldHint}>
                                     Optional. Add related search terms separated by commas. Example: coffee, wholesale, B2B. You can leave this blank.
@@ -603,14 +604,14 @@ export default function Form({ brand, countries = [], multivendor = null }) {
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Status</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.status', 'Status')}</h2>
                         </div>
                         <Checkbox
-                            label="Enabled"
+                            label={t('admin.common.enabled', 'Enabled')}
                             checked={!!form.data.is_enabled}
                             onChange={(e) => form.setData('is_enabled', e.target.checked)}
                         />
-                        <p className={`${ui.metaK} mt-2`}>Disabled brands cannot be newly assigned to products. Existing product assignments are kept.</p>
+                        <p className={`${ui.metaK} mt-2`}>{t('admin.brands.disabled_brands_cannot_be_newly_assigned_to_prod', 'Disabled brands cannot be newly assigned to products. Existing product assignments are kept.')}</p>
                     </section>
 
                     <section className={ui.sectionCard}>

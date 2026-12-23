@@ -46,12 +46,12 @@ class AdminCatalogProductsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'sku', 'name', 'type', 'price', 'stock_qty', 'is_enabled', 'created_at',
             ]);
             foreach ($rows as $p) {
                 $tr = $p->translation($locale);
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $p->id,
                     (string) $p->sku,
                     (string) ($tr?->name ?? ''),

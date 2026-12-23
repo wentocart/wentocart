@@ -26,12 +26,13 @@ return [
     ],
 
     'providers' => [
+        // enabled-eloquent: eloquent, but a disabled account loses its session on the next request.
         'customers' => [
-            'driver' => 'eloquent',
+            'driver' => 'enabled-eloquent',
             'model' => Customer::class,
         ],
         'admins' => [
-            'driver' => 'eloquent',
+            'driver' => 'enabled-eloquent',
             'model' => Admin::class,
         ],
     ],

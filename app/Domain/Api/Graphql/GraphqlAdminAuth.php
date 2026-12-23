@@ -5,7 +5,6 @@ namespace App\Domain\Api\Graphql;
 use App\Models\Admin;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Laravel\Sanctum\PersonalAccessToken;
 
 /**
  * Optional Bearer token auth for admin GraphQL (Integration token parity).
@@ -24,13 +23,12 @@ final class GraphqlAdminAuth
         // Bearer Integration tokens take precedence (parity + IP allowlists).
         Auth::guard('admin')->logout();
 
-        $access = PersonalAccessToken::findToken($plain);
+        // Security: same lifetime checks as the Sanctum guard and GraphqlCustomerAuth:
+        // the token's own expires_at and the global sanctum.expiration.
+        $access = GraphqlCustomerAuth::validToken($plain);
         $user = $access?->tokenable;
         if ($user instanceof Admin && $access) {
             if (! $user->is_enabled) {
-                return;
-            }
-            if ($access->expires_at !== null && $access->expires_at->isPast()) {
                 return;
             }
             if (! IntegrationTokenAllowlist::allows($access, $request->ip())) {

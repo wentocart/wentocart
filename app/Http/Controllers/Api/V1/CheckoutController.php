@@ -7,6 +7,7 @@ use App\Domain\Checkout\CheckoutContext;
 use App\Domain\Checkout\Services\CartRecoveryService;
 use App\Domain\Checkout\Services\CartService;
 use App\Domain\Checkout\Services\CheckoutService;
+use App\Domain\Checkout\Services\PaymentMethodEligibility;
 use App\Domain\Localization\Money;
 use App\Domain\Order\Models\Order;
 use App\Domain\Payment\Models\PaymentMethod;
@@ -20,6 +21,7 @@ use App\Domain\Settings\OrderSettings;
 use App\Domain\Settings\ProductSettings;
 use App\Domain\Shipping\Models\ShippingMethod;
 use App\Domain\Shipping\ShippingCarrierRegistry;
+use App\Domain\Security\ShopperPayload;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +38,7 @@ class CheckoutController extends Controller
         $methodId = (int) $request->input('shipping_method_id', 0);
         if ($methodId > 0) {
             $method = ShippingMethod::query()->where('is_enabled', true)->find($methodId);
-            $shippingAmount = $method ? $carts->quoteShipping($cart, $method, $request->input('country_code')) : 0.0;
+            $shippingAmount = $method ? $carts->quoteShippingInDefault($cart, $method, $request->input('country_code')) : 0.0;
         }
         $totals = $carts->summary(
             $cart,
@@ -202,7 +204,7 @@ class CheckoutController extends Controller
     public function removeItem(Request $request, CartService $carts, int $item): JsonResponse
     {
         $cart = $carts->current($request->user('customer'));
-        $cart->items()->where('id', $item)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->where('id', $item));
 
         return $this->cart($request, $carts);
     }
@@ -302,28 +304,10 @@ class CheckoutController extends Controller
             ->values()
             ->all();
 
-        $payments = PaymentMethod::query()
-            ->where('is_enabled', true)
-            ->where(function ($query) use ($sellerIds) {
-                $query->whereNull('seller_id');
-                if ($sellerIds !== []) {
-                    $query->orWhereIn('seller_id', $sellerIds);
-                }
-            })
-            ->orderBy('position')->get()
-            ->filter(fn (PaymentMethod $m) => $m->matchesContext($context))
-            ->values();
-        $payments = $payments->filter(function (PaymentMethod $m) use ($customer) {
-            if (\App\Domain\Customer\Services\NetTerms::isInvoice($m)) {
-                return \App\Domain\Customer\Services\NetTerms::eligible($customer);
-            }
-
-            return true;
-        })->values();
-        $payments = ModuleBuses::applyPaymentFilters($payments, $context);
-        $payments = $payments->filter(fn (PaymentMethod $m) => ExtensionRuntime::isActive(data_get($m->config, 'extension')))->values();
+        $payments = app(PaymentMethodEligibility::class)->eligible($cart, $customer, $context);
         $payments = $payments->map(function (PaymentMethod $method) {
-            $row = $method->toArray();
+            // Public fields only: config holds gateway secrets (decrypted by its cast).
+            $row = $method->only(['id', 'code', 'name', 'description', 'driver', 'position', 'seller_id']);
             $row['name'] = $method->textForLocale('name');
             $row['description'] = $method->textForLocale('description');
 
@@ -358,7 +342,7 @@ class CheckoutController extends Controller
             if ($isCarrier && $registry->isAsyncDriver($driver) && ! $syncCarriers) {
                 $cached = $registry->getCachedQuote($driver, $method, $cartSubtotal, $cartWeight, $context);
                 if ($cached !== null) {
-                    $row['price'] = round($cached, 2);
+                    $row['price'] = $method->filteredRate(round($cached, 2), $cartSubtotal, $cartWeight, $context);
                     $row['calculating'] = false;
                 } else {
                     $row['price'] = (float) $method->price;
@@ -387,9 +371,18 @@ class CheckoutController extends Controller
             return $row;
         })->values();
 
+        // Notice for extensions (analytics, carrier logs): the rates this shopper was offered. Read-only.
+        \App\Support\Hooks\HookManager::fire('action.shipping.rates.collect', [
+            'cart_id' => (int) $cart->id,
+            'currency' => (string) ($context['currency_code'] ?? ''),
+            'destination' => \App\Domain\Shipping\ShippingQuoteContext::enrich($context)['destination'] ?? [],
+            'rates' => $quoted->map(fn (array $r) => ['id' => (int) ($r['id'] ?? 0), 'code' => (string) ($r['code'] ?? ''), 'name' => (string) ($r['name'] ?? ''), 'price' => (float) ($r['price'] ?? 0), 'calculating' => (bool) ($r['calculating'] ?? false)])->all(),
+        ]);
+
         return response()->json([
             'payment_methods' => $payments,
             'shipping_methods' => $quoted,
+            'seller_packages' => app(\App\Domain\Checkout\Services\CartShippingSplitter::class)->sellerPackages($cart, $context),
             'express_checkout' => [
                 'apple_pay_ready' => true,
                 'google_pay_ready' => true,
@@ -478,21 +471,32 @@ class CheckoutController extends Controller
         ]);
     }
 
-    public function place(Request $request, CartService $carts, CheckoutService $checkout): JsonResponse
+    /**
+     * Shop rules every way of placing an order must pass: catalog-only mode, whether guests may order,
+     * and the cart size limit. Returns an error response, or null when the order may go ahead.
+     */
+    protected function checkoutRefusal(?\App\Domain\Customer\Models\Customer $customer, \App\Domain\Checkout\Models\Cart $cart, CartService $carts): ?JsonResponse
     {
         if (ProductSettings::catalogMode()) {
             return response()->json(['message' => 'This shop is catalog-only.'], 422);
         }
-
-        $customer = $request->user('customer');
         if (! $customer && ! CustomerSettings::guestCheckout() && ! CustomerSettings::registrationEnabled()) {
             return response()->json([
                 'message' => 'An account is required to place an order. Registration is closed, so sign in if you already have an account.',
             ], 422);
         }
-
-        $cart = $carts->current($customer);
         $carts->assertCartWithinLimit($cart);
+
+        return null;
+    }
+
+    public function place(Request $request, CartService $carts, CheckoutService $checkout): JsonResponse
+    {
+        $customer = $request->user('customer');
+        $cart = $carts->current($customer);
+        if ($refusal = $this->checkoutRefusal($customer, $cart, $carts)) {
+            return $refusal;
+        }
         $cart->load('items.product');
         $requiresShipping = $cart->items->contains(fn ($item) => $item->product?->requiresShipping());
         $pickup = false;
@@ -519,23 +523,27 @@ class CheckoutController extends Controller
             'billing_address.city' => ['required_with:billing_address', 'string'],
             'billing_address.country_code' => ['required_with:billing_address', 'string'],
             'customer_note' => $noteRule,
+            'po_number' => ['nullable', 'string', 'max:80'],
             'accept_terms' => CartCheckoutSettings::termsRequired() ? ['accepted'] : ['nullable'],
             'payment_proof' => ['nullable', 'array'],
             'session_token' => ['nullable', 'string', 'max:64'],
             'shipping_selections' => ['nullable', 'array'],
             'shipping_selections.*.cart_item_id' => ['required_with:shipping_selections', 'integer'],
             'shipping_selections.*.shipping_method_id' => ['required_with:shipping_selections', 'integer'],
+            'seller_shipping_selections' => ['nullable', 'array'],
             'create_account' => ['nullable', 'boolean'],
             'password' => (! $customer && ! CustomerSettings::guestCheckout())
                 ? CustomerPassword::rules()
                 : ['nullable', 'string'],
         ] + PaymentContext::validationRules();
 
+        $hasPerPackageShipping = ! empty($request->input('seller_shipping_selections')) || ! empty($request->input('shipping_selections'));
+
         if ($requiresShipping && $pickup) {
-            $rules['shipping_method_id'] = ['required', 'integer'];
+            $rules['shipping_method_id'] = [$hasPerPackageShipping ? 'nullable' : 'required', 'integer'];
             $rules['shipping_address'] = ['nullable', 'array'];
         } elseif ($needShippingAddress) {
-            $rules['shipping_method_id'] = ['required', 'integer'];
+            $rules['shipping_method_id'] = [$hasPerPackageShipping ? 'nullable' : 'required', 'integer'];
             $rules['shipping_address'] = ['required', 'array'];
             $rules['shipping_address.first_name'] = ['required', 'string'];
             $rules['shipping_address.last_name'] = ['nullable', 'string'];
@@ -543,7 +551,7 @@ class CheckoutController extends Controller
             $rules['shipping_address.city'] = ['required', 'string'];
             $rules['shipping_address.country_code'] = ['required', 'string'];
         } elseif ($requiresShipping) {
-            $rules['shipping_method_id'] = ['required', 'integer'];
+            $rules['shipping_method_id'] = [$hasPerPackageShipping ? 'nullable' : 'required', 'integer'];
             $rules['shipping_address'] = ['nullable', 'array'];
         } else {
             $rules['shipping_method_id'] = ['nullable', 'integer'];
@@ -557,6 +565,11 @@ class CheckoutController extends Controller
             CustomerSettings::addressFieldValidation('billing_address', is_string($billCountry) ? $billCountry : null, $needBilling),
             CustomerSettings::addressFieldValidation('shipping_address', is_string($shipCountry) ? $shipCountry : null, $needShippingAddress),
         );
+
+        $chosenPayment = PaymentMethod::query()->find((int) $request->input('payment_method_id', 0));
+        if ($chosenPayment && \App\Domain\Customer\Services\NetTerms::requiresPoNumber($chosenPayment)) {
+            $rules['po_number'] = ['required', 'string', 'max:80'];
+        }
 
         $data = $request->validate($rules, array_merge(
             CustomerSettings::addressValidationMessages('billing_address'),
@@ -607,13 +620,94 @@ class CheckoutController extends Controller
             'checkout_lifecycle' => $result['checkout_lifecycle'] ?? 'order_first',
             'session_token' => $result['session_token'] ?? null,
             'customer' => $signedIn?->toStorefrontArray(),
-            'order' => $result['order'],
-            'orders' => $result['orders'] ?? (($result['order'] ?? null) ? [$result['order']] : []),
+            'order' => ShopperPayload::clean($result['order']),
+            'orders' => ShopperPayload::clean($result['orders'] ?? (($result['order'] ?? null) ? [$result['order']] : [])),
             'checkout_reference' => $result['order']->number ?? ($result['checkout_group']->reference ?? null),
-            'checkout_group' => $result['checkout_group'] ?? null,
-            'payment' => $result['payment']->toArray(),
-            'seller_orders' => $result['seller_orders'] ?? [],
+            'checkout_group' => ShopperPayload::clean($result['checkout_group'] ?? null),
+            'payment' => ShopperPayload::clean($result['payment']->toArray()),
+            'seller_orders' => ShopperPayload::clean($result['seller_orders'] ?? []),
         ], $status);
+    }
+
+    public function expressQuote(Request $request, CartService $carts): JsonResponse
+    {
+        $data = $request->validate([
+            'shipping_address' => ['nullable', 'array'],
+            'shipping_address.country_code' => ['nullable', 'string', 'max:2'],
+            'shipping_address.state' => ['nullable', 'string', 'max:32'],
+            'shipping_method_id' => ['nullable', 'integer'],
+        ]);
+
+        $customer = $request->user('customer');
+        $cart = $carts->current($customer);
+        $country = $data['shipping_address']['country_code'] ?? null;
+        $region = $data['shipping_address']['state'] ?? null;
+        $method = ! empty($data['shipping_method_id'])
+            ? ShippingMethod::query()->where('is_enabled', true)->find((int) $data['shipping_method_id'])
+            : null;
+        $shippingAmount = $carts->quoteShippingInDefault($cart, $method, is_string($country) ? $country : null);
+        $summary = $carts->summary(
+            $cart,
+            $shippingAmount,
+            is_string($country) ? $country : null,
+            is_string($region) ? $region : null,
+            $customer,
+            null,
+            true,
+            $method,
+        );
+
+        return response()->json([
+            'quote' => $summary,
+            'seller_packages' => app(\App\Domain\Checkout\Services\CartShippingSplitter::class)->sellerPackages(
+                $cart,
+                CheckoutContext::fromCart($cart, $customer, $request)
+            ),
+        ]);
+    }
+
+    public function expressPlace(Request $request, CartService $carts, CheckoutService $checkout): JsonResponse
+    {
+        $data = $request->validate([
+            'wallet_type' => ['required', 'string', 'in:apple_pay,google_pay,express_wallet'],
+            'payment_token' => ['required', 'string', 'max:4096'],
+            'email' => ['required', 'email'],
+            'payment_method_id' => ['required', 'integer'],
+            'shipping_method_id' => ['nullable', 'integer'],
+            'seller_shipping_selections' => ['nullable', 'array'],
+            'billing_address' => ['nullable', 'array'],
+            'shipping_address' => ['nullable', 'array'],
+            'po_number' => ['nullable', 'string', 'max:80'],
+            // Express wallets pay in one tap, but the shop's terms still have to be accepted.
+            'accept_terms' => CartCheckoutSettings::termsRequired() ? ['accepted'] : ['nullable'],
+        ]);
+
+        $data['payment_context'] = PaymentContext::normalize([
+            'wallet_type' => $data['wallet_type'],
+            'payment_token' => $data['payment_token'],
+        ]);
+        if (empty($data['billing_address']) && ! empty($data['shipping_address'])) {
+            $data['billing_address'] = $data['shipping_address'];
+        }
+        if (empty($data['shipping_address']) && ! empty($data['billing_address'])) {
+            $data['shipping_address'] = $data['billing_address'];
+        }
+
+        $customer = $request->user('customer');
+        $cart = $carts->current($customer);
+        if ($refusal = $this->checkoutRefusal($customer, $cart, $carts)) {
+            return $refusal;
+        }
+        $result = $checkout->place($cart, $data, $customer);
+
+        return response()->json([
+            'wallet_type' => $data['wallet_type'],
+            'checkout_lifecycle' => $result['checkout_lifecycle'] ?? 'order_first',
+            'order' => ShopperPayload::clean($result['order']),
+            'orders' => ShopperPayload::clean($result['orders'] ?? (($result['order'] ?? null) ? [$result['order']] : [])),
+            'payment' => ShopperPayload::clean($result['payment']->toArray()),
+            'seller_orders' => ShopperPayload::clean($result['seller_orders'] ?? []),
+        ], ($result['order'] ?? null) ? 201 : 200);
     }
 
     public function finalize(Request $request, \App\Domain\Payment\Services\PaymentCheckoutService $payments): JsonResponse
@@ -628,9 +722,9 @@ class CheckoutController extends Controller
         return response()->json([
             'checkout_lifecycle' => $result['checkout_lifecycle'] ?? 'payment_first',
             'session_token' => $result['session_token'] ?? $data['session_token'],
-            'order' => $result['order'],
-            'payment' => is_array($result['payment'] ?? null) ? $result['payment'] : [],
-            'seller_orders' => $result['seller_orders'] ?? [],
+            'order' => ShopperPayload::clean($result['order'] ?? null),
+            'payment' => ShopperPayload::clean(is_array($result['payment'] ?? null) ? $result['payment'] : []) ?? [],
+            'seller_orders' => ShopperPayload::clean($result['seller_orders'] ?? []) ?? [],
         ], 201);
     }
 
@@ -640,10 +734,11 @@ class CheckoutController extends Controller
         $query = Order::query()
             ->with(['items.product.seller', 'sellerOrders.seller', 'sellerOrders.items', 'paymentMethod', 'shippingMethod'])
             ->where('number', $number);
-        if ($customer) {
-            $query->where(function ($q) use ($customer) {
-                $q->where('customer_id', $customer->id)->orWhere('email', $customer->email);
-            });
+        // Security: a signed-in shopper sees their own orders by account id. Matching on
+        // email exposed guest orders of any address the account was switched to; their
+        // own guest order from this session still resolves through the session below.
+        if ($customer && (clone $query)->where('customer_id', $customer->id)->exists()) {
+            $query->where('customer_id', $customer->id);
         } else {
             $last = $request->session()->get('wento.last_order');
             $email = $request->session()->get('wento.last_order_email');
@@ -666,7 +761,7 @@ class CheckoutController extends Controller
         $order->loadMissing(['items.product', 'paymentMethod', 'shippingMethod']);
 
         return response()->json([
-            'order' => $order,
+            'order' => ShopperPayload::clean($order),
             'seller_orders' => $order->sellerOrders->map(static function ($sellerOrder) {
                 return [
                     'id' => (int) $sellerOrder->id,

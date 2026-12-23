@@ -1,5 +1,31 @@
 import { t } from '../../ui';
 import { useExtensionBusy } from './extensionBusy';
+import { confirmDialog } from '../../ui';
+
+/**
+ * Upgrade after the admin approves any capability the new version adds. The server refuses an upgrade whose
+ * new capabilities were not approved, so cancelling here leaves the installed version untouched.
+ */
+async function upgradeExtension(row, visit) {
+    const added = row.pending_new_capabilities || [];
+    if (added.length > 0) {
+        const list = added.map((cap) => '• ' + (cap.label || cap.id)).join('\n');
+        const message = t('admin.apps.upgrade_new_permissions', 'Version :version asks for new permissions:')
+            .replace(':version', row.pending_upgrade_version) + '\n\n' + list + '\n\n'
+            + t('admin.apps.upgrade_approve', 'Approve and upgrade?');
+        if (!await confirmDialog({
+            tone: 'warning',
+            title: t('admin.apps.upgrade_title', 'Approve new permissions'),
+            message,
+            confirmLabel: t('admin.apps.upgrade_approve_button', 'Approve and upgrade'),
+        })) {
+            return;
+        }
+    }
+    visit(row.key, 'post', `/admin/extensions/${row.vendor}/${row.name}/upgrade`, {
+        approve_capabilities: added.map((cap) => cap.id),
+    });
+}
 
 export function extensionPrimaryAction(row, visit) {
     if (!row.installed) {
@@ -16,7 +42,7 @@ export function extensionPrimaryAction(row, visit) {
     if (row.can_upgrade && row.pending_upgrade_version) {
         return {
             label: t('admin.apps.upgrade', 'Upgrade'),
-            onClick: () => visit(row.key, 'post', `/admin/extensions/${row.vendor}/${row.name}/upgrade`),
+            onClick: () => upgradeExtension(row, visit),
         };
     }
 
@@ -41,7 +67,7 @@ export function extensionMenuItems(row, { visit } = {}) {
             key: 'upgrade',
             icon: 'refresh',
             label: t('admin.apps.upgrade_to', 'Upgrade to v:version').replace(':version', row.pending_upgrade_version),
-            onClick: () => visit(row.key, 'post', `/admin/extensions/${row.vendor}/${row.name}/upgrade`),
+            onClick: () => upgradeExtension(row, visit),
         });
     }
 
@@ -76,11 +102,14 @@ export function extensionMenuItems(row, { visit } = {}) {
             icon: 'refresh',
             label: t('admin.apps.reset', 'Reset'),
             danger: true,
-            onClick: () => {
-                if (window.confirm(t(
-                    'admin.apps.reset_confirm',
-                    'Reset this extension? All of its settings will be deleted, then it will be reinstalled.',
-                ))) {
+            onClick: async () => {
+                if (await confirmDialog({
+                    message: t(
+                        'admin.apps.reset_confirm',
+                        'Reset this extension? All of its settings will be deleted, then it will be reinstalled.',
+                    ),
+                    confirmLabel: t('admin.apps.reset', 'Reset'),
+                })) {
                     visit(row.key, 'post', `/admin/extensions/${row.vendor}/${row.name}/reset`);
                 }
             },
@@ -93,8 +122,11 @@ export function extensionMenuItems(row, { visit } = {}) {
             icon: 'ban',
             label: t('admin.apps.uninstall', 'Uninstall'),
             danger: true,
-            onClick: () => {
-                if (window.confirm(t('admin.apps.uninstall_confirm', 'Uninstall this extension? It will leave the shop but files stay on disk so you can install again.'))) {
+            onClick: async () => {
+                if (await confirmDialog({
+                    message: t('admin.apps.uninstall_confirm', 'Uninstall this extension? Its settings, data and uploaded files are deleted. The extension files stay on disk so you can install it again.'),
+                    confirmLabel: t('admin.apps.uninstall', 'Uninstall'),
+                })) {
                     visit(row.key, 'delete', `/admin/extensions/${row.vendor}/${row.name}`);
                 }
             },
@@ -107,8 +139,8 @@ export function extensionMenuItems(row, { visit } = {}) {
             icon: 'trash',
             label: t('admin.apps.delete', 'Delete'),
             danger: true,
-            onClick: () => {
-                if (window.confirm(t('admin.apps.delete_confirm', 'Delete this extension from disk? This cannot be undone without uploading or restoring the zip.'))) {
+            onClick: async () => {
+                if (await confirmDialog(t('admin.apps.delete_confirm', 'Delete this extension from disk? This cannot be undone without uploading or restoring the zip.'))) {
                     visit(row.key, 'delete', `/admin/extensions/${row.vendor}/${row.name}/files`);
                 }
             },

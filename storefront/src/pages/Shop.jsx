@@ -363,7 +363,7 @@ export default function Shop() {
                 <section className="shop-public-card shop-public-hero" aria-label={shop.shop_name}>
                     <div className="shop-public-hero__cover">
                         {shop.banner_url ? (
-                            <img src={shop.banner_url} alt="" className="shop-public-hero__cover-image" />
+                            <img src={shop.banner_url} alt="" className="shop-public-hero__cover-image" fetchPriority="high" decoding="async" />
                         ) : (
                             <div className="shop-public-hero__cover-fallback" aria-hidden="true" />
                         )}
@@ -374,7 +374,7 @@ export default function Shop() {
                             <div className="shop-public-hero__profile-col" aria-label={t('storefront.shop.seller_profile', 'Seller profile')}>
                                 <div className="shop-public-hero__avatar-wrap">
                                     {shop.logo_url ? (
-                                        <img src={shop.logo_url} alt="" className="shop-public-hero__avatar" />
+                                        <img src={shop.logo_url} alt={shop.shop_name || ''} className="shop-public-hero__avatar" decoding="async" />
                                     ) : (
                                         <div className="shop-public-hero__avatar shop-public-hero__avatar--fallback" aria-hidden="true">
                                             {(shop.shop_name || '?').trim().charAt(0).toUpperCase()}

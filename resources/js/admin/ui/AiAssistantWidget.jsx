@@ -9,6 +9,8 @@ import Button from './Button';
 import { ui, cx } from './classes';
 import { t } from './i18n';
 import { adminPathname } from '../webPath';
+import { confirmDialog } from './ConfirmDialog';
+import { notify } from './Growl';
 
 echarts.use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, LegendComponent, CanvasRenderer]);
 
@@ -106,7 +108,7 @@ function MessageBody({ msg, onConfirm, onCancel, confirming }) {
             a.click();
             URL.revokeObjectURL(url);
         } catch (e) {
-            window.alert(e.message);
+            notify('error', e.message);
         }
     };
 
@@ -365,7 +367,7 @@ export default function AiAssistantWidget() {
 
     const deleteChat = async (id, e) => {
         e?.stopPropagation?.();
-        if (!window.confirm(t('admin.ai.delete_chat', 'Delete this chat?'))) return;
+        if (!await confirmDialog(t('admin.ai.delete_chat', 'Delete this chat?'))) return;
         await api(`/admin/ai/assistant/chats/${id}`, { method: 'DELETE' });
         const list = await loadChats();
         if (chatId === id) {

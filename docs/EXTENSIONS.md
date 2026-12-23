@@ -2,7 +2,7 @@
 
 Merchant label: **Extensions** (Admin → Design → Extensions). In code the domain is still Plugin / Apps. Tables stay `plugins`, `plugin_settings`, and `plugin_store`.
 
-**Apps** is the same runtime: same zip, scanner, and kernel.
+**Apps** is the same runtime: same zip, scanner, and kernel. See [APPS.md](APPS.md).
 
 This page is the short developer contract. Full handbook (structure, coding standard, extension points, checklist): [extensions/README.md](extensions/README.md).
 
@@ -103,7 +103,7 @@ Simple resolver (not Composer). Cycles are detected and blocked. Invalid deps bl
 
 ## Official integration surfaces
 
-Menus, hosted pages, list columns, view/storefront slots, published hooks/actions, settings, ModuleQuery reads, and **catalog.write** product APIs — see [extensions/SECURE-AND-OPEN.md](extensions/SECURE-AND-OPEN.md) and [extensions/EXTENSION-POINTS.md](extensions/EXTENSION-POINTS.md).
+Menus, hosted pages, list columns, view/storefront slots, published hooks/actions, settings, ModuleQuery reads, and **catalog.write** product APIs — see [extensions/SECURE-AND-OPEN.md](extensions/SECURE-AND-OPEN.md), [extensions/CRUD.md](extensions/CRUD.md), and [extensions/EXTENSION-POINTS.md](extensions/EXTENSION-POINTS.md).
 
 ## Reserved certified capabilities (extension points only)
 
@@ -122,6 +122,6 @@ Building a real payment extension is a **separate project** after this framework
 ## Related
 
 - Handbook: [extensions/README.md](extensions/README.md)
-- Bundled module: `extensions/weblytic/mainmenu`
-- Other modules: install from the WentoCart marketplace
-- Test fixtures: `tests/Fixtures/extensions/wento/sample-kit`, `sample-notice`
+- Same runtime, longer notes: [APPS.md](APPS.md)
+- Reference module: `extensions/weblytic/wtsstripe`
+- Test fixtures only: `tests/Fixtures/extensions/wento/sample-kit`, `sample-notice`

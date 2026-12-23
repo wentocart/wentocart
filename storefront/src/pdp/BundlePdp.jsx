@@ -173,9 +173,11 @@ export default function BundlePdp({ product }) {
                                     key={`${img.url}-${index}`}
                                     type="button"
                                     className={index === activeImage ? 'is-on' : ''}
+                                    aria-label={t('storefront.pdp.show_image', 'Show image {n}').replace('{n}', String(index + 1))}
+                                    aria-pressed={index === activeImage}
                                     onClick={() => setActiveImage(index)}
                                 >
-                                    <img src={img.url} alt="" />
+                                    <img src={img.url} alt="" loading="lazy" decoding="async" />
                                 </button>
                             ))}
                         </div>

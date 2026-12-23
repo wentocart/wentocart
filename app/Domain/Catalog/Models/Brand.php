@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
     'facebook_url', 'instagram_url', 'youtube_url', 'twitter_url',
     'linkedin_url', 'tiktok_url', 'is_enabled', 'position',
 ])]
-#[ObservedBy([EntityObserver::class, StaffActivityObserver::class])]
+#[ObservedBy([\App\Domain\Plugin\ExtensionActionObserver::class, EntityObserver::class, StaffActivityObserver::class])]
 class Brand extends Model
 {
     use SoftDeletes;

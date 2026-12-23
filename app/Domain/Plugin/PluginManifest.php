@@ -43,6 +43,14 @@ class PluginManifest
         /** @var array<string, list<string>> */
         public readonly array $browserCsp = [],
         public readonly ?string $signature = null,
+        /** @var array<string, array{columns: array<string, array{type: string, length: ?int, nullable: bool}>, indexes: list<list<string>>}> */
+        public readonly array $tables = [],
+        /**
+         * "experimental": true in app.json. A payment extension marked so cannot take payments: its gateway is not
+         * registered and its payment method is kept disabled (see PluginPayments), until it verifies payments with
+         * the provider and the flag is removed.
+         */
+        public readonly bool $experimental = false,
     ) {}
 
     public function id(): string
@@ -56,8 +64,18 @@ class PluginManifest
     public function publicAssetUrl(string $relative): string
     {
         $relative = ltrim(str_replace('\\', '/', $relative), '/');
+        $url = WebBase::url('/plugins/'.$this->vendor.'/'.$this->name.'/'.$relative);
+        if ($this->path !== '') {
+            $diskPath = $this->path.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $relative);
+            if (is_file($diskPath)) {
+                $mtime = @filemtime($diskPath);
+                if (is_int($mtime) && $mtime > 0) {
+                    return $url.'?v='.$mtime;
+                }
+            }
+        }
 
-        return WebBase::url('/plugins/'.$this->vendor.'/'.$this->name.'/'.$relative);
+        return $url;
     }
 
     /** Catalog / card logo URL, or null when app.json has no preview. */
@@ -104,6 +122,9 @@ class PluginManifest
             }
             if (! HookCatalog::allows($hook)) {
                 throw new InvalidArgumentException('App cannot listen to unpublished hook '.$hook.'.');
+            }
+            if ($type === 'safe' && HookCatalog::changesMoney($hook)) {
+                throw new InvalidArgumentException('Safe apps cannot listen to '.$hook.': it changes what the shopper pays. Use type certified after review, or checkout.adjust for fees and credits.');
             }
             $hooks[] = $hook;
         }
@@ -177,6 +198,11 @@ class PluginManifest
 
         $browserCsp = self::parseBrowserCsp($raw['csp'] ?? $raw['browser_csp'] ?? null);
 
+        $tables = ExtensionTables::definitions($raw['tables'] ?? []);
+        if ($tables !== [] && ! in_array(Capabilities::OWN_TABLES, $capabilities, true)) {
+            throw new InvalidArgumentException('Declare the '.Capabilities::OWN_TABLES.' capability to use tables in app.json.');
+        }
+
         return new self(
             vendor: $vendor,
             name: $name,
@@ -200,6 +226,8 @@ class PluginManifest
             outboundHosts: array_values(array_unique($outboundHosts)),
             browserCsp: $browserCsp,
             signature: isset($raw['signature']) && is_string($raw['signature']) ? trim($raw['signature']) : null,
+            tables: $tables,
+            experimental: ($raw['experimental'] ?? false) === true,
         );
     }
 
@@ -295,6 +323,7 @@ class PluginManifest
             'setup_steps' => $this->setupSteps,
             'outbound_hosts' => $this->outboundHosts,
             'signed' => $this->signature !== null && $this->signature !== '',
+            'experimental' => $this->experimental,
         ];
     }
 }

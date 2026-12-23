@@ -92,7 +92,7 @@ class MarketplaceFeatureFlagTest extends TestCase
                 ->where('shop.multivendor', false));
 
         $this->actingAs($admin, 'admin')
-            ->post('/admin/shop/multivendor', ['enabled' => 1])
+            ->post('/admin/store/multivendor', ['enabled' => 1])
             ->assertRedirect();
 
         $this->assertTrue(MarketplaceSettings::enabled());
@@ -103,7 +103,7 @@ class MarketplaceFeatureFlagTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('shop.multivendor', true));
 
         $this->actingAs($admin, 'admin')
-            ->post('/admin/shop/multivendor', ['enabled' => 0])
+            ->post('/admin/store/multivendor', ['enabled' => 0])
             ->assertRedirect();
 
         $this->assertFalse(MarketplaceSettings::enabled());
@@ -195,6 +195,7 @@ class MarketplaceFeatureFlagTest extends TestCase
             ->assertJsonPath('features.multivendor', false);
 
         MarketplaceSettings::setEnabled(true);
+        \Illuminate\Support\Facades\Cache::flush(); // guest storefront API response cache (TTL-based)
 
         $this->getJson('/api/v1/store')
             ->assertOk()

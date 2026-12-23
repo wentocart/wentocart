@@ -2,7 +2,9 @@
 
 namespace App\Domain\Theme;
 
+use App\Domain\Theme\Models\Theme;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 
 class ThemeRegistry
@@ -18,12 +20,12 @@ class ThemeRegistry
 
     public function installedRoot(): string
     {
-        return storage_path('app/themes');
+        return (string) config('filesystems.disks.themes_packages.root', storage_path('app/themes'));
     }
 
     public function publicRoot(): string
     {
-        return public_path('themes');
+        return (string) config('filesystems.disks.themes_public.root', public_path('themes'));
     }
 
     public function canonical(?string $code): string
@@ -153,5 +155,149 @@ class ThemeRegistry
         }
 
         return $manifest;
+    }
+
+    /**
+     * @return array<string, Theme>
+     */
+    public function recordsByCode(): array
+    {
+        if (! $this->hasThemesTable()) {
+            return [];
+        }
+
+        return Theme::query()->get()->keyBy('code')->all();
+    }
+
+    public function record(string $code): ?Theme
+    {
+        if (! $this->hasThemesTable()) {
+            return null;
+        }
+
+        return Theme::query()->where('code', $this->canonical($code))->first();
+    }
+
+    public function syncRecord(
+        ThemeManifest $manifest,
+        string $status = Theme::STATUS_DISABLED,
+        ?string $checksum = null,
+        ?string $installSource = null,
+        ?string $previousVersion = null,
+        ?string $rollbackTarget = null,
+        ?string $errorLog = null,
+    ): ?Theme {
+        if (! $this->hasThemesTable()) {
+            return null;
+        }
+
+        $existing = Theme::query()->where('code', $manifest->name)->first();
+        $attrs = [
+            'name' => $manifest->displayName,
+            'version' => $manifest->version,
+            'schema_version' => $manifest->schemaVersion,
+            'package_type' => $manifest->packageType,
+            'parent_code' => $manifest->parent,
+            'status' => $status,
+            'manifest_meta' => [
+                'engine' => $manifest->engine,
+                'min_wentocart_version' => $manifest->minWentocartVersion,
+                'max_wentocart_version' => $manifest->maxWentocartVersion,
+                'routes' => $manifest->routes,
+                'required_apis' => $manifest->requiredApis,
+                'required_modules' => $manifest->requiredModules,
+                'capabilities' => $manifest->capabilities,
+            ],
+            'error_log' => $errorLog,
+        ];
+
+        if ($checksum !== null) {
+            $attrs['checksum'] = $checksum;
+        }
+        if ($installSource !== null) {
+            $attrs['install_source'] = $installSource;
+        } elseif (! $existing) {
+            $attrs['install_source'] = $manifest->bundled ? 'bundled' : 'zip';
+        }
+        if ($previousVersion !== null) {
+            $attrs['previous_version'] = $previousVersion;
+        }
+        if ($rollbackTarget !== null) {
+            $attrs['rollback_target'] = $rollbackTarget;
+        }
+        if (! $existing || ! $existing->installed_at) {
+            $attrs['installed_at'] = now();
+        }
+        if ($status === Theme::STATUS_ACTIVE) {
+            $attrs['activated_at'] = now();
+        }
+
+        return Theme::query()->updateOrCreate(['code' => $manifest->name], $attrs);
+    }
+
+    public function markPreviewed(string $code): void
+    {
+        if (! $this->hasThemesTable()) {
+            return;
+        }
+        Theme::query()->where('code', $this->canonical($code))->update(['previewed_at' => now()]);
+    }
+
+    /**
+     * Run a pre-activation health check on a theme.
+     *
+     * @return list<string>
+     */
+    public function healthCheck(string $code): array
+    {
+        $code = $this->canonical($code);
+        $path = $this->path($code);
+        if (! $path) {
+            return ["Theme '{$code}' is not installed on disk."];
+        }
+
+        try {
+            $manifest = $this->read($path, $this->isBundled($code));
+        } catch (\Throwable $e) {
+            return [$e->getMessage()];
+        }
+
+        $installed = [];
+        foreach ($this->all() as $item) {
+            $installed[$item->name] = $item;
+        }
+
+        $errors = $manifest->compatibilityErrors((string) config('wento.version', '1.0.0'), $installed);
+        $errors = [...$errors, ...app(ThemeRouteRegistry::class)->conflicts($manifest->routes)];
+
+        if ($manifest->parent && ! $this->exists($manifest->parent)) {
+            $errors[] = "Parent theme '{$manifest->parent}' is missing.";
+        }
+
+        if ($manifest->engine === 'spa-dist' && ! $manifest->isChild()) {
+            $hasIndex = is_file($path.DIRECTORY_SEPARATOR.'dist'.DIRECTORY_SEPARATOR.'index.html');
+            $hasManifest = $manifest->assetManifest && is_file($path.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $manifest->assetManifest));
+            if (! $hasIndex && $manifest->js === [] && ! $hasManifest) {
+                $errors[] = 'Compiled SPA bundle is missing dist/index.html, dist/manifest.json, or assets.js.';
+            }
+        }
+
+        foreach (array_merge($manifest->css, $manifest->js) as $rel) {
+            $full = $path.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $rel);
+            if (! is_file($full)) {
+                $errors[] = "Declared theme asset '{$rel}' is missing.";
+            }
+        }
+
+        return $errors;
+    }
+
+    protected function hasThemesTable(): bool
+    {
+        try {
+            return Schema::hasTable('themes');
+        } catch (\Throwable) {
+            return false;
+        }
     }
 }

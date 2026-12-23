@@ -13,6 +13,58 @@ use Throwable;
 class AdminAssistant
 {
     /**
+     * Tables the asking admin may read through generated SQL.
+     *
+     * @var list<string>
+     */
+    protected array $allowedTables = [];
+
+    /**
+     * Security: tables holding customer or order PII, and the permissions that
+     * already let staff see them on their own admin pages. The assistant must not
+     * become a side door around those permissions.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function protectedTables(): array
+    {
+        return [
+            'customers' => ['customers.customers', 'customers.manage'],
+            'addresses' => ['customers.addresses', 'customers.manage'],
+            'orders' => ['orders.manage'],
+            'order_items' => ['orders.manage'],
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function tablesFor(?Admin $admin): array
+    {
+        $rules = self::protectedTables();
+        $out = [];
+        foreach (SchemaCatalog::tableNames() as $table) {
+            $needs = $rules[$table] ?? null;
+            if ($needs === null) {
+                $out[] = $table;
+
+                continue;
+            }
+            if (! $admin) {
+                continue;
+            }
+            foreach ($needs as $slug) {
+                if ($admin->hasPermission($slug)) {
+                    $out[] = $table;
+                    break;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  array{question: string, context?: array<string, mixed>, history?: list<array{role: string, content: string}>}  $input
      * @return array<string, mixed>
      */
@@ -29,6 +81,7 @@ class AdminAssistant
         }
 
         $history = is_array($input['history'] ?? null) ? array_slice($input['history'], -8) : [];
+        $this->allowedTables = $this->tablesFor($admin);
         $session = is_array($input['context'] ?? null) ? $input['context'] : [];
         $timeout = AssistantSettings::timeout();
         $limit = AssistantSettings::resultLimit();
@@ -319,7 +372,7 @@ class AdminAssistant
         int $limit,
         int $timeout
     ): array {
-        $schema = SchemaCatalog::promptText();
+        $schema = SchemaCatalog::promptText($this->allowedTables);
         $ctx = $session !== [] ? 'Session context JSON: '.json_encode($session)."\n" : '';
         $hist = '';
         foreach ($history as $row) {
@@ -359,7 +412,7 @@ TXT;
             $timeout
         );
 
-        return SqlGuard::sanitizeSelects($raw, $limit);
+        return SqlGuard::sanitizeSelects($raw, $limit, $this->allowedTables);
     }
 
     /**
@@ -404,7 +457,7 @@ ORDER BY p.stock_qty ASC";
         }
 
         try {
-            return SqlGuard::sanitizeSelects($sql, $limit);
+            return SqlGuard::sanitizeSelects($sql, $limit, $this->allowedTables);
         } catch (Throwable) {
             return [];
         }

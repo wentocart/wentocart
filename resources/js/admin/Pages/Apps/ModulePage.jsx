@@ -46,6 +46,22 @@ export default function ModulePage({ app, page, document = {}, css = [], js = []
         }
     }, [document.reload, document.redirect]);
 
+    useEffect(() => {
+        const doc = window.document;
+        const nodes = (js || []).map((src) => {
+            const el = doc.createElement('script');
+            el.src = src;
+            el.async = false;
+            el.dataset.moduleAsset = '1';
+            doc.body.appendChild(el);
+            return el;
+        });
+
+        return () => {
+            nodes.forEach((el) => el.remove());
+        };
+    }, [JSON.stringify(js)]);
+
     const submit = (event) => {
         event.preventDefault();
         const search = typeof window !== 'undefined' ? window.location.search : '';
@@ -71,7 +87,7 @@ export default function ModulePage({ app, page, document = {}, css = [], js = []
     const pageHeader = (
         <PageHeader
             title={moduleTitle(document, app.display_name)}
-            total={hasList ? list.rows?.length : undefined}
+            total={hasList ? (list.total ?? list.rows?.length) : undefined}
             crumbs={[
                 { href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') },
                 { href: '/admin/extensions', label: t('admin.apps.apps', 'Extensions') },
@@ -172,7 +188,6 @@ export default function ModulePage({ app, page, document = {}, css = [], js = []
                     </div>
                 </>
             )}
-            {js.map((src) => <script key={src} src={src} defer />)}
         </Layout>
     );
 }

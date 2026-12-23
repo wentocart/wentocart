@@ -143,7 +143,7 @@ class SellerShopController extends Controller
             'vacation_enabled' => ['sometimes', 'boolean'],
             'vacation_message' => ['nullable', 'string', 'max:2000'],
         ]);
-        $this->sellers->updateShop($seller, $data);
+        $this->sellers->updateShop($seller, $data, [], true);
 
         return redirect('/admin/multivendor/seller-shops')->with('success', 'Seller shop saved.');
     }

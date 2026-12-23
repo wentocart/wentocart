@@ -1,0 +1,25 @@
+/* Invalid fields keep a red border. The per-field message stays in the
+   document so the border can follow it, but it is not shown under the input.
+   The summary at the top of the form is outside this column and stays visible. */
+.sm\:col-span-7 [role="alert"] {
+    display: none !important;
+}
+
+.sm\:col-span-7:has([role="alert"]) input,
+.sm\:col-span-7:has([role="alert"]) textarea,
+.sm\:col-span-7:has([role="alert"]) select {
+    border-color: #f87171 !important;
+}
+
+.sm\:col-span-7:has([role="alert"]) input:focus,
+.sm\:col-span-7:has([role="alert"]) textarea:focus,
+.sm\:col-span-7:has([role="alert"]) select:focus {
+    border-color: #ef4444 !important;
+    box-shadow: 0 0 0 3px rgb(239 68 68 / 0.1);
+}
+
+/* Success status banner */
+main > div:first-child > [role="status"].border-emerald-200.bg-emerald-50 {
+    margin-top: 10px;
+    margin-bottom: 5px;
+}

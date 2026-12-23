@@ -59,6 +59,24 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Auth\Events\Login::class, [\App\Domain\Auth\CustomerAuthEvents::class, 'onLogin']);
+        // action.mail.send: extensions see the subject and recipient count of every shop email. A before listener
+        // may return ['abort' => '…'] to stop one email. Addresses are not shared.
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSending::class, function (\Illuminate\Mail\Events\MessageSending $event) {
+            $hook = wento_action('mail.send', 'before', [
+                'subject' => (string) $event->message->getSubject(),
+                'to_count' => count($event->message->getTo()),
+            ]);
+
+            return empty($hook['abort']) ? null : false;
+        });
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Mail\Events\MessageSent::class, function (\Illuminate\Mail\Events\MessageSent $event) {
+            wento_action('mail.send', 'after', [
+                'subject' => (string) $event->message->getSubject(),
+                'to_count' => count($event->message->getTo()),
+            ]);
+        });
+        Auth::provider('enabled-eloquent', fn ($app, array $config) => new \App\Domain\Security\EnabledEloquentUserProvider($app['hash'], $config['model']));
         Auth::extend('shop-session', function ($app, $name, array $config) {
             $guard = new ShopSessionGuard(
                 $name,
@@ -144,6 +162,10 @@ class AppServiceProvider extends ServiceProvider
         // Committed .htaccess uses RewriteBase /. Folder installs (XAMPP /www/…)
         // need APP_URL's path or Apache sends /admin to the XAMPP dashboard.
         if (! $this->app->runningUnitTests() && config('wento.installed')) {
+            try {
+                \App\Http\Middleware\StorefrontPageCache::registerInvalidationListeners();
+            } catch (\Throwable) {
+            }
             try {
                 ApacheHtaccess::ensure(base_path(), (string) config('app.url'));
             } catch (\Throwable) {

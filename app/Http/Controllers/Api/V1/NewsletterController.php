@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Marketing\Models\NewsletterSubscriber;
+use App\Domain\Marketing\Support\NewsletterUnsubscribe;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -41,20 +42,20 @@ class NewsletterController extends Controller
             ], 400);
         }
 
-        $existing = NewsletterSubscriber::query()->where('email', $email)->first();
-        if ($existing) {
-            return response()->json([
-                'message' => 'The customer email has already been taken.',
-                'success' => false,
-                'ok' => false,
-            ], 400);
+        // Security: same answer whether or not the address is already listed, so this
+        // endpoint cannot be used to probe the subscriber list. An existing row (even one
+        // that unsubscribed) is only switched back on for its signed-in owner.
+        $owner = Auth::guard('customer')->user();
+        if ($owner instanceof Customer && NewsletterUnsubscribe::normalize((string) $owner->email) === $email) {
+            NewsletterSubscriber::query()->where('email', $email)->update(['is_subscribed' => true]);
         }
-
-        NewsletterSubscriber::query()->create([
-            'email' => $email,
-            'ip' => mb_substr((string) $request->ip(), 0, 45),
-            'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
-        ]);
+        if (! NewsletterSubscriber::query()->where('email', $email)->exists()) {
+            NewsletterSubscriber::query()->create([
+                'email' => $email,
+                'ip' => mb_substr((string) $request->ip(), 0, 45),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 255),
+            ]);
+        }
 
         $customer = Auth::guard('customer')->user();
         if ($customer instanceof Customer) {
@@ -71,17 +72,22 @@ class NewsletterController extends Controller
 
     /**
      * DELETE /shop/newsletters or POST /shop/unsubscribe-newsletters
+     *
+     * Security: only the signed-in owner of the address, or a caller holding the
+     * `token` from a newsletter email, can unsubscribe it. The answer is the same
+     * whether or not the address was on the list.
      */
     public function unsubscribe(Request $request): JsonResponse
     {
-        $email = strtolower(trim((string) (
+        $customer = Auth::guard('customer')->user();
+        $customer = $customer instanceof Customer ? $customer : null;
+        $email = NewsletterUnsubscribe::normalize((string) (
             $request->input('customerEmail')
             ?? $request->input('email')
             ?? ''
-        )));
-        if ($email === '') {
-            $customer = Auth::guard('customer')->user();
-            $email = $customer instanceof Customer ? strtolower(trim((string) $customer->email)) : '';
+        ));
+        if ($email === '' && $customer) {
+            $email = NewsletterUnsubscribe::normalize((string) $customer->email);
         }
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return response()->json([
@@ -91,33 +97,21 @@ class NewsletterController extends Controller
             ], 400);
         }
 
-        $row = NewsletterSubscriber::query()->where('email', $email)->first();
-        if (! $row) {
+        $token = $request->input('token');
+        if (! NewsletterUnsubscribe::authorized($email, is_string($token) ? $token : null, $customer)) {
             return response()->json([
-                'ok' => true,
-                'success' => true,
-                'message' => 'Email is not subscribed.',
-            ]);
+                'message' => 'Sign in, or use the unsubscribe link from a newsletter email.',
+                'success' => false,
+                'ok' => false,
+            ], 403);
         }
-        if ($row->is_subscribed === false) {
-            return response()->json([
-                'ok' => true,
-                'success' => true,
-                'message' => 'Already unsubscribed.',
-            ]);
-        }
-        $row->forceFill(['is_subscribed' => false])->save();
 
-        $customer = Auth::guard('customer')->user();
-        if ($customer instanceof Customer && strtolower((string) $customer->email) === $email) {
-            $customer->newsletter = false;
-            $customer->save();
-        }
+        NewsletterUnsubscribe::apply($email, $customer);
 
         return response()->json([
             'ok' => true,
             'success' => true,
-            'message' => 'You are unsubscribed.',
+            'message' => NewsletterUnsubscribe::MESSAGE,
         ]);
     }
 }

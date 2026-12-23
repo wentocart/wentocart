@@ -1,0 +1,82 @@
+/* Scoped Stripe pay page styles — does not affect global theme */
+.stripe-pay-root {
+  max-width: 32rem;
+  margin: 1.5rem auto 0;
+  padding: 1.25rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.stripe-pay-root .stripe-pay-error {
+  color: #b91c1c;
+  font-size: 0.875rem;
+  margin-top: 0.75rem;
+}
+
+.stripe-pay-root .stripe-pay-submit {
+  margin-top: 1rem;
+  width: 100%;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #635bff;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stripe-pay-root .stripe-pay-submit:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Inline Stripe card field on checkout */
+.stripe-checkout-inline {
+  margin-top: 1rem;
+  padding: 0.25rem 0 0;
+}
+
+.stripe-checkout-test-hint {
+  margin-bottom: 0.875rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid #f59e0b;
+  border-radius: 0.5rem;
+  background: #fff7ed;
+  color: #1f2937;
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+
+.stripe-checkout-test-hint p {
+  margin: 0 0 0.35rem;
+}
+
+.stripe-checkout-test-hint p:last-child {
+  margin-bottom: 0;
+}
+
+.stripe-checkout-element {
+  padding: 0.75rem 0.875rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.625rem;
+  background: #fff;
+}
+
+.stripe-checkout-error {
+  margin-top: 0.625rem;
+  color: #b91c1c;
+  font-size: 0.875rem;
+}
+
+.stripe-checkout-muted {
+  margin-top: 0.5rem;
+  color: #6b7280;
+  font-size: 0.8125rem;
+}
+
+.stripe-pay-alternate {
+  display: inline-block;
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+}

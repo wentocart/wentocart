@@ -21,6 +21,7 @@ use App\Domain\Marketplace\Services\MarketplaceStatsService;
 use App\Domain\Marketplace\Services\SellerReviewService;
 use App\Domain\Marketplace\Services\SellerService;
 use App\Domain\Marketplace\Services\SellerSubscriptionGate;
+use App\Domain\Security\HtmlSanitizer;
 use App\Http\Controllers\Controller;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -138,7 +139,7 @@ class MarketplaceShopController extends Controller
                 'logoPath' => $s->logo_path,
                 'bannerPath' => $s->banner_path,
                 'featuredPosition' => (int) ($s->featured_position ?? 0),
-                'description' => (string) ($s->description ?? ''),
+                'description' => HtmlSanitizer::cleanBasic($s->description),
             ])->values()->all(),
         ]);
     }
@@ -394,7 +395,7 @@ class MarketplaceShopController extends Controller
             'shop_name' => $localized?->shop_name ?: $seller->shop_name,
             'shop_slug' => $seller->shop_slug,
             'url' => '/store/'.$seller->shop_slug,
-            'description' => $localized?->description ?? $seller->description,
+            'description' => HtmlSanitizer::cleanBasic($localized?->description ?? $seller->description) ?: null,
             'logo_url' => $this->sellers->publicMediaUrl($seller->logo_path),
             'banner_url' => $this->sellers->publicMediaUrl($seller->banner_path),
             'city' => $seller->city,
@@ -405,11 +406,11 @@ class MarketplaceShopController extends Controller
             'twitter_url' => $seller->twitter_url,
             'instagram_url' => $seller->instagram_url,
             'youtube_url' => $seller->youtube_url,
-            'store_policy' => $localized?->store_policy ?? $seller->store_policy,
-            'shipping_policy' => $localized?->shipping_policy ?? $seller->shipping_policy,
-            'return_policy' => $localized?->return_policy ?? $seller->return_policy,
+            'store_policy' => HtmlSanitizer::cleanBasic($localized?->store_policy ?? $seller->store_policy) ?: null,
+            'shipping_policy' => HtmlSanitizer::cleanBasic($localized?->shipping_policy ?? $seller->shipping_policy) ?: null,
+            'return_policy' => HtmlSanitizer::cleanBasic($localized?->return_policy ?? $seller->return_policy) ?: null,
             'vacation_enabled' => (bool) $seller->vacation_enabled,
-            'vacation_message' => $localized?->vacation_message ?? $seller->vacation_message,
+            'vacation_message' => HtmlSanitizer::cleanBasic($localized?->vacation_message ?? $seller->vacation_message) ?: null,
             'products_count' => $stats['products_count'],
             'sold_count' => $stats['sold_count'],
             'member_since' => $stats['member_since'],

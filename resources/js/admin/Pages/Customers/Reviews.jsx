@@ -531,7 +531,7 @@ function ReplyForm({ panel, query }) {
                             {t('admin.reviews.reject', 'Reject')}
                         </Button>
                     ) : null}
-                    <Button type="submit" variant="secondary" icon="check">
+                    <Button type="submit" variant="secondary" icon="check" busy={form.processing}>
                         {t('admin.reviews.save_reply', 'Save reply')}
                     </Button>
                 </div>

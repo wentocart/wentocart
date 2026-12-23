@@ -75,6 +75,8 @@ class AdminGraphqlWave137Test extends TestCase
                 'family_name' => '137',
                 'name' => 'Wave 137',
                 'aud' => 'wento-google-client',
+                'iss' => 'https://accounts.google.com',
+                'email_verified' => 'true',
             ], 200),
         ]);
 
@@ -132,6 +134,8 @@ class AdminGraphqlWave137Test extends TestCase
                 'given_name' => 'Wave',
                 'family_name' => '137',
                 'aud' => 'wento-google-client',
+                'iss' => 'https://accounts.google.com',
+                'email_verified' => 'true',
             ], 200),
         ]);
 

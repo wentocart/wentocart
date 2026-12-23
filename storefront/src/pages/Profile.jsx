@@ -109,10 +109,12 @@ export default function Profile() {
                 ...form,
                 name: [form.first_name, form.last_name].filter(Boolean).join(' ') || customer.name || customer.email,
             };
+            const emailChanged = (payload.email || '').trim().toLowerCase() !== (customer.email || '').trim().toLowerCase();
             if (!payload.password) {
                 delete payload.password;
                 delete payload.password_confirmation;
-                delete payload.current_password;
+                // Changing the email also needs the current password.
+                if (!emailChanged) delete payload.current_password;
             }
             if (phoneMode === 'hidden' && !mobileLoginOn) delete payload.phone;
             if (dobMode === 'hidden') delete payload.date_of_birth;

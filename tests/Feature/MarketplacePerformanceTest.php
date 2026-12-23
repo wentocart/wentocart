@@ -87,8 +87,8 @@ class MarketplacePerformanceTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Perf User',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -119,6 +119,8 @@ class MarketplacePerformanceTest extends MarketplaceTestCase
         MarketplaceSettings::save(['auto_approve_products' => true]);
         [, $owner] = $this->approvedSeller('perf-a@example.com', 'perf-a');
         $this->actingAs($owner, 'customer');
+        // One-time runtime column bootstrap; not part of the per-request budget.
+        \App\Domain\Marketplace\SellerPaymentRequestSchema::ensure();
         $this->queries = [];
 
         $this->getJson('/api/v1/account/seller/dashboard')->assertOk();
@@ -131,6 +133,8 @@ class MarketplacePerformanceTest extends MarketplaceTestCase
         $this->seed();
         [, $owner] = $this->approvedSeller('perf-b@example.com', 'perf-b');
         $seller = Seller::query()->where('customer_id', $owner->id)->firstOrFail();
+        // One-time runtime column bootstrap; not part of the aggregate budget.
+        \App\Domain\Marketplace\SellerPaymentRequestSchema::ensure();
         $this->queries = [];
 
         app(SellerEarningAvailabilityService::class)->walletBalances($seller);

@@ -8,6 +8,7 @@ export default function Form({ language }) {
         name: language?.name || '',
         is_enabled: language?.is_enabled ?? true,
         is_default: language?.is_default ?? false,
+        is_rtl: language?.is_rtl ?? false,
     });
 
     const submit = (e) => {
@@ -17,6 +18,7 @@ export default function Form({ language }) {
             code: String(data.code || '').toLowerCase(),
             is_enabled: !!data.is_enabled,
             is_default: !!data.is_default,
+            is_rtl: !!data.is_rtl,
         }));
         if (language) {
             form.put(`/admin/localization/languages/${language.id}`);
@@ -78,6 +80,13 @@ export default function Form({ language }) {
                             onChange={(e) => form.setData('is_enabled', e.target.checked)}
                             disabled={!!form.data.is_default}
                         />
+                        <div className="mt-3">
+                            <Checkbox
+                                label={t('admin.languages.is_rtl', 'Right-to-Left (RTL)')}
+                                checked={!!form.data.is_rtl}
+                                onChange={(e) => form.setData('is_rtl', e.target.checked)}
+                            />
+                        </div>
                         <div className="mt-3">
                             <Checkbox
                                 label={t('admin.languages.default', 'Default')}

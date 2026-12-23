@@ -47,8 +47,8 @@ class MarketplaceCheckoutTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -374,7 +374,7 @@ class MarketplaceCheckoutTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/logout')->assertOk();
         $this->postJson('/api/v1/auth/login', [
             'email' => $ownerB->email,
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->getJson('/api/v1/account/seller/orders/'.$sellerOrderA->id)->assertNotFound();
         $this->patchJson('/api/v1/account/seller/orders/'.$sellerOrderA->id, ['status' => 'processing'])->assertNotFound();
@@ -385,7 +385,7 @@ class MarketplaceCheckoutTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/logout')->assertOk();
         $this->postJson('/api/v1/auth/login', [
             'email' => $ownerA->email,
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->getJson('/api/v1/account/seller/orders/'.$sellerOrderA->id)->assertOk()
             ->assertJsonPath('order.id', $sellerOrderA->id);
@@ -412,7 +412,7 @@ class MarketplaceCheckoutTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/logout')->assertOk();
         $this->postJson('/api/v1/auth/login', [
             'email' => $buyerA->email,
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->getJson('/api/v1/account/orders/'.$number)->assertOk()
             ->assertJsonPath('order.number', $number)

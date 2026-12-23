@@ -1,3 +1,4 @@
+import { t } from '../i18n.js';
 import { useEffect, useMemo, useState } from 'react';
 
 function flag(code = '') {
@@ -9,7 +10,7 @@ function normalizeCallingCode(value) {
     return raw ? (raw.startsWith('+') ? raw : `+${raw}`) : '';
 }
 
-export default function PhoneField({ value = '', onChange, countries = [], required = false, disabled = false, className = '', name }) {
+export default function PhoneField({ value = '', onChange, countries = [], required = false, disabled = false, className = '', name, 'aria-label': ariaLabel }) {
     const activeCountries = useMemo(() => (countries || []).filter((country) => country?.code && country?.calling_code), [countries]);
     const fallback = activeCountries[0] || { code: 'US', name: 'United States', calling_code: '+1' };
     const [countryCode, setCountryCode] = useState(fallback.code);
@@ -51,7 +52,7 @@ export default function PhoneField({ value = '', onChange, countries = [], requi
                         setCountryCode(next.code);
                         emit(next, localValue);
                     }}
-                    aria-label="Country calling code"
+                    aria-label={t('storefront.account.calling_code', 'Country calling code')}
                     disabled={disabled}
                 >
                     {activeCountries.length ? activeCountries.map((row) => (
@@ -76,6 +77,7 @@ export default function PhoneField({ value = '', onChange, countries = [], requi
                 required={required}
                 disabled={disabled}
                 autoComplete="tel-national"
+                aria-label={ariaLabel || t('storefront.account.phone', 'Phone')}
             />
         </div>
     );

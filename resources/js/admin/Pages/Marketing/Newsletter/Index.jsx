@@ -109,13 +109,11 @@ export default function Index({ subscribers, filters = {}, count = 0, campaigns 
             key: 'total',
             label: t('admin.newsletter.subscribers', 'Subscribers'),
             value: Number(count ?? 0).toLocaleString(),
-            trend: 0,
         },
         {
             key: 'campaigns',
             label: t('admin.newsletter.campaigns', 'Campaigns'),
             value: Number(campaigns.length ?? 0).toLocaleString(),
-            trend: 0,
         },
     ];
 

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Domain\Catalog\Models\Product;
-use App\Domain\Catalog\Models\Warehouse;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\Models\CustomerGroup;
 use App\Domain\Installer\Models\ShopUrl;
@@ -254,8 +253,8 @@ class AdminMultishopTest extends TestCase
         $page->assertSee('/shop/themes/classic/assets/header.css', false);
         $page->assertDontSee('/web-shop-2/themes/', false);
         $page->assertDontSee('/web-shop-2/build/', false);
-        $page->assertSee('"base_path":"\/project\/6\/web-shop-2"', false);
-        $page->assertSee('"asset_base":"\/project\/6"', false);
+        $page->assertSee('"base_path":"\/shop\/web-shop-2"', false);
+        $page->assertSee('"asset_base":"\/shop"', false);
 
         ShopUrl::query()->where('virtual_uri', 'web-shop-2/')->update(['physical_uri' => '/']);
         $request = Request::create('http://localhost/shop/web-shop-2', 'GET', [], [], [], [
@@ -351,6 +350,9 @@ class AdminMultishopTest extends TestCase
         $product = Product::withoutGlobalScope('shop')->where('sku', 'DEMO-001')->firstOrFail();
         $payment = PaymentMethod::withoutGlobalScope('shop')->firstOrFail();
         $shipping = ShippingMethod::withoutGlobalScope('shop')->firstOrFail();
+        // Checkout only accepts payment and shipping methods this shop offers; modules are not shared by this preset.
+        $payment->shops()->attach($shopB->id, ['is_enabled' => true]);
+        $shipping->shops()->attach($shopB->id, ['is_enabled' => true]);
 
         $this->postJson($this->shopUri('shop-b.test', '/api/v1/cart'), ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson($this->shopUri('shop-b.test', '/api/v1/checkout'), [
@@ -446,9 +448,12 @@ class AdminMultishopTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page->where('counts.all', 0)->where('stages.total', 0));
 
+        // Only the system groups (Visitor, Guest, Customer), which every shop shares.
         $this->get('/admin/customer-groups')
             ->assertOk()
-            ->assertInertia(fn ($page) => $page->where('counts.all', 0));
+            ->assertInertia(fn ($page) => $page
+                ->where('counts.all', count(\App\Domain\Customer\SystemCustomerGroups::codes()))
+                ->where('groups', fn ($groups) => collect($groups)->every(fn ($group) => (bool) $group['is_system'])));
 
         $this->get('/admin/addresses')
             ->assertOk()
@@ -475,7 +480,8 @@ class AdminMultishopTest extends TestCase
     {
         $this->enableMultishop();
         $source = Store::query()->where('is_default', true)->firstOrFail();
-        $before = Warehouse::withoutGlobalScope('shop')->count();
+        // The warehouses linked to the source shop are the ones the import copies.
+        $before = ShopLookup::query()->where('family', ShopLookup::FAMILY_WAREHOUSE)->where('store_id', $source->id)->count();
         $this->assertGreaterThan(0, $before);
 
         $this->actingAs($this->admin(), 'admin')
@@ -629,7 +635,7 @@ class AdminMultishopTest extends TestCase
 
         $this->actingAs($this->admin(), 'admin')
             ->from('/admin/store')
-            ->post('/admin/shop/multishop', ['enabled' => 0])
+            ->post('/admin/store/multishop', ['enabled' => 0])
             ->assertRedirect('/admin/store')
             ->assertSessionHasErrors('enabled');
     }
@@ -765,7 +771,7 @@ class AdminMultishopTest extends TestCase
     protected function enableMultishop(): void
     {
         $this->actingAs($this->admin(), 'admin')
-            ->post('/admin/shop/multishop', ['enabled' => 1])
+            ->post('/admin/store/multishop', ['enabled' => 1])
             ->assertRedirect();
     }
 

@@ -84,6 +84,99 @@ function wento_recovery_list_backups(string $backupsRoot): array
     return $out;
 }
 
+/**
+ * Copy of App\Domain\Platform\Upgrade\SqlStatementSplitter::split, so recovery works when app/ is broken.
+ *
+ * @return list<string>
+ */
+function wento_recovery_split_sql(string $sql): array
+{
+    $out = [];
+    $current = '';
+    $delimiter = ';';
+    $len = strlen($sql);
+    $i = 0;
+    $lineStart = true;
+
+    while ($i < $len) {
+        if ($lineStart && trim($current) === '' && preg_match('/\GDELIMITER[ \t]+(\S+)[ \t]*(\r?\n|$)/Ai', $sql, $m, 0, $i)) {
+            $delimiter = $m[1];
+            $i += strlen($m[0]);
+            $current = '';
+
+            continue;
+        }
+        $c = $sql[$i];
+        $next = $sql[$i + 1] ?? '';
+
+        if ($c === "'" || $c === '"' || $c === '`') {
+            $end = $i + 1;
+            while ($end < $len) {
+                if ($sql[$end] === '\\' && $c !== '`') {
+                    $end += 2;
+
+                    continue;
+                }
+                if ($sql[$end] === $c) {
+                    if (($sql[$end + 1] ?? '') === $c) {
+                        $end += 2;
+
+                        continue;
+                    }
+
+                    break;
+                }
+                $end++;
+            }
+            $current .= substr($sql, $i, $end - $i + 1);
+            $i = $end + 1;
+            $lineStart = false;
+
+            continue;
+        }
+        if (($c === '-' && $next === '-' && in_array($sql[$i + 2] ?? "\n", [' ', "\t", "\n", "\r"], true)) || $c === '#') {
+            $eol = strpos($sql, "\n", $i);
+            $i = $eol === false ? $len : $eol + 1;
+            $lineStart = true;
+
+            continue;
+        }
+        if ($c === '/' && $next === '*') {
+            $close = strpos($sql, '*/', $i + 2);
+            $close = $close === false ? $len : $close + 2;
+            if (($sql[$i + 2] ?? '') === '!') {
+                $current .= substr($sql, $i, $close - $i);
+            } else {
+                $current .= ' ';
+            }
+            $i = $close;
+            $lineStart = false;
+
+            continue;
+        }
+        if (substr_compare($sql, $delimiter, $i, strlen($delimiter)) === 0) {
+            $statement = trim($current);
+            if ($statement !== '') {
+                $out[] = $statement;
+            }
+            $current = '';
+            $i += strlen($delimiter);
+            $lineStart = false;
+
+            continue;
+        }
+        $current .= $c;
+        $lineStart = $c === "\n";
+        $i++;
+    }
+    $statement = trim($current);
+    if ($statement !== '') {
+        $out[] = $statement;
+    }
+
+    return $out;
+}
+
 function wento_recovery_token_ok(string $recoveryFile, string $token): bool
 {
     if ($token === '' || ! is_file($recoveryFile)) {
@@ -134,17 +227,18 @@ if ($authed && $action === 'restore' && $backupId !== '') {
                 $pdo = wento_recovery_pdo($env);
                 $sql = (string) file_get_contents($dbFile);
                 $pdo->exec('SET FOREIGN_KEY_CHECKS=0');
-                foreach (preg_split('/;\s*\n/', $sql) ?: [] as $stmt) {
-                    $stmt = trim($stmt);
-                    if ($stmt === '' || str_starts_with($stmt, '--')) {
-                        continue;
-                    }
+                $failed = [];
+                foreach (wento_recovery_split_sql($sql) as $stmt) {
                     try {
                         $pdo->exec($stmt);
-                    } catch (Throwable) {
+                    } catch (Throwable $e) {
+                        $failed[] = $e->getMessage();
                     }
                 }
                 $pdo->exec('SET FOREIGN_KEY_CHECKS=1');
+                if ($failed !== []) {
+                    throw new RuntimeException(count($failed).' statement(s) of the database backup failed to restore. First error: '.substr($failed[0], 0, 300));
+                }
             }
         }
 

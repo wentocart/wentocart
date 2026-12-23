@@ -14,7 +14,7 @@ import {
     ui,
     t,
 } from '../../ui';
-import { ORDER_CLUB_TABS, SettingsClubTabs } from './clubTabs';
+import { ORDER_CLUB_TABS, SettingsClubTabs, allowedClubTabs } from './clubTabs';
 import CartCheckout from './CartCheckout';
 import Returns from './Returns';
 import DocumentRules from './DocumentRules';
@@ -22,7 +22,7 @@ import DocumentRules from './DocumentRules';
 const crumbs = [
     { href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') },
     { label: t('admin.nav.configure', 'Configure') },
-    { label: t('admin.nav.order_settings', 'Order Settings') },
+    { label: t('admin.nav.order_settings', 'Order settings') },
 ];
 
 function previewNumber(format, sequence) {
@@ -47,6 +47,7 @@ export default function Order({
     statusChoices = [],
     currency = {},
     tab = 'defaults',
+    allowed_tabs: allowedTabs = null,
     cart = {},
     returns = {},
     invoices = {},
@@ -96,12 +97,12 @@ export default function Order({
     return (
         <Layout>
             <PageHeader
-                title={t('admin.order_settings.title', 'Order Settings')}
+                title={t('admin.order_settings.title', 'Order settings')}
                 crumbs={crumbs}
                 crumbsFirst
                 meta={t('admin.order_settings.subtitle', 'Store-wide order, checkout, stock, and notification behavior.')}
             />
-            <SettingsClubTabs tabs={ORDER_CLUB_TABS} value={tab} base="/admin/order-settings" />
+            <SettingsClubTabs tabs={allowedClubTabs(ORDER_CLUB_TABS, allowedTabs)} value={tab} base="/admin/order-settings" />
             {tab === 'cart' ? <CartCheckout embedded {...cart} currency={currency} /> : null}
             {tab === 'returns' ? <Returns embedded {...returns} /> : null}
             {tab === 'invoices' ? <DocumentRules embedded {...invoices} /> : null}
@@ -118,7 +119,7 @@ export default function Order({
                     <Card>
                         <SettingsSectionHead
                             icon="orders"
-                            title={t('admin.order_settings.panel_defaults', 'Order Defaults')}
+                            title={t('admin.order_settings.panel_defaults', 'Order defaults')}
                             hint={t('admin.order_settings.panel_defaults_hint', 'Order numbers, starting sequence, default status, and order totals.')}
                             extra={<SettingsCount>{t('admin.customer_settings.setting_count', '{count} settings', { count: 6 })}</SettingsCount>}
                         />

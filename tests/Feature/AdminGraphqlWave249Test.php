@@ -38,7 +38,7 @@ class AdminGraphqlWave249Test extends TestCase
         $foreign->assertNotFound();
 
         $deleted = $this->actingAs($customer, 'customer')
-            ->postJson('/api/v1/store/customer-profile-deletes/'.$customer->id, []);
+            ->postJson('/api/v1/store/customer-profile-deletes/'.$customer->id, ['password' => 'password']);
         $deleted->assertCreated();
         // API: 201 with JSON null body (literal "null")
         $this->assertSame('null', $deleted->getContent());

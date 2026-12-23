@@ -7,6 +7,8 @@ use App\Domain\Marketplace\MarketplaceSettings;
 use App\Domain\Marketplace\Models\MarketplaceCommissionRule;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerCommission;
+use App\Domain\Plugin\HookCatalog;
+use App\Support\Hooks\HookManager;
 
 /**
  * Configurable marketplace commission engine (Phase 09).
@@ -51,7 +53,28 @@ class CommissionService
      */
     public function resolveForSeller(Seller $seller, ?Product $product = null): array
     {
-        return $this->resolveRule($seller, $product);
+        $rule = $this->resolveRule($seller, $product);
+        $result = HookManager::fire(HookCatalog::FILTER_MARKETPLACE_COMMISSION, [
+            'value' => $rule,
+            'seller' => $seller->toArray(),
+            'product' => $product?->toArray(),
+        ]);
+        $filtered = $result['value'] ?? $rule;
+
+        if (is_array($filtered) && isset($filtered['type'], $filtered['value'])) {
+            if ($filtered['type'] === self::TYPE_PERCENT) {
+                $rate = $this->clampRate((float) $filtered['value']);
+                $filtered['value'] = $rate;
+                $filtered['rate'] = $rate;
+            } else {
+                $filtered['value'] = max(0.0, round((float) $filtered['value'], 2));
+                $filtered['rate'] = $filtered['rate'] ?? $filtered['value'];
+            }
+
+            return $filtered;
+        }
+
+        return $rule;
     }
 
     /**

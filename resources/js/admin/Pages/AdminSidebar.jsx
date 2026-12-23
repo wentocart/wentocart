@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { catalogImageUrl } from '../lib/catalogMedia';
@@ -230,6 +230,7 @@ export default function AdminSidebar({
         </button>
     );
 
+    const { app } = usePage().props;
     const brand = shop?.context === 'group'
         ? shopContextTitle(shop)
         : (shop?.name || '');
@@ -270,10 +271,17 @@ export default function AdminSidebar({
                         </Link>
                     </Tooltip>
                 ) : (
-                    <Link href="/admin" className={ui.brandLink} aria-label={brand || t('admin.nav.dashboard', 'Dashboard')}>
-                        {brandMark}
-                        {showLogo ? null : <span className={ui.brandName}>{brand}</span>}
-                    </Link>
+                    <div className="flex min-w-0 flex-col items-start gap-1">
+                        <Link href="/admin" className={ui.brandLink} aria-label={brand || t('admin.nav.dashboard', 'Dashboard')}>
+                            {brandMark}
+                            {showLogo ? null : <span className={ui.brandName}>{brand}</span>}
+                        </Link>
+                        {app?.version ? (
+                            <span className="inline-flex items-center rounded-md border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-violet-700">
+                                v{app.version}
+                            </span>
+                        ) : null}
+                    </div>
                 )}
                 {toggleButton}
             </div>

@@ -1,6 +1,6 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import Layout from '../Layout';
-import { Badge, Card, EmptyState, ListPanel, PageHeader, Pagination, Table, THead, Th, Tr, Td, ui, t } from '../../ui';
+import { Badge, Button, Card, EmptyState, ListPanel, PageHeader, Pagination, Table, THead, Th, Tr, Td, ui, t } from '../../ui';
 import HealthShell from './HealthShell';
 
 export default function History({ scans, fixes = [], trend = [] }) {
@@ -53,13 +53,49 @@ export default function History({ scans, fixes = [], trend = [] }) {
                 <Pagination paginator={scans} />
                 <h2 className={`${ui.sectionTitle} mt-6 mb-2`}>{t('admin.health.fix_history', 'Fix History')}</h2>
                 <div className="space-y-2">
+                    {fixes.length === 0 ? <p className={ui.muted}>{t('admin.health.no_fixes', 'No automatic fixes yet.')}</p> : null}
                     {fixes.map((f) => (
-                        <Card key={f.id} className="flex justify-between gap-3">
-                            <div>
-                                <p className="font-medium">{f.rule_code}</p>
-                                <p className={ui.muted}>{f.fix_type} · {f.created_at}</p>
+                        <Card key={f.id} className="space-y-2">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <p className="font-medium">
+                                        {f.finding_id ? <Link href={`/admin/health/issues/${f.finding_id}`} className="hover:underline">{f.name}</Link> : f.name}
+                                    </p>
+                                    <p className={ui.muted}>{f.created_at} · {f.message || f.error || f.fix_type} · {f.changed} {t('admin.health.changes', 'changes')}</p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Badge tone={f.status === 'completed' ? 'success' : f.status === 'failed' ? 'danger' : 'neutral'}>
+                                        {{ completed: 'Applied', rolled_back: 'Undone', failed: 'Failed' }[f.status] || f.status}
+                                    </Badge>
+                                    {f.can_undo ? (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            icon="refresh"
+                                            onClick={() => {
+                                                if (window.confirm(t('admin.health.undo_confirm', 'Put back the old values for every change this fix made?'))) {
+                                                    router.post(`/admin/health/fixes/${f.id}/undo`, {}, { preserveScroll: true });
+                                                }
+                                            }}
+                                        >
+                                            {t('admin.health.undo', 'Undo this fix')}
+                                        </Button>
+                                    ) : null}
+                                </div>
                             </div>
-                            <Badge>{f.status}</Badge>
+                            {f.changes.length ? (
+                                <details>
+                                    <summary className="cursor-pointer text-sm text-violet-700">{t('admin.health.show_changes', 'Show what changed (old → new)')}</summary>
+                                    <ul className="mt-2 space-y-1 text-sm">
+                                        {f.changes.map((c, i) => (
+                                            <li key={i} className={c.undone ? 'opacity-50' : ''}>
+                                                <span className="font-medium">{c.label}</span>: <span className="text-neutral-500">{c.before}</span> → {c.after}
+                                            </li>
+                                        ))}
+                                        {f.changed > f.changes.length ? <li className={ui.muted}>… {f.changed - f.changes.length} more</li> : null}
+                                    </ul>
+                                </details>
+                            ) : null}
                         </Card>
                     ))}
                 </div>

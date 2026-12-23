@@ -45,13 +45,13 @@ class CustomerGroupController extends Controller
         }
 
         if ($filters['customers'] !== '') {
-            $query->having('customers_count', '>=', (int) $filters['customers']);
+            $query->has('customers', '>=', (int) $filters['customers']);
         }
         if ($filters['customers_min'] !== '') {
-            $query->having('customers_count', '>=', (int) $filters['customers_min']);
+            $query->has('customers', '>=', (int) $filters['customers_min']);
         }
         if ($filters['customers_max'] !== '') {
-            $query->having('customers_count', '<=', (int) $filters['customers_max']);
+            $query->has('customers', '<=', (int) $filters['customers_max']);
         }
 
         if ($filters['status'] === 'active') {
@@ -135,13 +135,13 @@ class CustomerGroupController extends Controller
             $query->where('discount_percent', '<=', (float) $filters['discount_max']);
         }
         if ($filters['customers'] !== '') {
-            $query->having('customers_count', '>=', (int) $filters['customers']);
+            $query->has('customers', '>=', (int) $filters['customers']);
         }
         if ($filters['customers_min'] !== '') {
-            $query->having('customers_count', '>=', (int) $filters['customers_min']);
+            $query->has('customers', '>=', (int) $filters['customers_min']);
         }
         if ($filters['customers_max'] !== '') {
-            $query->having('customers_count', '<=', (int) $filters['customers_max']);
+            $query->has('customers', '<=', (int) $filters['customers_max']);
         }
         if ($filters['status'] === 'active') {
             $query->where('is_enabled', true);

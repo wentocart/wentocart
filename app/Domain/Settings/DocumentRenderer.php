@@ -39,7 +39,25 @@ final class DocumentRenderer
             return $fallback ? (string) $fallback() : '';
         }
 
-        return EmailTemplate::replaceVars($localized['body'], $this->variables($type, $order, $payload));
+        // Security: customer/order values are HTML-escaped; only the variables this class
+        // builds as escaped HTML fragments (rows, *_html) are inserted as-is.
+        $vars = $this->variables($type, $order, $payload);
+
+        return EmailTemplate::replaceVarsHtml($localized['body'], $vars, self::htmlVariableKeys($vars));
+    }
+
+    /**
+     * Variables whose values are HTML fragments built (and escaped) by this class.
+     *
+     * @param  array<string, string>  $vars
+     * @return list<string>
+     */
+    public static function htmlVariableKeys(array $vars): array
+    {
+        return array_values(array_filter(
+            array_keys($vars),
+            fn (string $key) => in_array($key, ['items_rows', 'discount_row'], true) || str_ends_with($key, '_html'),
+        ));
     }
 
     /**

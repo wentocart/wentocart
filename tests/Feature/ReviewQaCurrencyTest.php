@@ -40,9 +40,13 @@ class ReviewQaCurrencyTest extends TestCase
             'is_approved' => 0,
         ]);
 
-        $this->getJson('/api/v1/catalog/product/demo-cotton-tee')
+        // The author still sees their own pending review (review_eligibility); nothing public lists it.
+        $pending = $this->getJson('/api/v1/catalog/product/demo-cotton-tee')
             ->assertOk()
-            ->assertJsonMissing(['title' => 'Keep this one']);
+            ->assertJsonPath('review_eligibility.review.title', 'Keep this one')
+            ->json();
+        unset($pending['review_eligibility']);
+        $this->assertStringNotContainsString('Keep this one', (string) json_encode($pending));
 
         $review = Review::query()->where('title', 'Keep this one')->firstOrFail();
         $this->actingAs(Admin::query()->first(), 'admin')

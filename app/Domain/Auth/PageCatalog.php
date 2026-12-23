@@ -5,9 +5,17 @@ namespace App\Domain\Auth;
 /**
  * Admin pages that can be granted through a role. Family slugs such as
  * catalog.manage still unlock every page in that group so existing roles keep working.
+ *
+ * Aliases work one way only: holding an alias grants the page, never the reverse.
+ * Security: holding a narrow page (Inventory, Marketplace dashboard, Cart settings)
+ * must not hand out the broader page it lists as an alias (Products, Seller
+ * requests, Order settings) and through it every sibling page of that alias.
  */
 final class PageCatalog
 {
+    /** Old coarse slugs a family still implies (holding them grants pages, see aliases). */
+    private const LEGACY_FAMILY_ALIASES = ['catalog.manage' => ['catalog']];
+
     /**
      * @return list<array{heading: string, pages: list<array{slug: string, label: string, href: string, group: string, aliases: list<string>}>}>
      */
@@ -35,6 +43,9 @@ final class PageCatalog
                     self::page('orders.manage', 'Orders', '/admin/orders', 'Orders'),
                     self::page('orders.stages', 'Order statuses', '/admin/order-stages', 'Orders', ['orders.manage']),
                     self::page('orders.documents', 'Invoices and slips', '/admin/invoices', 'Orders'),
+                    // Security: the till creates paid orders, so it is an order permission,
+                    // not part of the catalog. Customer search at the till also needs customers.customers.
+                    self::page('orders.pos', 'Point of sale', '/admin/pos', 'Orders', ['orders.manage']),
                 ],
             ],
             [
@@ -102,7 +113,9 @@ final class PageCatalog
                     self::page('cms.pages', 'Pages', '/admin/cms', 'Design', ['cms.manage']),
                     self::page('cms.blocks', 'Blocks', '/admin/blocks', 'Design', ['cms.manage']),
                     self::page('design.themes', 'Themes', '/admin/themes', 'Design', ['cms.manage']),
-                    self::page('apps.manage', 'Apps', '/admin/apps', 'Design', ['cms.manage']),
+                    // Security: installing extensions runs merchant-supplied PHP, so it is not
+                    // part of the cms.manage family; grant apps.manage explicitly.
+                    self::page('apps.manage', 'Apps', '/admin/apps', 'Design'),
                 ],
             ],
             [
@@ -195,23 +208,26 @@ final class PageCatalog
         $set = [];
         foreach ($granted as $slug) {
             $set[$slug] = true;
+            // Legacy coarse slug kept for old roles: the catalog family includes it.
+            foreach (self::LEGACY_FAMILY_ALIASES[$slug] ?? [] as $legacy) {
+                $set[$legacy] = true;
+            }
         }
 
+        // One way only: an alias (family slug or broader page) grants the pages that
+        // list it. Repeat so chains resolve (catalog.manage -> catalog.products ->
+        // catalog.inventory), but a page never adds its own aliases.
         do {
             $changed = false;
             foreach (self::pages() as $page) {
                 if (isset($set[$page['slug']])) {
-                    foreach ($page['aliases'] as $alias) {
-                        if (! str_ends_with($alias, '.manage') && ! isset($set[$alias])) {
-                            $set[$alias] = true;
-                            $changed = true;
-                        }
-                    }
+                    continue;
                 }
                 foreach ($page['aliases'] as $alias) {
-                    if (isset($set[$alias]) && ! isset($set[$page['slug']])) {
+                    if (isset($set[$alias])) {
                         $set[$page['slug']] = true;
                         $changed = true;
+                        break;
                     }
                 }
             }

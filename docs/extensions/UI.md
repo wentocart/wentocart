@@ -102,7 +102,7 @@ You cannot restyle Classic with zip CSS on the buy box. Matching Add to cart mea
 
 ### Storefront hosted lists
 
-Classic paints `document.list` on `/m/{vendor}/{name}/{page}` (`ModuleList`). Keys: `search`, `per_page_options`, `page`, `last_page`, `total`, `sort`, `dir`, column `sort` / `badge`, row `actions` / `{key}_tone`. Do not import admin `Table`.
+Classic paints `document.list` on `/m/{vendor}/{name}/{page}` (`ModuleList`). Copy-paste: [examples/storefront-account-list.md](examples/storefront-account-list.md). Keys: `search`, `per_page_options`, `page`, `last_page`, `total`, `sort`, `dir`, column `sort` / `badge`, row `actions` / `{key}_tone`. Do not import admin `Table`.
 
 ---
 

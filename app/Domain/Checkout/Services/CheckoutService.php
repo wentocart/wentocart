@@ -13,7 +13,6 @@ use App\Domain\Marketplace\Services\SellerService;
 use App\Domain\Order\Models\Order;
 use App\Domain\Order\Services\OrderNumberService;
 use App\Domain\Payment\CheckoutLifecycle;
-use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Payment\PaymentCaptureResult;
 use App\Domain\Payment\PaymentGatewayRegistry;
 use App\Domain\Payment\PaymentVerificationResult;
@@ -67,12 +66,20 @@ class CheckoutService
         );
 
         $payload = wento_action('checkout.place', 'before', $payload);
-
-        $paymentMethodId = (int) ($payload['payment_method_id'] ?? 0);
-        $payment = PaymentMethod::query()->where('is_enabled', true)->find($paymentMethodId);
-        if (! $payment) {
-            abort(422, 'Payment method is unavailable.');
+        if (! empty($payload['abort']) && is_string($payload['abort'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['checkout' => $payload['abort']]);
         }
+
+        // Security (R20): the same eligibility the checkout lists (rules, seller scope,
+        // net terms, module filters, active extension), not just "enabled".
+        $paymentMethodId = (int) ($payload['payment_method_id'] ?? 0);
+        $eligibility = app(PaymentMethodEligibility::class);
+        $payment = $eligibility->assertEligible(
+            $paymentMethodId,
+            $cart,
+            $customer,
+            $eligibility->contextForPayload($cart, $customer, $payload),
+        );
 
         $driver = strtolower((string) ($payment->driver ?: 'offline'));
         $gateway = $this->gateways->get($driver);
@@ -157,9 +164,16 @@ class CheckoutService
         $grand = $snapshot->grandTotal;
         $feeTotal = round((float) ($totals['fee_total'] ?? 0), 2);
 
-        $initialStatus = ($hasDueNow && $amountDue !== null && $amountDue > 0.009) ? 'partial' : 'pending';
+        // A deposit order only becomes 'partial' once the deposit is actually
+        // paid (verified here, or captured in applyCaptureToOrder).
+        $initialStatus = 'pending';
         if ($verification?->verified) {
             $initialStatus = ($hasDueNow && $amountDue !== null && $amountDue > 0.009) ? 'partial' : 'paid';
+        }
+        // Authorize-only: money is held, not taken. Nothing counts as paid until capture.
+        $authorizedOnly = (bool) ($verification?->authorizedOnly ?? false);
+        if ($authorizedOnly) {
+            $initialStatus = 'authorized';
         }
 
         $initialOrderStatus = OrderSettings::defaultStatus();
@@ -228,6 +242,12 @@ class CheckoutService
             $sliceDue = $verification?->verified && ! ($hasDueNow && $amountDue !== null && $amountDue > 0.009)
                 ? 0
                 : ($hasDueNow ? round(max(0, $sliceGrand - (float) $slicePaid), 2) : $amountDue);
+            // The deposit share stays in payment_details.due_now; nothing is paid yet.
+            $sliceAmountPaid = $slicePaid;
+            if (($hasDueNow && ! $verification?->verified) || $authorizedOnly) {
+                $sliceAmountPaid = 0;
+                $sliceDue = $sliceGrand;
+            }
 
             $order = Order::createTrusted([
                 'number' => $sharedNumber,
@@ -248,7 +268,7 @@ class CheckoutService
                 'payment_method_id' => $payment->id,
                 'shipping_method_id' => $sliceShipping?->id,
                 'payment_status' => $initialStatus,
-                'amount_paid' => $slicePaid,
+                'amount_paid' => $sliceAmountPaid,
                 'amount_due' => $sliceDue,
                 'payment_details' => $this->mergeVerificationPaymentDetails(
                     array_filter(array_merge(
@@ -265,8 +285,12 @@ class CheckoutService
                 'customer_note' => OrderSettings::customerNotesEnabled()
                     ? ($payload['customer_note'] ?? null)
                     : null,
+                'po_number' => isset($payload['po_number']) && is_string($payload['po_number'])
+                    ? trim($payload['po_number']) ?: null
+                    : null,
                 'store_id' => $cart->store_id ?: app(StoreContext::class)->requireId(),
             ]);
+            \App\Domain\Plugin\Support\ModuleMeta::carryOver('cart', (int) $cart->id, 'order', (int) $order->id);
 
             $linesByCartItem = collect($sliceTotals['lines'] ?? [])->keyBy('cart_item_id');
             foreach ($sliceItems as $item) {
@@ -390,11 +414,12 @@ class CheckoutService
             ]);
 
             $discountByOrderItemId[(int) $orderItem->id] = (float) ($line['discount_share'] ?? 0);
+            \App\Domain\Plugin\Support\ModuleMeta::carryOver('cart_item', (int) $item->id, 'order_item', (int) $orderItem->id);
 
             $bundleSelection = is_array($item->bundle_selection) ? $item->bundle_selection : null;
 
             if (! $isRental && ! $isPreorder && ! $isFinalPayment && ! $product->isGiftCard() && ($product->manage_stock || $product->isComposite() || ($product->isCombination() && $item->combination_id))) {
-                $ref = $order->number ?? ('ORD-'.$order->id);
+                $ref = InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $orderItem->id);
                 $deductNow = OrderSettings::shouldDeductForStatus($initialOrderStatus);
                 if ($deductNow) {
                     $this->inventory->deduct(
@@ -426,7 +451,7 @@ class CheckoutService
 
             $order->statusHistories()->create([
                 'status' => $initialOrderStatus,
-                'comment' => $verification?->verified ? 'Order placed after payment' : 'Order placed',
+                'comment' => $authorizedOnly ? 'Order placed, payment authorized (capture to collect)' : ($verification?->verified ? 'Order placed after payment' : 'Order placed'),
             ]);
             app(\App\Domain\Subscription\Services\SubscriptionBilling::class)->startFromOrder($order->fresh('items'));
             $createdOrders[] = $order;
@@ -482,21 +507,34 @@ class CheckoutService
         // customer has been charged. The row lock taken here (inside the enclosing
         // transaction) is held until redemption, so the balance cannot change
         // underneath us between validation and debit.
+        //
+        // Totals are in the shopper's currency; gift card, store credit and points
+        // balances are in the default currency. Balances move by the default-currency
+        // amounts summary() applied (the *_base keys), never by the converted figures.
+        $rate = (float) ($totals['currency_rate'] ?? 1) ?: 1.0;
         $giftCardCredit = (float) ($totals['gift_card_credit'] ?? 0);
+        $giftCardCreditBase = $this->creditBase($totals, 'gift_card_credit', $rate);
+        $storeCreditBase = $this->creditBase($totals, 'store_credit', $rate);
+        $loyaltyPoints = $this->loyaltyPointsToRedeem($totals, $rate);
         $giftCardCode = (string) ($totals['gift_card_code'] ?? '');
         $preCreditGrand = round($grand + $giftCardCredit, 2);
-        if ($giftCardCredit > 0 && $giftCardCode !== '') {
+        if ($giftCardCreditBase > 0 && $giftCardCode !== '') {
             $giftCards = app(\App\Domain\Catalog\Services\GiftCardService::class);
+            $preCreditGrandBase = round(Money::toDefaultAtRate($grand, $rate) + $giftCardCreditBase, 2);
             $revalidated = $giftCards->revalidateForTotals(
                 $giftCardCode,
-                $giftCardCredit,
-                $preCreditGrand,
+                $giftCardCreditBase,
+                $preCreditGrandBase,
                 $giftCards->restrictionLines(
                     collect($createdOrders)->flatMap(fn (Order $slice) => $slice->items()->with('product.categories')->get())
                 ),
             );
             $giftCardCode = $revalidated['code'];
-            $giftCardCredit = $revalidated['credit'];
+            if ($revalidated['credit'] < $giftCardCreditBase - 0.009) {
+                // The card shrank since the quote: re-price the shopper's share.
+                $giftCardCredit = min($preCreditGrand, Money::fromDefaultAtRate($revalidated['credit'], $rate));
+            }
+            $giftCardCreditBase = $revalidated['credit'];
 
             // A shrinking credit changes what the customer still owes, so the
             // gateway must capture the corrected amount rather than the stale
@@ -512,7 +550,21 @@ class CheckoutService
             }
 
             $totals['gift_card_credit'] = $giftCardCredit;
+            $totals['gift_card_credit_base'] = $giftCardCreditBase;
             $grand = $corrected;
+        }
+
+        // Check store credit and points while the gateway has not been charged yet; the
+        // customer row lock is held until the debits below, inside this transaction.
+        if ($customer && ($storeCreditBase > 0 || $loyaltyPoints > 0)) {
+            Customer::query()->whereKey($customer->id)->lockForUpdate()->first();
+            if ($storeCreditBase > 0
+                && $storeCreditBase - 0.009 > app(\App\Domain\Customer\Services\StoreCreditService::class)->balance($customer)) {
+                throw ValidationException::withMessages([
+                    'store_credit' => 'Your store credit balance has changed. Review your order and try again.',
+                ]);
+            }
+            app(\App\Domain\Customer\Services\LoyaltyService::class)->assertCanRedeem($customer, $loyaltyPoints);
         }
 
         $capture = null;
@@ -554,29 +606,28 @@ class CheckoutService
             }
         }
 
-        if ($giftCardCredit > 0 && $giftCardCode !== '') {
+        if ($giftCardCreditBase > 0 && $giftCardCode !== '') {
             $giftCards = app(\App\Domain\Catalog\Services\GiftCardService::class);
             if ($useGiftCardHold) {
-                $giftCards->hold($giftCardCode, $giftCardCredit, $order);
+                $giftCards->hold($giftCardCode, $giftCardCreditBase, $order);
             } else {
-                $giftCards->redeem($giftCardCode, $giftCardCredit, $order);
+                $giftCards->redeem($giftCardCode, $giftCardCreditBase, $order);
             }
         }
 
-        if (! empty($totals['store_credit']) && $customer) {
+        if ($storeCreditBase > 0 && $customer) {
             app(\App\Domain\Customer\Services\StoreCreditService::class)->debit(
                 $customer,
-                (float) $totals['store_credit'],
+                $storeCreditBase,
                 'order:'.$order->number,
                 (int) $order->id,
             );
         }
 
-        if (! empty($totals['loyalty']) && $customer) {
-            $points = app(\App\Domain\Customer\Services\LoyaltyService::class)->pointsForAmount((float) $totals['loyalty']);
+        if ($loyaltyPoints > 0 && $customer) {
             app(\App\Domain\Customer\Services\LoyaltyService::class)->redeem(
                 $customer,
-                $points,
+                $loyaltyPoints,
                 'order:'.$order->number,
                 (int) $order->id,
             );
@@ -621,10 +672,14 @@ class CheckoutService
             throw $e;
         }
 
+        $ip = app()->runningInConsole() ? null : request()->ip();
+        $appKey = (string) config('app.key');
+        $networkKey = $ip && $appKey !== '' ? hash_hmac('sha256', 'checkout-network:'.$ip, $appKey) : null;
         foreach ($createdOrders as $sliceOrder) {
             $sliceOrder->refresh()->loadMissing('items.product');
             $placeAfter = [
                 'id' => $sliceOrder->id,
+                'cart_id' => $cart->id,
                 'number' => $sliceOrder->number,
                 'customer_id' => $sliceOrder->customer_id,
                 'email' => $sliceOrder->email,
@@ -642,7 +697,10 @@ class CheckoutService
                     'qty' => (float) $item->qty,
                 ])->values()->all(),
             ];
-            wento_hook('checkout.order.placed', ['order' => $sliceOrder]);
+            wento_hook('checkout.order.placed', [
+                'order' => $sliceOrder,
+                'checkout_network_key' => $networkKey,
+            ]);
             wento_action('order.create', 'after', ['id' => $sliceOrder->id, 'number' => $sliceOrder->number]);
             wento_action('checkout.place', 'after', $placeAfter);
             app(ShopMailer::class)->orderCreated($sliceOrder);
@@ -804,7 +862,7 @@ class CheckoutService
                     $item->product,
                     (float) $item->qty,
                     \App\Domain\Catalog\Models\InventoryMovement::ACTION_RESTOCK,
-                    'Order #'.$order->number,
+                    InventoryService::lineReference('Order #'.$order->number, (int) $item->id),
                     null,
                     $item->combination_id ? (int) $item->combination_id : null,
                 );
@@ -844,7 +902,16 @@ class CheckoutService
 
         if ($capture->status === 'paid') {
             if ($hasDueNow && $amountDue !== null && $amountDue > 0.009) {
-                $order->updateTrusted(['payment_status' => 'partial']);
+                // Deposit captured: record what was actually paid for this slice.
+                $deposit = isset($details['due_now']) && is_numeric($details['due_now'])
+                    ? round((float) $details['due_now'], 2)
+                    : round((float) ($order->amount_paid ?? 0), 2);
+                $deposit = min(max(0, $deposit), $grand);
+                $order->updateTrusted([
+                    'payment_status' => 'partial',
+                    'amount_paid' => $deposit,
+                    'amount_due' => round(max(0, $grand - $deposit), 2),
+                ]);
             } else {
                 $order->updateTrusted([
                     'payment_status' => 'paid',
@@ -862,9 +929,9 @@ class CheckoutService
                     }
                 }
             }
-        } elseif ($hasDueNow && $amountDue !== null && $amountDue > 0.009) {
-            $order->updateTrusted(['payment_status' => 'partial']);
         }
+        // Pending/unpaid capture: the deposit is not paid yet, so the order stays
+        // pending instead of becoming 'partial'.
     }
 
     /**
@@ -973,7 +1040,7 @@ class CheckoutService
                 $this->inventory->release(
                     $product,
                     (float) $item->qty,
-                    $ref,
+                    InventoryService::lineReference($ref, (int) $item->id),
                     $item->warehouse_id ? \App\Domain\Catalog\Models\Warehouse::query()->find($item->warehouse_id) : null,
                     $item->combination_id ? (int) $item->combination_id : null,
                 );
@@ -982,7 +1049,7 @@ class CheckoutService
                 $product,
                 (float) $item->qty,
                 \App\Domain\Catalog\Models\InventoryMovement::ACTION_SALE,
-                $ref,
+                InventoryService::lineReference($ref, (int) $item->id),
                 $item->warehouse_id ? \App\Domain\Catalog\Models\Warehouse::query()->find($item->warehouse_id) : null,
                 $item->combination_id ? (int) $item->combination_id : null,
             );
@@ -1034,7 +1101,7 @@ class CheckoutService
             $this->inventory->release(
                 $product,
                 (float) $item->qty,
-                $ref,
+                InventoryService::lineReference($ref, (int) $item->id),
                 null,
                 $item->combination_id ? (int) $item->combination_id : null,
             );
@@ -1115,6 +1182,34 @@ class CheckoutService
      * @param  array<string, mixed>  $totals
      * @return array<string, mixed>|null
      */
+    /**
+     * Default-currency amount a credit takes from its balance. Totals from summary()
+     * carry it as "{$key}_base"; older snapshots only have the shopper-currency figure.
+     *
+     * @param  array<string, mixed>  $totals
+     */
+    protected function creditBase(array $totals, string $key, float $rate): float
+    {
+        if (array_key_exists($key.'_base', $totals)) {
+            return round(max(0, (float) $totals[$key.'_base']), 2);
+        }
+
+        return Money::toDefaultAtRate(max(0, (float) ($totals[$key] ?? 0)), $rate);
+    }
+
+    /**
+     * @param  array<string, mixed>  $totals
+     */
+    protected function loyaltyPointsToRedeem(array $totals, float $rate): int
+    {
+        if (array_key_exists('loyalty_points_used', $totals)) {
+            return max(0, (int) $totals['loyalty_points_used']);
+        }
+        $base = $this->creditBase($totals, 'loyalty', $rate);
+
+        return $base > 0 ? app(\App\Domain\Customer\Services\LoyaltyService::class)->pointsForAmount($base) : 0;
+    }
+
     protected function orderPaymentDetails(array $totals, bool $hasDueNow, mixed $dueNow): ?array
     {
         $details = [];
@@ -1127,6 +1222,10 @@ class CheckoutService
         if (! empty($totals['gift_card_code'])) {
             $details['gift_card_code'] = $totals['gift_card_code'];
             $details['gift_card_credit'] = $totals['gift_card_credit'] ?? 0;
+            if (array_key_exists('gift_card_credit_base', $totals)) {
+                // Default-currency amount taken from the card (gift_card_credit is the shopper's).
+                $details['gift_card_credit_base'] = $totals['gift_card_credit_base'];
+            }
         }
         if (! empty($totals['gift_wrap_fee'])) {
             $details['gift_wrap'] = true;
@@ -1152,7 +1251,11 @@ class CheckoutService
             return;
         }
         $created = Customer::query()->find($order->customer_id);
-        if (! $created) {
+        if (! $created || ! $created->is_enabled) {
+            return;
+        }
+        // Same gate as the password login: no session for an unverified email when required.
+        if (CustomerSettings::emailVerification() === 'required' && ! $created->email_verified_at) {
             return;
         }
         Auth::guard('customer')->login($created);
@@ -1224,11 +1327,15 @@ class CheckoutService
             'date_of_birth' => CustomerSettings::dateOfBirthMode() === 'hidden' ? null : (trim((string) ($payload['date_of_birth'] ?? '')) ?: null),
             'gender' => in_array($gender, ['male', 'female', 'other'], true) ? $gender : null,
             'store_id' => $home,
-            'is_enabled' => true,
-            'email_verified_at' => now(),
+            // Shops that approve new accounts by hand still get the order; the account waits.
+            'is_enabled' => CustomerSettings::accountActivation() === 'automatic',
+            // Security: checkout never proves the shopper owns this inbox, so the address
+            // stays unverified (unless the shop turned verification off), like /auth/register.
+            'email_verified_at' => CustomerSettings::emailVerification() === 'disabled' ? now() : null,
             'customer_group' => $group?->code,
             'customer_group_id' => $group?->id,
         ]);
+        \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'checkout');
 
         $same = $this->checkoutAddressesMatch($shipping, $billing);
         if ($this->addressHasLine($shipping)) {

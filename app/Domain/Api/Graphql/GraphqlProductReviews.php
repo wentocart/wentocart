@@ -34,28 +34,9 @@ final class GraphqlProductReviews
             $q->where('product_id', $productId);
         }
 
-        $statusRaw = $args['status'] ?? 'approved';
-        $status = strtolower(trim((string) $statusRaw));
-        // Empty string = all statuses (product.reviews). Default approved for productReviews query.
-        if ($status === 'approved') {
-            $q->where(function ($inner) {
-                $inner->where('is_approved', true)
-                    ->orWhere('status', Review::STATUS_APPROVED);
-            });
-        } elseif ($status === '') {
-            // no status filter
-        } elseif ($status === 'pending') {
-            $q->where(function ($inner) {
-                $inner->where('status', Review::STATUS_PENDING)
-                    ->orWhere(function ($p) {
-                        $p->where('is_approved', false)->where(function ($s) {
-                            $s->whereNull('status')->orWhere('status', Review::STATUS_PENDING);
-                        });
-                    });
-            });
-        } elseif (in_array($status, ['disapproved', 'rejected'], true)) {
-            $q->where('status', Review::STATUS_REJECTED);
-        }
+        // Security: shop (public) GraphQL only ever lists approved reviews; the `status`
+        // argument is accepted for compatibility but ignored (pending/rejected are moderator-only).
+        $q->publiclyVisible();
 
         $rating = isset($args['rating']) ? (int) $args['rating'] : 0;
         if ($rating >= 1 && $rating <= 5) {
@@ -186,6 +167,7 @@ final class GraphqlProductReviews
             }
         }
 
+        $review->requeueAfterAuthorEdit();
         $review->save();
         $review->refresh();
 

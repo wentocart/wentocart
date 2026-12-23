@@ -11,12 +11,22 @@ class NetTerms
 {
     public static function isInvoice(PaymentMethod $method): bool
     {
-        if ($method->code === 'invoice') {
+        if (in_array($method->code, ['invoice', 'purchase_order'], true)) {
             return true;
         }
         $config = is_array($method->config) ? $method->config : [];
 
         return ! empty($config['net_terms']);
+    }
+
+    public static function requiresPoNumber(PaymentMethod $method): bool
+    {
+        if ($method->code === 'purchase_order') {
+            return true;
+        }
+        $config = is_array($method->config) ? $method->config : [];
+
+        return ! empty($config['require_po']);
     }
 
     public static function days(?Customer $customer): int

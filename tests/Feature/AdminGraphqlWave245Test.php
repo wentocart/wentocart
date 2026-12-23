@@ -49,7 +49,8 @@ class AdminGraphqlWave245Test extends TestCase
         $patch->assertOk();
         $this->assertSame('Updated title', (string) $patch->json('title'));
         $this->assertSame(4, (int) $patch->json('rating'));
-        $this->assertSame('approved', (string) $patch->json('status'));
+        // Security (second review): an author edit sends the review back to moderation.
+        $this->assertSame('pending', (string) $patch->json('status'));
 
         // Wento also accepts application/json (API rejects with 415)
         $jsonOk = $this->actingAs($customer, 'customer')

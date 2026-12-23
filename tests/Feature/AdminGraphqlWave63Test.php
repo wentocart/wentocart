@@ -31,7 +31,7 @@ class AdminGraphqlWave63Test extends TestCase
                 createAdminSettingsRole(
                     name: "Wave63 Catalog Desk"
                     permissionType: "custom"
-                    permissions: ["catalog", "settings.manage"]
+                    permissions: ["catalog.products", "settings.manage"]
                 ) {
                     id name permissionType permissions
                 }
@@ -41,7 +41,7 @@ class AdminGraphqlWave63Test extends TestCase
         $this->assertArrayNotHasKey('errors', $roleCreate->json() ?? [], json_encode($roleCreate->json()));
         $roleId = (string) $roleCreate->json('data.createAdminSettingsRole.id');
         $this->assertSame('custom', (string) $roleCreate->json('data.createAdminSettingsRole.permissionType'));
-        $this->assertContains('catalog', $roleCreate->json('data.createAdminSettingsRole.permissions') ?? []);
+        $this->assertContains('catalog.products', $roleCreate->json('data.createAdminSettingsRole.permissions') ?? []);
 
         $roleUpdate = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation ($id: ID!) {

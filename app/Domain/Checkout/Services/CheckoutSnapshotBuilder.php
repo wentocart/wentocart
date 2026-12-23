@@ -46,6 +46,12 @@ class CheckoutSnapshotBuilder
         }
 
         $preorders = app(\App\Domain\Catalog\Services\PreorderService::class);
+        // Security (R29): stock is checked for the total quantity of each product across
+        // all cart lines (two lines of 5 against a stock of 6 must fail), not per line.
+        $stockChecks = CartCheckoutSettings::stockValidation()
+            && InventorySettings::enabled()
+            && ! InventorySettings::allowNegative();
+        $qtyByStockKey = [];
         foreach ($cart->items as $item) {
             $product = $item->product;
             if (! $product) {
@@ -76,15 +82,24 @@ class CheckoutSnapshotBuilder
             $this->carts->assertPurchasable($product);
             $isPreorder = (is_array($item->preorder_data) && ! empty($item->preorder_data['enabled']))
                 || $preorders->isActive($product);
-            if (
-                ! $product->isRental()
-                && ! $isPreorder
-                && CartCheckoutSettings::stockValidation()
-                && InventorySettings::enabled()
-                && ! InventorySettings::allowNegative()
-                && ! $product->inStockFor($item->qty)
-            ) {
+            if ($product->isRental() || $isPreorder || ! $stockChecks) {
+                continue;
+            }
+            if (! $product->inStockFor($item->qty)) {
                 abort(422, 'Not enough stock for '.$product->sku);
+            }
+            // Lines of one product (same combination) draw on the same stock.
+            $key = $product->id.':'.(int) ($item->combination_id ?? 0);
+            $qtyByStockKey[$key] = [
+                'product' => $product,
+                'combination_id' => $item->combination_id ? (int) $item->combination_id : null,
+                'qty' => ($qtyByStockKey[$key]['qty'] ?? 0) + (float) $item->qty,
+                'lines' => ($qtyByStockKey[$key]['lines'] ?? 0) + 1,
+            ];
+        }
+        foreach ($qtyByStockKey as $row) {
+            if ($row['lines'] > 1 && ! $row['product']->inStockFor($row['qty'])) {
+                abort(422, 'Not enough stock for '.$row['product']->sku);
             }
         }
 
@@ -225,6 +240,12 @@ class CheckoutSnapshotBuilder
         $combined['gift_card_credit'] = $first['gift_card_credit'] ?? 0;
         $combined['store_credit'] = $first['store_credit'] ?? 0;
         $combined['loyalty'] = $first['loyalty'] ?? 0;
+        // Default-currency amounts the balances give up (see CartService::summary()).
+        foreach (['gift_card_credit_base', 'store_credit_base', 'loyalty_base', 'loyalty_points_used'] as $key) {
+            if (array_key_exists($key, $first)) {
+                $combined[$key] = $first[$key];
+            }
+        }
         $combined['gift_wrap_fee'] = $first['gift_wrap_fee'] ?? 0;
         $combined['discount_rule_id'] = $first['discount_rule_id'] ?? null;
 

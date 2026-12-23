@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'carrier', 'tracking_number', 'tracking_url',
     'shipped_at', 'delivered_at', 'shipping_address', 'notes',
 ])]
+#[\Illuminate\Database\Eloquent\Attributes\ObservedBy([\App\Domain\Shipping\ShipmentObserver::class])]
 class Shipment extends Model
 {
     public const STATUS_PROCESSING = 'processing';

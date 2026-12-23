@@ -23,4 +23,4 @@ Extension authors should declare their package license in `app.json` when they s
 
 ## Note
 
-This document is product guidance, not legal advice.
+Have qualified counsel review trademark filings and marketplace terms before a public brand launch. This document is product guidance, not legal advice.

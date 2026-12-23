@@ -4,7 +4,11 @@ import {
     Badge,
     BulkActions,
     Button,
+    ColumnFilter,
+    ColumnRangeFilter,
     EmptyState,
+    FilterBar,
+    FilterReset,
     ListFooter,
     ListPanel,
     RowActions,
@@ -14,7 +18,9 @@ import {
     Th,
     Tr,
     Td,
+    cleanListQuery,
     t,
+    ui,
     useListSelection,
 } from '../../ui';
 import { moduleLabel } from './moduleLabel';
@@ -84,13 +90,65 @@ export default function ModuleHostedList({ app, page, list }) {
     });
 
     const colSpan = columns.length + (selectable ? 1 : 0) + 1;
+    const perPage = Number(list.per_page) || 0;
+    const total = Number(list.total ?? rows.length);
+    const currentPage = Number(list.page) || 1;
+    const lastPage = Number(list.last_page) || 1;
+    const from = rows.length > 0 ? ((currentPage - 1) * (perPage || rows.length)) + 1 : 0;
+    const to = rows.length > 0 ? from + rows.length - 1 : 0;
+    const pagination = (lastPage > 1 || total > rows.length || (perPage > 0 && total > 0))
+        ? {
+            current_page: currentPage,
+            last_page: lastPage,
+            per_page: perPage || rows.length || 25,
+            total,
+            from,
+            to,
+        }
+        : null;
+    const currentQuery = typeof window !== 'undefined'
+        ? Object.fromEntries(
+            [...new URLSearchParams(window.location.search).entries()]
+                .filter(([key]) => key !== 'page' && key !== 'per_page')
+        )
+        : {};
+    const filterValues = { ...(list.filters || {}), ...currentQuery };
+    const hasColumnFilters = columns.some((col) => Boolean(col.filter));
+
+    const applyFilter = useCallback((patch) => {
+        const next = cleanListQuery({ ...filterValues, ...patch });
+        router.get(postUrl, next, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
+    }, [filterValues, postUrl]);
+
+    const applyColumn = useCallback((nameOrPatch, value) => {
+        if (typeof nameOrPatch === 'object' && nameOrPatch !== null) {
+            applyFilter({ ...nameOrPatch, page: 1 });
+            return;
+        }
+        applyFilter({ [nameOrPatch]: value, page: 1 });
+    }, [applyFilter]);
 
     return (
         <ListPanel
+            filters={list.search ? (
+                <FilterBar
+                    search={filterValues.q || ''}
+                    searchPlaceholder={t('admin.common.search', 'Search…')}
+                    onSearchSubmit={(q) => applyFilter({ q, page: 1 })}
+                />
+            ) : null}
             bulk={selectable && bulkItems.length > 0 ? (
                 <BulkActions count={selection.selectedCount} busy={busy} items={bulkItems} />
             ) : null}
-            footer={<ListFooter left={<span>{rows.length} {t('admin.apps.on_this_page', 'on this page')}</span>} />}
+            footer={pagination ? (
+                <ListFooter pagination={pagination} query={currentQuery} />
+            ) : (
+                <ListFooter left={<span>{rows.length} {t('admin.apps.on_this_page', 'on this page')}</span>} />
+            )}
         >
             <Table>
                 <THead>
@@ -112,6 +170,47 @@ export default function ModuleHostedList({ app, page, list }) {
                         ))}
                         <Th actions>{t('admin.common.action', 'Actions')}</Th>
                     </tr>
+                    {hasColumnFilters ? (
+                        <tr>
+                            {selectable ? <Th check className={ui.thFilter} /> : null}
+                            {columns.map((col) => {
+                                const filter = col.filter;
+                                if (!filter) {
+                                    return <Th key={col.key} className={ui.thFilter} />;
+                                }
+                                if (filter.type === 'range') {
+                                    return (
+                                        <Th key={col.key} className={ui.thFilter}>
+                                            <ColumnRangeFilter
+                                                minName={filter.min_param}
+                                                maxName={filter.max_param}
+                                                minValue={filterValues[filter.min_param] || ''}
+                                                maxValue={filterValues[filter.max_param] || ''}
+                                                onApply={applyColumn}
+                                                compact
+                                            />
+                                        </Th>
+                                    );
+                                }
+                                return (
+                                    <Th key={col.key} className={col.key === 'status' ? ui.thFilterStatus : ui.thFilter}>
+                                        <ColumnFilter
+                                            name={filter.param}
+                                            type={filter.type}
+                                            value={filterValues[filter.param] || ''}
+                                            placeholder={filter.placeholder || (filter.type === 'select' ? t('admin.common.all', 'All') : '')}
+                                            options={filter.options || []}
+                                            onApply={applyColumn}
+                                            compact={filter.type === 'select'}
+                                        />
+                                    </Th>
+                                );
+                            })}
+                            <Th actions className={ui.thFilter}>
+                                <FilterReset query={filterValues} href={postUrl} />
+                            </Th>
+                        </tr>
+                    ) : null}
                 </THead>
                 <tbody>
                     {rows.length === 0 ? (
@@ -161,10 +260,11 @@ export default function ModuleHostedList({ app, page, list }) {
                                                 icon: 'copy',
                                                 onClick: () => runIds('duplicate', [id]),
                                             }] : []),
-                                            ...(row.actions || []).map((action) => ({
-                                                key: action.href,
+                                            ...(row.actions || []).map((action, idx) => ({
+                                                key: action.post_url || action.href || `${action.label}-${idx}`,
                                                 label: moduleLabel(action, action.label),
-                                                href: action.href,
+                                                href: action.post_url ? undefined : action.href,
+                                                onClick: action.post_url ? () => router.post(action.post_url, { ...(action.post_data || {}), row_id: id }, { preserveScroll: true }) : undefined,
                                                 icon: action.icon?.value || action.icon || 'arrow-right',
                                             })),
                                         ]}

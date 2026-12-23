@@ -51,8 +51,8 @@ class MarketplaceProductionReadinessTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -151,7 +151,7 @@ class MarketplaceProductionReadinessTest extends MarketplaceTestCase
 
         $placed = $this->postJson('/api/v1/checkout', $this->checkoutPayload('buyer-final@example.com'))->assertCreated();
         $order = Order::query()->findOrFail($placed->json('order.id'));
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         app(\App\Domain\Marketplace\Services\SellerEarningAvailabilityService::class)->handleOrderPaid($order->fresh());
 
         $this->assertSame(1, Order::query()->whereKey($order->id)->count());

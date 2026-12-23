@@ -134,7 +134,7 @@ export default function Deal() {
                     </div>
                     <div className="relative min-h-[280px] bg-[var(--shop-accent-soft,#f4f5f8)] md:min-h-[420px]">
                         <Link to={deal.url || `/${deal.slug}`} className="absolute inset-0 block">
-                            <ProductImage product={deal} fit="cover" priority className="h-full w-full" />
+                            <ProductImage product={deal} fit="cover" priority="high" size="lg" className="h-full w-full" />
                         </Link>
                     </div>
                 </div>

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Plugin\Support;
 
+use App\Domain\Customer\Services\CustomerEmailVerification;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\Models\CustomerGroup;
 use App\Domain\Customer\Services\CustomerService;
@@ -24,6 +25,27 @@ class ModuleCustomersWrite
     ];
 
     public function __construct(protected PluginManifest $manifest) {}
+
+    /** @return array{id: int, name: string, email: string, is_enabled: bool, is_guest: bool, can_impersonate: bool}|null */
+    public function eligibleCustomerById(int $id): ?array
+    {
+        return (new ModuleCustomersRead($this->manifest))->eligibleCustomerById($id);
+    }
+
+    /**
+     * @param  list<int>  $ids
+     * @return list<array{id: int, name: string, email: string, is_enabled: bool, is_guest: bool, can_impersonate: bool}>
+     */
+    public function eligibleCustomersByIds(array $ids): array
+    {
+        return (new ModuleCustomersRead($this->manifest))->eligibleCustomersByIds($ids);
+    }
+
+    /** @return list<array{id: int, name: string, email: string, is_enabled: bool, is_guest: bool, can_impersonate: bool}> */
+    public function searchEligibleCustomers(string $query, int $limit = 20): array
+    {
+        return (new ModuleCustomersRead($this->manifest))->searchEligibleCustomers($query, $limit);
+    }
 
     /**
      * Typeahead / dropdown search for customers (id, name, email only).
@@ -134,6 +156,93 @@ class ModuleCustomersWrite
     }
 
     /**
+     * Exact email lookup for connector sync.
+     *
+     * @return array{id: int, name: string, email: string, label: string}|null
+     */
+    public function findByEmail(string $email): ?array
+    {
+        $this->assertCanRead();
+        $email = strtolower(trim($email));
+        if ($email === '') {
+            return null;
+        }
+        $customer = Customer::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+
+        return $customer ? $this->serializeCustomer($customer) : null;
+    }
+
+    /**
+     * Create (or return existing) customer without sending welcome email spam.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    public function createCustomer(array $input): int
+    {
+        $this->assertCanWrite();
+        $email = strtolower(trim((string) ($input['email'] ?? '')));
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw ValidationException::withMessages(['email' => 'A valid customer email is required.']);
+        }
+        $existing = Customer::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+        if ($existing) {
+            return (int) $existing->id;
+        }
+
+        $first = trim(strip_tags((string) ($input['first_name'] ?? '')));
+        $last = trim(strip_tags((string) ($input['last_name'] ?? '')));
+        $groupCode = trim((string) ($input['group_code'] ?? $input['customer_group'] ?? 'retailer'));
+
+        $customer = app(CustomerService::class)->save([
+            'email' => $email,
+            'first_name' => $first,
+            'last_name' => $last,
+            'name' => trim($first.' '.$last) ?: trim(strip_tags((string) ($input['name'] ?? 'Customer'))),
+            'phone' => isset($input['phone']) ? trim(strip_tags((string) $input['phone'])) : null,
+            'customer_group' => $groupCode !== '' ? $groupCode : 'retailer',
+            'is_enabled' => (bool) ($input['is_enabled'] ?? true),
+            'password' => Str::random(32),
+            'skip_welcome_email' => true,
+        ]);
+
+        return (int) $customer->id;
+    }
+
+    /**
+     * Create (or return existing) customer group.
+     */
+    public function createGroup(string $name, ?string $code = null): int
+    {
+        $this->assertCanWrite();
+        $name = trim(strip_tags($name));
+        if ($name === '') {
+            throw ValidationException::withMessages(['name' => 'Group name is required.']);
+        }
+        $slug = Str::slug($code !== null && trim($code) !== '' ? $code : $name, '_');
+        if ($slug === '') {
+            $slug = 'group_'.substr(md5($name), 0, 8);
+        }
+
+        $existing = CustomerGroup::query()
+            ->where('code', $slug)
+            ->orWhereRaw('LOWER(name) = ?', [strtolower($name)])
+            ->first();
+        if ($existing) {
+            return (int) $existing->id;
+        }
+
+        $group = CustomerGroup::query()->create([
+            'name' => $name,
+            'code' => $slug,
+            'is_enabled' => true,
+            'is_system' => false,
+            'position' => ((int) CustomerGroup::query()->max('position')) + 1,
+        ]);
+
+        return (int) $group->id;
+    }
+
+    /**
      * @return array{id: int, name: string, email: string, label: string}
      */
     protected function serializeCustomer(Customer $customer): array
@@ -176,8 +285,51 @@ class ModuleCustomersWrite
         }
 
         wento_action('customer.save', 'before', ['id' => $customer->id, 'email' => $customer->email]);
-        $customer->update(['is_enabled' => $enabled]);
+        // is_enabled is not mass-assignable on Customer. This capability-gated call is the approved
+        // path for an extension to change it, so bypass mass assignment for this one attribute only.
+        $customer->forceFill(['is_enabled' => $enabled])->save();
         wento_action('customer.save', 'after', ['id' => $customer->id, 'is_enabled' => $enabled]);
+    }
+
+    /**
+     * Whether the customer's email is verified. Needs customers.read or customers.write.
+     */
+    public function isEmailVerified(int $customerId): bool
+    {
+        $this->assertCanRead();
+
+        return $this->customerOrFail($customerId)->email_verified_at !== null;
+    }
+
+    /**
+     * Mark the email verified (for example after the app's own code or link check).
+     * Fires action.customer.email.verified.after with source "extension". Needs customers.write.
+     */
+    public function markEmailVerified(int $customerId): void
+    {
+        $this->assertCanWrite();
+        app(CustomerEmailVerification::class)->markVerified($this->customerOrFail($customerId), 'extension');
+    }
+
+    /**
+     * Send the core verification email (the shop's "Verify email" template). Returns false when the
+     * customer is already verified or is a guest. Needs customers.write.
+     */
+    public function sendVerificationEmail(int $customerId): bool
+    {
+        $this->assertCanWrite();
+
+        return app(CustomerEmailVerification::class)->send($this->customerOrFail($customerId));
+    }
+
+    private function customerOrFail(int $customerId): Customer
+    {
+        $customer = Customer::query()->find($customerId);
+        if (! $customer instanceof Customer) {
+            throw ValidationException::withMessages(['id' => 'Customer '.$customerId.' was not found.']);
+        }
+
+        return $customer;
     }
 
     /**
@@ -316,7 +468,7 @@ class ModuleCustomersWrite
     /**
      * Enabled groups for pickers / plan → group mapping in extension settings.
      *
-     * @return list<array{id: int, code: string, name: string}>
+     * @return list<array{id: int, code: string, name: string, discount_percent: float}>
      */
     public function listGroups(): array
     {
@@ -326,11 +478,12 @@ class ModuleCustomersWrite
             ->where('is_enabled', true)
             ->orderBy('position')
             ->orderBy('name')
-            ->get(['id', 'code', 'name'])
+            ->get(['id', 'code', 'name', 'discount_percent'])
             ->map(static fn (CustomerGroup $g) => [
                 'id' => (int) $g->id,
                 'code' => (string) $g->code,
                 'name' => (string) $g->name,
+                'discount_percent' => (float) ($g->discount_percent ?? 0),
             ])
             ->values()
             ->all();

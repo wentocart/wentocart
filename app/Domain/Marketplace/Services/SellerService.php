@@ -12,6 +12,7 @@ use App\Domain\Catalog\Support\CatalogCsvImport;
 use App\Domain\Catalog\Support\ProductCsvSchema;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Localization\Models\Language;
+use App\Domain\Localization\Money;
 use App\Domain\Marketplace\MarketplaceSettings;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerBrand;
@@ -54,7 +55,19 @@ class SellerService
 
     public function apply(Customer $customer, array $data, bool $reapply = false): Seller
     {
-        return DB::transaction(function () use ($customer, $data, $reapply) {
+        $before = wento_action('seller.save', 'before', [
+            'mode' => 'apply',
+            'customer_id' => $customer->id,
+            'reapply' => $reapply,
+            'data' => $data,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'shop_slug' => (string) $before['abort'],
+            ]);
+        }
+
+        $saved = DB::transaction(function () use ($customer, $data, $reapply) {
             $existing = Seller::query()
                 ->where('customer_id', $customer->id)
                 ->lockForUpdate()
@@ -122,6 +135,13 @@ class SellerService
 
             return $fresh->fresh(['translations']);
         });
+
+        wento_action('seller.save', 'after', [
+            'mode' => 'apply',
+            'seller' => $saved->toArray(),
+        ]);
+
+        return $saved;
     }
 
     /**
@@ -143,6 +163,19 @@ class SellerService
 
         if (! in_array($action, ['approve', 'reject', 'block'], true)) {
             abort(422, 'Unknown seller review action.');
+        }
+
+        $before = wento_action('seller.status', 'before', [
+            'action' => $action,
+            'seller' => $seller->toArray(),
+            'note' => $note,
+            'admin_id' => $adminId,
+            'commission_rate' => $commissionRate,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'status' => (string) $before['abort'],
+            ]);
         }
 
         $result = DB::transaction(function () use ($seller, $action, $note, $adminId, $commissionRate) {
@@ -237,11 +270,28 @@ class SellerService
             app(MarketplaceLifecycleBroker::class)->dispatch($result['event']);
         }
 
+        wento_action('seller.status', 'after', [
+            'action' => $action,
+            'seller' => $result['seller']->toArray(),
+            'admin_id' => $adminId,
+        ]);
+
         return $result['seller'];
     }
 
     public function updateProfile(Seller $seller, array $data): Seller
     {
+        $before = wento_action('seller.save', 'before', [
+            'mode' => 'profile',
+            'seller_id' => $seller->id,
+            'data' => $data,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'profile_name' => (string) $before['abort'],
+            ]);
+        }
+
         $seller->fill([
             'first_name' => $data['first_name'],
             'last_name' => $data['last_name'],
@@ -254,13 +304,30 @@ class SellerService
             'tax_id' => $data['tax_id'] ?? null,
         ])->save();
 
-        return $seller->fresh();
+        $fresh = $seller->fresh();
+        wento_action('seller.save', 'after', [
+            'mode' => 'profile',
+            'seller' => $fresh->toArray(),
+        ]);
+
+        return $fresh;
     }
 
-    public function updateShop(Seller $seller, array $data, array $files = []): Seller
+    public function updateShop(Seller $seller, array $data, array $files = [], bool $asAdmin = false): Seller
     {
         // Never trust client identity fields.
         unset($data['seller_id'], $data['customer_id'], $data['status'], $data['commission_rate']);
+
+        $before = wento_action('seller.save', 'before', [
+            'mode' => 'shop',
+            'seller_id' => $seller->id,
+            'data' => $data,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'shop_name' => (string) $before['abort'],
+            ]);
+        }
 
         $payload = [
             'shop_name' => $data['shop_name'],
@@ -286,6 +353,13 @@ class SellerService
         }
         if (array_key_exists('is_active', $data) && $seller->status !== Seller::STATUS_BLOCKED) {
             $payload['is_active'] = (bool) $data['is_active'];
+            if ($asAdmin) {
+                // Admin hiding a shop locks it; an admin showing it releases the lock.
+                $seller->forceFill(['admin_locked' => ! $payload['is_active']]);
+            } elseif ($seller->admin_locked) {
+                // Security: a shop an admin hid stays hidden until an admin shows it.
+                $payload['is_active'] = false;
+            }
         }
         if (array_key_exists('minimum_order_amount', $data)) {
             \App\Domain\Marketplace\SellerMinimumOrderSchema::ensure();
@@ -300,7 +374,13 @@ class SellerService
         $this->syncSellerMedia($seller->fresh(), $data, $files);
         $this->syncShopAvailability($seller->fresh());
 
-        return $seller->fresh();
+        $fresh = $seller->fresh();
+        wento_action('seller.save', 'after', [
+            'mode' => 'shop',
+            'seller' => $fresh->toArray(),
+        ]);
+
+        return $fresh;
     }
 
     /**
@@ -474,6 +554,16 @@ class SellerService
         if ($product && (int) $product->seller_id !== (int) $seller->id) {
             abort(403, 'This product does not belong to this seller.');
         }
+        // Security: sellers cannot create or edit gift cards (store-wide stored value). Admin saves
+        // (force_approved) keep working; existing seller gift cards are left for admin review.
+        if (! $forceApproved) {
+            $type = $product?->exists ? (string) $product->type : (string) ($data['type'] ?? '');
+            if ($type === 'gift_card') {
+                throw ValidationException::withMessages([
+                    'type' => 'Gift cards can only be created and edited by the store.',
+                ]);
+            }
+        }
         if (! $product) {
             $type = isset($data['type']) ? (string) $data['type'] : null;
             app(SellerSubscriptionGate::class)->assertCanCreateProduct($seller, $type);
@@ -491,6 +581,15 @@ class SellerService
         if ($approval !== SellerProduct::STATUS_APPROVED) {
             $enabled = false;
         }
+        // Security: a listing an admin disabled stays disabled until an admin enables it.
+        $adminLocked = $product?->exists && SellerProduct::query()
+            ->where('seller_id', $seller->id)
+            ->where('product_id', $product->id)
+            ->where('admin_locked', true)
+            ->exists();
+        if ($adminLocked && ! $forceApproved) {
+            $enabled = false;
+        }
 
         $payload = $this->catalog->buildSavePayload($seller, $data, $product, $approval, $enabled);
         $sku = (string) $payload['product']['sku'];
@@ -505,7 +604,18 @@ class SellerService
             ]);
         }
 
-        return DB::transaction(function () use ($seller, $payload, $product, $locale, $approval) {
+        $before = wento_action('seller.product.save', 'before', [
+            'seller_id' => $seller->id,
+            'product_id' => $product?->id,
+            'data' => $data,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'name' => (string) $before['abort'],
+            ]);
+        }
+
+        $saved = DB::transaction(function () use ($seller, $payload, $product, $locale, $approval, $forceApproved, $enabled) {
             $saved = $this->products->save($payload, $product);
 
             $translation = $saved->translation($locale);
@@ -529,10 +639,14 @@ class SellerService
                 $copyPayload['reviewed_at'] = null;
             }
 
-            SellerProduct::query()->updateOrCreate(
+            $copy = SellerProduct::query()->updateOrCreate(
                 ['seller_id' => $seller->id, 'product_id' => $saved->id],
                 $copyPayload
             );
+            if ($forceApproved) {
+                // Admin save: disabling locks the listing against the seller, enabling releases it.
+                $copy->forceFill(['admin_locked' => ! $enabled])->save();
+            }
 
             // Dual-write invariant: catalog Product.seller_id is authoritative and must match the listing row.
             if ((int) $saved->seller_id !== (int) $seller->id) {
@@ -567,6 +681,13 @@ class SellerService
 
             return $saved;
         });
+
+        wento_action('seller.product.save', 'after', [
+            'seller_id' => $seller->id,
+            'product' => $saved->toArray(),
+        ]);
+
+        return $saved;
     }
 
     /**
@@ -615,9 +736,21 @@ class SellerService
                 continue;
             }
 
+            $mapped = ProductCsvSchema::mapRow($row, $locale, $multiSeparator);
+            $ownGiftCard = Product::query()
+                ->where('seller_id', $seller->id)
+                ->whereIn('sku', [$skuUpper, Str::upper($seller->shop_slug.'-'.$sku)])
+                ->where('type', 'gift_card')
+                ->exists();
+            if (($mapped['product']['type'] ?? null) === 'gift_card' || $ownGiftCard) {
+                // Security: sellers cannot create or edit gift cards (see saveProduct()).
+                $errors[] = "Row {$rowNumber}: Gift cards can only be created and edited by the store.";
+                continue;
+            }
+
             $parsed[] = [
                 'row' => $row,
-                'mapped' => ProductCsvSchema::mapRow($row, $locale, $multiSeparator),
+                'mapped' => $mapped,
             ];
         }
 
@@ -688,7 +821,19 @@ class SellerService
             ]);
         }
 
-        return DB::transaction(function () use ($row, $status, $note, $adminId) {
+        $before = wento_action('seller.product.status', 'before', [
+            'action' => $action,
+            'seller_product' => $row->toArray(),
+            'note' => $note,
+            'admin_id' => $adminId,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'status' => (string) $before['abort'],
+            ]);
+        }
+
+        $fresh = DB::transaction(function () use ($row, $status, $note, $adminId) {
             $locked = SellerProduct::query()->whereKey($row->id)->lockForUpdate()->firstOrFail();
             if ($locked->approval_status !== SellerProduct::STATUS_PENDING) {
                 abort(422, 'Only pending seller products can be reviewed.');
@@ -715,7 +860,7 @@ class SellerService
             $locked->update([
                 'approval_status' => $status,
                 'approval_note' => $status === SellerProduct::STATUS_REJECTED ? trim((string) $note) : null,
-                'is_enabled' => $status === SellerProduct::STATUS_APPROVED,
+                'is_enabled' => $status === SellerProduct::STATUS_APPROVED && ! $locked->admin_locked,
                 'reviewed_by' => $adminId,
                 'reviewed_at' => now(),
             ]);
@@ -731,6 +876,14 @@ class SellerService
 
             return $fresh;
         });
+
+        wento_action('seller.product.status', 'after', [
+            'action' => $action,
+            'seller_product' => $fresh->toArray(),
+            'admin_id' => $adminId,
+        ]);
+
+        return $fresh;
     }
 
     /**
@@ -787,6 +940,8 @@ class SellerService
                 ->where('seller_id', $seller->id)
                 ->whereIn('product_id', $owned)
                 ->where('approval_status', SellerProduct::STATUS_APPROVED)
+                // Security: never re-enable a listing an admin disabled.
+                ->where('admin_locked', false)
                 ->pluck('product_id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
@@ -853,9 +1008,24 @@ class SellerService
             return;
         }
 
+        $filtered = \App\Support\Hooks\HookManager::fire(\App\Domain\Plugin\HookCatalog::FILTER_MARKETPLACE_ORDER_SPLIT, [
+            'groups' => $groups,
+            'order' => $order->toArray(),
+        ]);
+        $filteredGroups = $filtered['groups'] ?? $groups;
+        if (is_array($filteredGroups) && $filteredGroups !== []) {
+            $groups = $filteredGroups;
+        }
+
+        wento_action('seller.order.split', 'before', [
+            'order' => $order->toArray(),
+            'seller_ids' => array_keys($groups),
+        ]);
+
         $shippingAllocation = app(SellerShippingAllocationService::class)->allocate($order);
 
         $broker = app(MarketplaceLifecycleBroker::class);
+        $createdOrders = [];
         foreach ($groups as $sellerId => $items) {
             $seller = Seller::query()->find($sellerId);
             if (! $seller) {
@@ -885,7 +1055,13 @@ class SellerService
             if (! $alreadyExisted) {
                 $broker->dispatch(MarketplaceEvent::sellerOrderCreated($seller, $order, $sellerOrder));
             }
+            $createdOrders[] = $sellerOrder->withCustomerData()->toArray();
         }
+
+        wento_action('seller.order.split', 'after', [
+            'order' => $order->toArray(),
+            'seller_orders' => $createdOrders,
+        ]);
     }
 
     /**
@@ -903,11 +1079,15 @@ class SellerService
     /**
      * When core order is refunded, hold earnings and post compensating ledger debit.
      * Already-paid (withdrawn) rows stay paid for audit — admin must claw back manually.
+     *
+     * @param  bool  $restoreStock  false when only money was refunded (PaymentRefundService):
+     *                              returns and POS restock what actually came back.
      */
-    public function markOrderRefunded(Order $order): void
+    public function markOrderRefunded(Order $order, bool $restoreStock = true): void
     {
         SellerOrder::query()
             ->where('order_id', $order->id)
+            ->where('status', '!=', 'cancelled') // a cancelled slice keeps its own state
             ->update([
                 'payment_status' => 'refunded',
                 'status' => 'refunded',
@@ -923,9 +1103,11 @@ class SellerService
         SellerOrder::query()
             ->where('order_id', $order->id)
             ->get()
-            ->each(function (SellerOrder $sellerOrder) use ($ledger, $inventory) {
+            ->each(function (SellerOrder $sellerOrder) use ($ledger, $inventory, $restoreStock) {
                 $ledger->debitRefundAdjustment($sellerOrder);
-                $inventory->restoreSellerOrderStock($sellerOrder, \App\Domain\Catalog\Models\InventoryMovement::ACTION_RETURN);
+                if ($restoreStock) {
+                    $inventory->restoreSellerOrderStock($sellerOrder, \App\Domain\Catalog\Models\InventoryMovement::ACTION_RETURN);
+                }
             });
     }
 
@@ -969,14 +1151,19 @@ class SellerService
         $shipping = round(max(0, $shippingTotal), 2);
         $methodId = $shippingMethodId ?? ($order->shipping_method_id ? (int) $order->shipping_method_id : null);
 
-        // Commissionable gross = item totals − allocated discount. Tax/shipping excluded.
-        $gross = round(max(0, $subtotal - $discount), 2);
         $grand = round(max(0, $subtotal - $discount + $tax + $shipping), 2);
 
+        // Commissionable gross = item totals − allocated discount. Tax/shipping excluded.
+        // Earnings and commission are recorded in the shop's default currency, the
+        // currency payouts are made in. Order lines are in the buyer's currency, so
+        // convert at the order's own rate (the rate the buyer was charged at).
+        $rate = (float) ($order->currency_rate ?: 1);
         $lineInputs = [];
+        $grossBase = 0.0;
         foreach ($items as $item) {
             $lineDiscount = (float) ($discountByOrderItemId[(int) $item->id] ?? 0);
-            $lineGross = round(max(0, (float) $item->total - $lineDiscount), 2);
+            $lineGross = Money::toDefaultAtRate(max(0, (float) $item->total - $lineDiscount), $rate);
+            $grossBase = round($grossBase + $lineGross, 2);
             $lineInputs[] = [
                 'order_item_id' => (int) $item->id,
                 'product_id' => $item->product_id !== null ? (int) $item->product_id : null,
@@ -994,7 +1181,7 @@ class SellerService
                 ? CommissionService::TYPE_FIXED
                 : CommissionService::TYPE_PERCENT;
             $snapValue = (float) ($existing->commission_value ?? $existing->commission_rate);
-            $calc = $commission->calculate($gross, [
+            $calc = $commission->calculate($grossBase, [
                 'type' => $snapType,
                 'value' => $snapValue,
             ]);
@@ -1049,6 +1236,7 @@ class SellerService
             'commission_rule_id' => $priced['commission_rule_id'],
             'commission_total' => $commissionTotal,
             'earning_total' => $earning,
+            'earning_currency_code' => Money::defaultCode(),
             'grand_total' => $grand,
             'billing_address' => $order->billing_address,
             'shipping_address' => $order->shipping_address,
@@ -1092,7 +1280,7 @@ class SellerService
                 ]);
             }
 
-            $this->bumpRevenue($seller, $gross, $commissionTotal, $earning, (int) $items->sum('qty'));
+            $this->bumpRevenue($seller, $grossBase, $commissionTotal, $earning, (int) $items->sum('qty'));
         }
 
         if ($order->payment_status === 'paid') {
@@ -1126,9 +1314,27 @@ class SellerService
             return $this->cancelSellerOrder($seller, $sellerOrder);
         }
 
-        $sellerOrder->updateTrusted(['status' => $status]);
+        $before = wento_action('seller.order.status', 'before', [
+            'seller_id' => $seller->id,
+            'seller_order' => $sellerOrder->withCustomerData()->toArray(),
+            'status' => $status,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'status' => (string) $before['abort'],
+            ]);
+        }
 
-        return $sellerOrder->fresh(['items', 'shipments.items']);
+        $sellerOrder->updateTrusted(['status' => $status]);
+        $fresh = $sellerOrder->fresh(['items', 'shipments.items']);
+
+        wento_action('seller.order.status', 'after', [
+            'seller_id' => $seller->id,
+            'seller_order' => $fresh->withCustomerData()->toArray(),
+            'status' => $status,
+        ]);
+
+        return $fresh;
     }
 
     /**
@@ -1141,7 +1347,18 @@ class SellerService
             abort(403, 'This order does not belong to this seller.');
         }
 
-        return DB::transaction(function () use ($sellerOrder) {
+        $before = wento_action('seller.order.status', 'before', [
+            'seller_id' => $seller->id,
+            'seller_order' => $sellerOrder->withCustomerData()->toArray(),
+            'status' => 'cancelled',
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages([
+                'status' => (string) $before['abort'],
+            ]);
+        }
+
+        $fresh = DB::transaction(function () use ($sellerOrder) {
             $locked = SellerOrder::query()->whereKey($sellerOrder->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->status === 'cancelled') {
@@ -1163,7 +1380,7 @@ class SellerService
 
             $this->restockSellerOrderItems($locked);
 
-            $locked->update(['status' => 'cancelled']);
+            $locked->updateTrusted(['status' => 'cancelled']);
 
             $core = $locked->order;
             if ($core && in_array($core->payment_status, ['paid', 'partially_refunded'], true)) {
@@ -1188,6 +1405,14 @@ class SellerService
 
             return $locked->fresh(['items', 'shipments.items', 'earnings']);
         });
+
+        wento_action('seller.order.status', 'after', [
+            'seller_id' => $seller->id,
+            'seller_order' => $fresh->withCustomerData()->toArray(),
+            'status' => 'cancelled',
+        ]);
+
+        return $fresh;
     }
 
     protected function restockSellerOrderItems(SellerOrder $sellerOrder): void
@@ -1359,9 +1584,9 @@ class SellerService
     /**
      * @param  array<string, mixed>  $data
      */
-    public function saveDiscount(Seller $seller, array $data, ?SellerDiscount $row = null): SellerDiscount
+    public function saveDiscount(Seller $seller, array $data, ?SellerDiscount $row = null, bool $asAdmin = false): SellerDiscount
     {
-        return DB::transaction(function () use ($seller, $data, $row) {
+        return DB::transaction(function () use ($seller, $data, $row, $asAdmin) {
             $payload = [
                 'name' => $data['name'],
                 'code' => isset($data['code']) && $data['code'] !== '' ? strtoupper((string) $data['code']) : null,
@@ -1375,12 +1600,24 @@ class SellerService
                 'is_enabled' => (bool) ($data['is_enabled'] ?? true),
             ];
 
+            if ($payload['code'] !== null) {
+                $this->assertDiscountCodeAvailable((string) $payload['code'], $row?->discount_rule_id ? (int) $row->discount_rule_id : null);
+            }
+
             if ($row) {
                 $this->assertOwned($seller, $row->seller_id);
-                $row->fill($payload)->save();
+                if (! $asAdmin && $row->admin_locked) {
+                    // Security: a discount an admin disabled stays disabled until an admin enables it.
+                    $payload['is_enabled'] = false;
+                }
+                $row->fill($payload);
             } else {
-                $row = $seller->discounts()->create($payload);
+                $row = $seller->discounts()->make($payload);
             }
+            if ($asAdmin) {
+                $row->forceFill(['admin_locked' => ! $payload['is_enabled']]);
+            }
+            $row->save();
 
             $rulePayload = [
                 'name' => $row->name,
@@ -1413,6 +1650,28 @@ class SellerService
 
             return $row->fresh();
         });
+    }
+
+    /**
+     * Security: seller coupon codes share one namespace with the store's own codes. A code that is
+     * already taken (store coupon, store discount rule or another seller's code) is refused with a
+     * generic message, instead of shadowing that code or failing on the unique index with a 500.
+     */
+    protected function assertDiscountCodeAvailable(string $code, ?int $ownRuleId): void
+    {
+        $upper = strtoupper(trim($code));
+        $taken = DB::table('discount_rules')
+            ->whereRaw('UPPER(code) = ?', [$upper])
+            ->when($ownRuleId, fn ($q) => $q->where('id', '!=', $ownRuleId))
+            ->exists();
+        if (! $taken && \Illuminate\Support\Facades\Schema::hasTable('coupons')) {
+            $taken = DB::table('coupons')->whereRaw('UPPER(code) = ?', [$upper])->exists();
+        }
+        if ($taken) {
+            throw ValidationException::withMessages([
+                'code' => 'This code is not available. Choose a different code.',
+            ]);
+        }
     }
 
     public function deleteDiscount(Seller $seller, SellerDiscount $row): void
@@ -1673,20 +1932,55 @@ class SellerService
         ]);
     }
 
+    /**
+     * Security: images are listing content like the text, so adding, deleting or reordering
+     * images of an approved listing sends it back to review (same rule as saveProduct()), unless
+     * products are auto-approved.
+     */
+    public function resubmitAfterMediaChange(Seller $seller, Product $product): void
+    {
+        if (MarketplaceSettings::autoApproveProducts()) {
+            return;
+        }
+        $listing = SellerProduct::query()
+            ->where('seller_id', $seller->id)
+            ->where('product_id', $product->id)
+            ->first();
+        if (! $listing || $listing->approval_status !== SellerProduct::STATUS_APPROVED) {
+            return;
+        }
+
+        DB::transaction(function () use ($seller, $listing): void {
+            $listing->forceFill([
+                'approval_status' => SellerProduct::STATUS_PENDING,
+                'is_enabled' => false,
+                'approval_note' => null,
+                'reviewed_by' => null,
+                'reviewed_at' => null,
+            ])->save();
+            $this->syncShopAvailability($seller->fresh());
+            app(MarketplaceLifecycleBroker::class)->dispatch(
+                MarketplaceEvent::sellerProductSubmitted($listing->fresh(), $seller->fresh()),
+            );
+        });
+    }
+
     public function setShopVisible(Seller $seller, bool $visible): void
     {
         if ($seller->status === Seller::STATUS_BLOCKED) {
             return;
         }
 
-        $seller->update(['is_active' => $visible]);
+        // Admin action: hiding locks the shop against the seller's own is_active toggle.
+        $seller->forceFill(['is_active' => $visible, 'admin_locked' => ! $visible])->save();
         $this->syncShopAvailability($seller->fresh());
     }
 
     public function setListingEnabled(SellerProduct $row, bool $enabled): void
     {
         $row->loadMissing('seller');
-        $row->update(['is_enabled' => $enabled]);
+        // Admin action: disabling locks the listing against the seller, enabling releases it.
+        $row->forceFill(['is_enabled' => $enabled, 'admin_locked' => ! $enabled])->save();
         if (! $row->product_id) {
             return;
         }

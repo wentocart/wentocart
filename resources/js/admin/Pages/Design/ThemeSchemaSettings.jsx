@@ -8,6 +8,7 @@ import SchemaGroupPanel from './themeSchema/SchemaGroupPanel';
 import SchemaSidebar from './themeSchema/SchemaSidebar';
 import ThemeSchemaSummary from './themeSchema/ThemeSchemaSummary';
 import { buildTabPlan, setByPath } from './themeSchema/utils';
+import { confirmDialog } from '../../ui';
 
 export default function ThemeSchemaSettings({ settings, schema, shop }) {
     const form = useForm({ settings: settings || {} });
@@ -43,8 +44,11 @@ export default function ThemeSchemaSettings({ settings, schema, shop }) {
         form.put('/admin/themes/settings', { preserveScroll: true });
     };
 
-    const reset = () => {
-        if (!window.confirm(t('admin.theme_settings.reset_confirm', 'Reset all theme customizations to theme defaults?'))) return;
+    const reset = async () => {
+        if (!await confirmDialog({
+            message: t('admin.theme_settings.reset_confirm', 'Reset to theme defaults? Your customizations will be cleared.'),
+            confirmLabel: t('admin.theme_settings.reset', 'Reset'),
+        })) return;
         router.post('/admin/themes/settings/reset', {}, { preserveScroll: true });
     };
 

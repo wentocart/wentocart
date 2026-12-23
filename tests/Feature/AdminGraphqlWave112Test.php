@@ -80,7 +80,8 @@ class AdminGraphqlWave112Test extends TestCase
         $allTitles = collect($productQ->json('data.product.reviews.edges') ?? [])
             ->pluck('node.title')->all();
         $this->assertContains('Wave112 approved', $allTitles);
-        $this->assertContains('Wave112 pending', $allTitles);
+        // Public shop API: unmoderated reviews are never exposed (M22).
+        $this->assertNotContains('Wave112 pending', $allTitles);
 
         if ($category) {
             $this->assertGreaterThanOrEqual(1, (int) $productQ->json('data.product.categories.totalCount'));

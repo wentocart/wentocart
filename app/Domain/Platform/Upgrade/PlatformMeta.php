@@ -47,8 +47,35 @@ final class PlatformMeta
         }
     }
 
+    /**
+     * True when the code on disk is newer than the database and upgrade patches have not run yet,
+     * for example right after 1.1 files were copied over a 1.0 shop. The storefront then stays offline,
+     * because new code would write to columns the database does not have yet.
+     * Without a recorded version (tests, a broken install) nothing is blocked.
+     */
+    public static function upgradePending(): bool
+    {
+        try {
+            return (bool) \Illuminate\Support\Facades\Cache::remember('wento.upgrade_pending.'.self::codeVersion(), 60, function (): bool {
+                if (! Schema::hasTable('wento_platform_meta')) {
+                    return false;
+                }
+                $row = DB::table('wento_platform_meta')->orderBy('id')->first();
+                $installed = $row ? trim((string) $row->platform_version) : '';
+                if ($installed === '' || version_compare(self::normalizeVersion($installed), self::codeVersion(), '>=')) {
+                    return false;
+                }
+
+                return UpgradePatchRegistry::pending($installed, self::codeVersion()) !== [];
+            });
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     public static function stamp(string $version): void
     {
+        \Illuminate\Support\Facades\Cache::forget('wento.upgrade_pending.'.self::codeVersion());
         self::ensure();
         $version = self::normalizeVersion($version);
         $row = DB::table('wento_platform_meta')->orderBy('id')->first();

@@ -13,6 +13,7 @@ import {
     cx,
     t,
 } from '../../ui';
+import LaunchChecklist, { ShowLaunchChecklist } from './LaunchChecklist';
 
 const WidgetCard = lazy(() => import('./ChartWidget').then((mod) => {
     if (!mod?.default) {
@@ -153,16 +154,16 @@ function MiniDashboardCard({ board, currency, canManage }) {
     );
 }
 
-export default function Index({ dashboards, counts = {}, canManage = false, filters = {} }) {
+export default function Index({ dashboards, counts = {}, canManage = false, filters = {}, launch = null }) {
     const currency = usePage().props.shop?.currency || 'USD';
     const status = filters.status || 'all';
     const q = filters.q || '';
     const boards = dashboards?.data || [];
     const kpis = [
-        { key: 'total', label: t('admin.dashboards.all_boards', 'All boards'), value: (counts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString(), trend: 0 },
-        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: (counts.inactive ?? 0).toLocaleString(), trend: 0 },
-        { key: 'assigned', label: t('admin.dashboards.assigned', 'Assigned'), value: (counts.assigned ?? 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.dashboards.all_boards', 'All boards'), value: (counts.all ?? 0).toLocaleString() },
+        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString() },
+        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: (counts.inactive ?? 0).toLocaleString() },
+        { key: 'assigned', label: t('admin.dashboards.assigned', 'Assigned'), value: (counts.assigned ?? 0).toLocaleString() },
     ];
 
     return (
@@ -171,13 +172,18 @@ export default function Index({ dashboards, counts = {}, canManage = false, filt
                 title={t('admin.dashboards.dashboards', 'Dashboards')}
                 description={t('admin.dashboards.landing_hint', 'Create and manage custom dashboards to monitor your store performance.')}
                 actions={
-                    canManage ? (
-                        <Button icon="plus" href="/admin/dashboards/create">
-                            {t('admin.dashboards.create_dashboard', 'Create dashboard')}
-                        </Button>
-                    ) : null
+                    <>
+                        <ShowLaunchChecklist launch={launch} />
+                        {canManage ? (
+                            <Button icon="plus" href="/admin/dashboards/create">
+                                {t('admin.dashboards.create_dashboard', 'Create dashboard')}
+                            </Button>
+                        ) : null}
+                    </>
                 }
             />
+
+            <LaunchChecklist launch={launch} />
 
             <FilterBar
                 search={q}

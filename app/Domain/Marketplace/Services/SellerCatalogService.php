@@ -315,6 +315,19 @@ class SellerCatalogService
         return $prefixed;
     }
 
+    /**
+     * Security: seller brand copy is rendered as HTML on the public brand page; keep only
+     * basic formatting (no style/class/event attributes, safe links).
+     */
+    protected function sellerHtml(mixed $value): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        return \App\Domain\Security\HtmlSanitizer::cleanBasic((string) $value) ?: null;
+    }
+
     protected function stripSellerSlugPrefix(Seller $seller, string $slug): string
     {
         $prefix = $seller->shop_slug.'-';
@@ -1363,7 +1376,7 @@ class SellerCatalogService
                 'name' => $name,
                 'slug' => $slug,
                 'code' => $code !== '' ? $code : null,
-                'description' => $data['description'] ?? null,
+                'description' => $this->sellerHtml($data['description'] ?? null),
                 'is_enabled' => (bool) ($data['is_enabled'] ?? true),
                 'position' => (int) ($data['position'] ?? 0),
             ];
@@ -1583,9 +1596,9 @@ class SellerCatalogService
             'position' => (int) ($data['position'] ?? $row->position),
             'name' => trim((string) ($data['name'] ?? $row->name)),
             'slug' => $seller->shop_slug.'-'.$slug,
-            'short_description' => $data['short_description'] ?? null,
+            'short_description' => $this->sellerHtml($data['short_description'] ?? null),
             'tagline' => $data['tagline'] ?? null,
-            'description' => $data['description'] ?? null,
+            'description' => $this->sellerHtml($data['description'] ?? null),
             'meta_title' => $data['meta_title'] ?? null,
             'meta_description' => $data['meta_description'] ?? null,
             'meta_keywords' => $data['meta_keywords'] ?? null,
@@ -1635,6 +1648,11 @@ class SellerCatalogService
                 'language_code' => $languageCode,
                 'slug' => $seller->shop_slug.'-'.$localSlug,
             ];
+            foreach (['description', 'short_description'] as $field) {
+                if (array_key_exists($field, $row)) {
+                    $prefixed[$languageCode][$field] = $this->sellerHtml($row[$field]);
+                }
+            }
         }
 
         return $prefixed;

@@ -90,7 +90,7 @@ final class DemoCmsContent
 <p>This store is not directed at children under 16 (or the age required in your jurisdiction). We do not knowingly collect personal information from children. If you believe a child has provided data, contact us and we will delete it promptly.</p>
 
 <h2>10. Contact</h2>
-<p>Privacy questions or requests: <a href="mailto:support@example.com">support@example.com</a> · <a href="/contact">Contact us</a> · Phone (+1) 1234-567-890.</p>
+<p>Privacy questions or requests: <a href="mailto:support@example.com">support@example.com</a> · <a href="/contact">Contact us</a>.</p>
 <p>Postal address: 123 Demo Street, City, Region 00000, United States.</p>
 HTML,
             ],
@@ -297,7 +297,6 @@ HTML,
 <h2>Channels</h2>
 <ul>
 <li><strong>Email:</strong> <a href="mailto:support@example.com">support@example.com</a></li>
-<li><strong>Phone:</strong> (+1) 1234-567-890</li>
 <li><strong>Contact form:</strong> use the form on this page for general questions, order help, or partnership requests.</li>
 </ul>
 

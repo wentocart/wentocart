@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import Layout from '../Layout';
 import { Badge, Button, Card, PageHeader, ui, cx, t } from '../../ui';
 import HealthShell, { healthScoreDisk, healthSeverityTone } from './HealthShell';
@@ -61,20 +62,96 @@ export function Content({ category, issues }) {
     return <CategoryView title={t('admin.health.content_center', 'Content Health')} hint={t('admin.health.content_hint', 'Product and CMS content quality.')} category={category} issues={issues} />;
 }
 
-export function Performance({ category, issues }) {
+export function Performance({ category, issues, pagespeed }) {
     return (
         <CategoryView
             title={t('admin.health.perf_center', 'Performance')}
-            hint={t('admin.health.perf_hint', 'Frontend weight and configuration WentoCart can detect. Core Web Vitals are shown only when measured — not invented.')}
+            hint={t('admin.health.perf_hint', 'Page weight and response time measured on your live pages, plus Google speed scores when turned on.')}
             category={category}
             issues={issues}
-            extra={<Card className="mb-4"><p className={ui.muted}>{t('admin.health.cwv_na', 'LCP / INP / CLS: not yet measured on this host. Use real RUM later; do not trust fabricated scores.')}</p></Card>}
+            extra={<PageSpeedPanel pagespeed={pagespeed} />}
         />
     );
 }
 
-export function Technical({ category, issues }) {
-    return <CategoryView title={t('admin.health.tech_center', 'Technical')} hint={t('admin.health.tech_hint', 'HTTPS, sitemap, robots, mail, payments and configuration.')} category={category} issues={issues} />;
+const fmtSeconds = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(1)} s`);
+const vitalTone = (category) => ({ FAST: 'success', AVERAGE: 'warning', SLOW: 'danger' }[category] || 'neutral');
+const vitalLabel = (category) => ({ FAST: t('admin.health.cwv_good', 'Good'), AVERAGE: t('admin.health.cwv_avg', 'Needs improvement'), SLOW: t('admin.health.cwv_poor', 'Poor') }[category] || '');
+const scoreTone = (score) => (score >= 90 ? 'success' : score >= 50 ? 'warning' : 'danger');
+
+function PageSpeedPanel({ pagespeed }) {
+    const report = pagespeed?.report;
+    if (!pagespeed?.enabled) {
+        return (
+            <Card className="mb-4">
+                <p className="font-semibold">{t('admin.health.pagespeed_title', 'Google speed scores')}</p>
+                <p className={ui.muted}>{t('admin.health.pagespeed_off', 'Turn on Google PageSpeed Insights in Store health → Settings to get Google\'s mobile speed score and real-visitor Core Web Vitals (LCP, INP, CLS) with each scan.')}</p>
+            </Card>
+        );
+    }
+    if (!report) {
+        return <Card className="mb-4"><p className={ui.muted}>{t('admin.health.pagespeed_pending', 'Google speed scores appear after the next scan.')}</p></Card>;
+    }
+    return (
+        <Card className="mb-4 space-y-3">
+            <div>
+                <p className="font-semibold">{t('admin.health.pagespeed_title', 'Google speed scores')}</p>
+                <p className={ui.muted}>{t('admin.health.pagespeed_source', 'Measured by Google PageSpeed Insights on a simulated phone. Real-visitor numbers come from the Chrome UX Report when your shop has enough traffic.')}</p>
+            </div>
+            {!report.measured ? <p role="alert">{report.reason}</p> : null}
+            {(report.pages || []).map((page) => (
+                <div key={page.url} className="rounded-lg border border-slate-200 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <a href={page.url} target="_blank" rel="noreferrer" className="font-medium">{page.label}</a>
+                        {page.score != null ? <Badge tone={scoreTone(page.score)}>{t('admin.health.pagespeed_score', 'Mobile score')} {page.score}/100</Badge> : null}
+                    </div>
+                    {page.error ? <p className={ui.muted}>{page.error}</p> : null}
+                    {page.score != null ? (
+                        <p className={ui.muted}>{t('admin.health.pagespeed_lab', 'Test load')}: LCP {fmtSeconds(page.lab?.lcp_ms)} · {t('admin.health.pagespeed_tbt', 'blocking time')} {page.lab?.tbt_ms ?? '—'} ms · CLS {page.lab?.cls ?? '—'}</p>
+                    ) : null}
+                    {page.field ? (
+                        <div className="mt-2 flex flex-wrap gap-2">
+                            <span className={ui.muted}>{page.field.origin_fallback ? t('admin.health.cwv_site', 'Real visitors (whole site)') : t('admin.health.cwv_page', 'Real visitors (this page)')}:</span>
+                            {page.field.lcp_ms ? <Badge tone={vitalTone(page.field.lcp_ms.category)}>LCP {fmtSeconds(page.field.lcp_ms.value)} {vitalLabel(page.field.lcp_ms.category)}</Badge> : null}
+                            {page.field.inp_ms ? <Badge tone={vitalTone(page.field.inp_ms.category)}>INP {page.field.inp_ms.value} ms {vitalLabel(page.field.inp_ms.category)}</Badge> : null}
+                            {page.field.cls ? <Badge tone={vitalTone(page.field.cls.category)}>CLS {page.field.cls.value} {vitalLabel(page.field.cls.category)}</Badge> : null}
+                        </div>
+                    ) : page.score != null ? <p className={ui.muted}>{t('admin.health.cwv_none', 'Not enough Chrome visitors yet for real-visitor Core Web Vitals.')}</p> : null}
+                    {page.score != null ? <a className="text-sm underline" href={`https://pagespeed.web.dev/analysis?url=${encodeURIComponent(page.url)}`} target="_blank" rel="noreferrer">{t('admin.health.pagespeed_full', 'Full report on PageSpeed Insights')}</a> : null}
+                </div>
+            ))}
+        </Card>
+    );
+}
+
+function ExposedFilesPanel({ report }) {
+    const exposed = report?.exposed || [];
+    return (
+        <Card className="mb-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p className="font-semibold">{t('admin.health.exposed_title', 'Private files over HTTP')}</p>
+                    <p className={ui.muted}>{t('admin.health.exposed_hint', 'Checks that /.env, error logs and the install draft cannot be downloaded from the shop URL.')}</p>
+                </div>
+                <Button type="button" variant="secondary" onClick={() => router.post('/admin/health/exposed-files-check', {}, { preserveScroll: true })}>{t('admin.health.exposed_run', 'Check now')}</Button>
+            </div>
+            {report?.checked_at ? (
+                exposed.length ? (
+                    <div className="mt-3" role="alert">
+                        <Badge tone="danger">{t('admin.health.exposed_bad', 'Exposed')}</Badge>
+                        <ul className="mt-2 list-disc pl-5">{exposed.map((label) => <li key={label}>{label}</li>)}</ul>
+                        <p className="mt-2">{report.fix}</p>
+                    </div>
+                ) : (
+                    <p className="mt-3"><Badge tone="success">{t('admin.health.exposed_ok', 'Not exposed')}</Badge> <span className={ui.muted}>{report.checked_at}</span></p>
+                )
+            ) : <p className={cx('mt-3', ui.muted)}>{t('admin.health.exposed_never', 'Not checked yet.')}</p>}
+        </Card>
+    );
+}
+
+export function Technical({ category, issues, exposedFiles }) {
+    return <CategoryView title={t('admin.health.tech_center', 'Technical')} hint={t('admin.health.tech_hint', 'HTTPS, sitemap, robots, mail, payments and configuration.')} category={category} issues={issues} extra={<ExposedFilesPanel report={exposedFiles} />} />;
 }
 
 export function Cleanup({ category, issues }) {

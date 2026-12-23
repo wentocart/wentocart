@@ -180,14 +180,30 @@
                 </div>
                 <div class="link-card admin">
                     <div class="kicker">Backend (Admin Panel)</div>
+                    @if ($adminUrl)
                     <div class="url-row">
                         <code>{!! preg_replace('#(?<=[:/])#', '<wbr>', e($adminUrl)) !!}</code>
                         <a href="{{ $adminUrl }}" title="Open admin panel" target="_blank" rel="noopener">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                         </a>
                     </div>
+                    @else
+                    <div class="url-row"><span>Use the private admin address you chose. It is saved in <code>config/admin-path.php</code>.</span></div>
+                    @endif
                 </div>
             </div>
+
+            @if (! empty($exposedFiles))
+            <div class="notice" role="alert" style="border-color:#fecaca;background:#fef2f2;color:#991b1b">
+                <strong>Security warning: private files can be downloaded from this shop.</strong>
+                <ul>
+                    @foreach ($exposedFiles as $file)
+                    <li>{{ $file }}</li>
+                    @endforeach
+                </ul>
+                {{ $exposedFix }}
+            </div>
+            @endif
 
             <div class="notice">Keep these links safe. You can change store URLs later from settings. Passwords are never shown on this page.</div>
 
@@ -196,11 +212,13 @@
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                     Open shop website
                 </a>
+                @if ($adminUrl)
                 <div class="spacer"></div>
                 <a class="btn btn-primary" href="{{ $adminUrl }}" target="_blank" rel="noopener">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/></svg>
                     Go to Admin Panel
                 </a>
+                @endif
             </div>
         </section>
     </div>

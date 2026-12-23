@@ -18,6 +18,10 @@ class PluginPayments
         if (! $this->manifest->can(Capabilities::PAYMENT_DRIVER)) {
             throw ValidationException::withMessages(['payment' => 'Declare payment.driver (certified) to register a gateway.']);
         }
+        if ($this->manifest->experimental) {
+            // Experimental payment extensions do not confirm payments with the provider; they must not take any.
+            return;
+        }
         app(PaymentGatewayRegistry::class)->register($gateway);
     }
 
@@ -40,7 +44,8 @@ class PluginPayments
                 'name' => $attributes['name'] ?? ucfirst($code),
                 'description' => $attributes['description'] ?? null,
                 'driver' => $driver,
-                'is_enabled' => (bool) ($attributes['is_enabled'] ?? true),
+                // An experimental extension's method stays disabled, and is switched off again if someone enabled it.
+                'is_enabled' => ! $this->manifest->experimental && (bool) ($attributes['is_enabled'] ?? true),
                 'position' => (int) ($attributes['position'] ?? 50),
                 'config' => array_merge(
                     is_array($attributes['config'] ?? null) ? $attributes['config'] : [],

@@ -36,10 +36,10 @@ class AdminStoresExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['id', 'code', 'name', 'hostname', 'theme', 'email', 'is_default', 'is_enabled']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'code', 'name', 'hostname', 'theme', 'email', 'is_default', 'is_enabled']);
             foreach ($rows as $store) {
                 $primary = $store->urls->firstWhere('is_primary', true) ?? $store->urls->first();
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $store->id,
                     (string) $store->code,
                     (string) $store->name,

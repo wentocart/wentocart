@@ -15,39 +15,62 @@ Source of truth in code:
 
 | Capability | Meaning |
 | --- | --- |
-| `admin.page` | Core Host settings form under Design → Extensions |
-| `admin.menu` | Left-menu group for this extension |
-| `admin.pages` | Hosted admin pages (`/admin/modules/...`) |
-| `admin.assets` | CSS/JS from `assets/` on this extension’s admin pages |
-| `settings` | Store key/value settings |
-| `storefront.slot` | Blocks in storefront view slots |
-| `view.slot` | Blocks on published admin view pages |
-| `storefront.pages` | Storefront pages under `/m/{vendor}/{name}/{page}` |
-| `account.menu` | Customer account menu items |
-| `list.extend` | Columns on published admin lists |
-| `hook.listen` | Published hooks / before-after actions |
-| `catalog.read` | ModuleQuery + `catalog()->search()` (product typeahead) |
-| `catalog.write` | Create / update / delete simple products via core ProductService |
-| `customers.read` | ModuleQuery + `customers()->search()` / `find()` (customer typeahead) |
-| `customers.write` | Groups, enable, profile, upsertAddress via core CustomerService |
-| `mail.send` | Send email via shop mailer + enabled EmailTemplate |
-| `checkout.adjust` | Validated cart fees and due-today amounts |
-| `checkout.payment.filter` | Hide payment methods at checkout |
-| `checkout.shipping.filter` | Hide shipping methods at checkout |
-| `orders.write` | Record payments, fulfillment, and assign orders to staff |
-| `documents.pdf` | Generate PDF (optional email attachment via shop mailer) |
-| `auth.login.resolve` | Resolve username / alternate login to customer email |
-| `auth.register` | Pending approval / post-register hooks |
+| `admin.page` | Add an admin settings page (core renders the form) |
+| `settings` | Store its own settings |
+| `storefront.slot` | Show text in published storefront slots |
+| `hook.listen` | React to published shop events |
+| `admin.menu` | Add a left-menu group for this app |
+| `admin.pages` | Host admin pages (core renders the page document) |
+| `admin.assets` | Load CSS/JS on this app own admin pages only |
+| `list.extend` | Add columns to published admin lists |
+| `view.slot` | Add blocks on published admin view pages |
+| `account.menu` | Add items to the customer account menu |
+| `storefront.pages` | Host storefront pages under /m/{vendor}/{name} |
+| `catalog.read` | Read catalog tables through the Module Query |
+| `cms.read` | Read CMS pages, menus, URL rewrites, and languages through the Module Query |
+| `catalog.write` | Create, update, or delete simple products through core catalog APIs |
+| `customers.read` | Read customer tables through the Module Query |
+| `customers.write` | Assign customer groups, enable/disable accounts, and update profile fields |
+| `mail.send` | Send email through the shop mailer using enabled templates |
+| `checkout.adjust` | Add validated cart fees or due-today amounts at checkout |
+| `checkout.payment.filter` | Hide payment methods at checkout by custom rules |
+| `checkout.shipping.filter` | Hide shipping methods at checkout by custom rules |
+| `orders.write` | Record payments, fulfillment details, and assign orders to staff |
+| `documents.pdf` | Generate PDF documents (and email them through the shop mailer) |
+| `auth.login.resolve` | Resolve username or alternate login to a customer email |
+| `auth.register` | Configure registration (pending approval, extra handling after signup) |
+| `auth.social.login` | Sign in or create customers via verified social OAuth profiles |
+| `storefront.assets` | Load declared CSS/JS assets on the storefront |
 | `carts.read` | Read abandoned carts (customer email for reminders; never session ids) |
-| `carts.write` | Store small allowlisted meta on a cart |
-| `schedule.tick` | Timed callbacks when `wento:extensions-tick` runs (cron) |
-| `wishlist.read` | Read customer wishlist product ids |
-| `wishlist.write` | Add / remove wishlist products |
-| `orders.write` | Payments, fulfillment, staff assign, journey status, payment snapshots |
+| `carts.write` | Store small allowlisted key/value meta on a cart (delivery date, options) |
+| `schedule.tick` | Run timed work when the shop schedule tick fires (cron) |
+| `webhooks.receive` | Receive webhooks from outside services |
+| `queue.jobs` | Run work in the background |
+| `wishlist.read` | Read a customer wishlist product ids |
+| `wishlist.write` | Add or remove products on a customer wishlist |
+| `marketplace.read` | Read marketplace sellers, products, orders, payouts, and ledger balances |
+| `tables.own` | Keep its own data in tables declared in app.json (core tables are never touched) |
+| `reviews.read` | Read product reviews through the Module Query |
 
-### Certified (later — unsigned zips refused)
+Tables of its own: declare `tables.own` and define each table in `app.json` (see [SDK-REFERENCE.md](SDK-REFERENCE.md#own-tables)). This is the normal way to keep app data; `schema.tables` is only for certified apps that need raw prefixed tables.
 
-`payment.driver`, `shipping.driver`, `http.outbound`, `schema.tables`, `orders.read`
+### Certified (signed packages only)
+
+| Capability | Meaning |
+| --- | --- |
+| `payment.driver` | Take payment |
+| `shipping.driver` | Quote shipping |
+| `http.outbound` | Call listed remote URLs |
+| `schema.tables` | Create prefixed tables |
+| `orders.read` | Read order data |
+| `checkout.payment.ui` | Provide inline payment UI on checkout |
+| `security.csp` | Declare browser CSP sources required by this extension |
+| `marketplace.write` | Update marketplace seller status, product approval, order status, commissions, and payouts |
+| `auth.magic.login` | Sign in a customer via verified magic link / passwordless token |
+| `auth.customer.impersonate` | Trigger core-enforced customer impersonation from an authenticated admin session |
+| `auth.password.legacy` | Check imported customer password hashes in a format core does not know (`$this->auth()->passwordScheme()`; migration extensions) |
+| `orders.refund` | Refund orders through the payment gateway |
+| `admin.assets.global` | Load CSS/JS on every admin page |
 
 ## Storefront / admin view slots (`ExtensionCatalog::views`)
 
@@ -128,8 +151,16 @@ Joins and selects are allowlisted in `ExtensionCatalog::lists()`.
 | `payment.drivers` | Reserved certified lane |
 | `shipping.carriers` | Reserved certified lane |
 | `admin.dashboard.cards` | Dashboard cards |
+| `filter.checkout.totals` | Certified. Adjust checkout totals (clamped) |
+| `filter.tax.calculate` | Certified. Replace the tax amount (clamped) |
+| `filter.shipping.rate` | Certified. Change one shipping method's price. Payload: `price`, `method_id`, `code`, `driver`, `currency`, `destination`, `items`, `cart_subtotal`, `cart_weight`, `customer_group_id`. Only `price` may change; it never goes below 0. Applied wherever the method is priced, so the shown and charged price match |
+| `filter.discount.eligible` | Certified. Withdraw a discount rule for this cart. Return `eligible => false`; an app can never make a rule apply |
+| `filter.order.number` / `filter.invoice.number` | Certified. Number formats |
+| `action.shipping.rates.collect` | Read-only notice with the rates offered (`cart_id`, `currency`, `destination`, `rates`) |
 | `view.{slot}` | Mirror of each view slot id |
 | `action.{name}.before` / `.after` | See actions below |
+
+`HookCatalog::published()` is the full list (storefront and admin slots, marketplace events, module lifecycle). Hooks that change money are certified-only, and what they return is clamped by `HookCatalog::clampFilterResult()`.
 
 ## Actions (`ActionCatalog`)
 
@@ -139,14 +170,48 @@ Listen with `$this->actions()->before('catalog.product.save', …)` (requires ma
 | --- |
 | `catalog.product.save` |
 | `catalog.product.delete` |
+| `catalog.product.imported` |
+| `catalog.category.save` |
+| `catalog.brand.save` |
+| `catalog.supplier.save` |
 | `customer.save` |
 | `customer.delete` |
+| `customer.login` |
+| `customer.register` |
+| `customer.email.verified` |
+| `customer.address.save` |
+| `cart.add` |
+| `cart.update` |
+| `cart.delete` |
 | `order.create` |
+| `order.save` |
 | `order.status` |
+| `order.cancel` |
+| `order.refund` |
 | `checkout.place` |
+| `quote.request` |
+| `review.submit` |
+| `review.status` |
+| `newsletter.subscribe` |
+| `newsletter.unsubscribe` |
+| `discount.apply` |
+| `mail.send` |
+| `seller.save` |
+| `seller.status` |
+| `seller.product.save` |
+| `seller.product.status` |
+| `seller.order.split` |
+| `seller.order.status` |
+| `seller.payout` |
+| `seller.transaction` |
+| `seller.return` |
+
+`review.status` sends `id`, `product_id`, `customer_id`, `rating`, `status`, `from` (null when the review is new). `newsletter.subscribe` / `.unsubscribe` send `id`, `email`.
 
 ## Page documents
 
 Hosted pages and slot blocks use a small allowlisted vocabulary (`text`, `button`, `form`, `table`, `list`, …). Core sanitizes hrefs and module submit paths (`/api/v1/modules/{vendor}/{name}/{page}`).
+
+Admin `button` blocks and list row `actions` may also POST as the signed-in admin with `post_url` (plus optional `post_data`, string values only). The URL must be your own extension's page, `/admin/modules/{vendor}/{name}/{page}`: anything else, including `/admin/extensions/*` and other extensions' pages, is dropped. The POST reaches your page controller's `store()` with `row_id` (hosted lists) or `customer_id` (customer list) added.
 
 Hosted **admin indexes** use document key `list` (not a slot `table`). Core renders Catalog checkboxes + Bulk actions and POSTs `{ list_action, ids }` to `store()`. See [CODING-STANDARD.md](CODING-STANDARD.md#hosted-admin-lists). Do not import admin React from a zip.

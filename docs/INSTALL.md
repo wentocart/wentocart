@@ -8,6 +8,7 @@ WentoCart core is licensed under **OSL-3.0**. Marketplace extensions may use sep
 | --- | --- |
 | [Browser wizard](#1-browser-wizard-recommended) | Most merchants — unzip, start the helper, follow the steps |
 | [Command line](#2-command-line) | Developers, SSH hosting, and automation |
+| [Docker](#3-docker) | Machines that have Docker and no local PHP |
 
 ## Requirements
 
@@ -68,6 +69,13 @@ chmod +x install.sh
 **Already using Apache, nginx, XAMPP, WAMP, or Laragon**
 
 Point the site document root at this folder and open that URL (for example `http://localhost/myshop/`). The helper script is not required.
+
+> **Security:** with the project folder as the web root, the server must refuse `.env`, logs and source folders.
+> - **Apache:** allow `.htaccess` (`AllowOverride All`). The shipped `.htaccess` files block these paths even without `mod_rewrite`.
+> - **nginx:** nginx ignores `.htaccess`. Use [`docs/deploy/nginx-wentocart.conf`](deploy/nginx-wentocart.conf).
+> - **IIS / others:** deny `/.env`, `/.git`, `*.sql`, `*.log` and the folders `app, bootstrap, config, database, routes, resources, storage/logs, storage/framework, vendor`.
+>
+> Check after installing: `https://your-shop/.env` and `https://your-shop/storage/logs/laravel.log` must return 403 or 404.
 
 Keep the helper window open while you use the shop on port 8099.
 
@@ -143,7 +151,23 @@ php artisan serve --host=127.0.0.1 --port=8099
 | Store | `http://127.0.0.1:8000` |
 | Admin | `http://127.0.0.1:8000/admin/login` |
 
-You can also point Apache, nginx, or IIS at this folder.
+You can also point Apache, nginx, or IIS at this folder. Read the security note under "Already using Apache, nginx…" above first: nginx and IIS need the deny rules from [`docs/deploy/nginx-wentocart.conf`](deploy/nginx-wentocart.conf).
+
+## 3. Docker
+
+For developers, or machines that have Docker and no local PHP. This is a local stack, not the merchant zip path. Full options (Octane, MinIO, Postgres): [docker/README.md](../docker/README.md).
+
+```bash
+docker compose up --build
+```
+
+| Surface | URL |
+| --- | --- |
+| Store | `http://localhost:8000` |
+| Admin | `http://localhost:8000/admin/login` |
+| Demo admin | `admin@wentocart.test` / the `ADMIN_PASSWORD` you set |
+
+Set `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `REDIS_PASSWORD`, `MEILI_MASTER_KEY`, `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` and `ADMIN_PASSWORD` first (in a `.env` next to `docker-compose.yml`); Compose will not start without them. See [docker/README.md](../docker/README.md). The first boot installs sample data and writes `storage/app/installed.lock`.
 
 ## After install
 
@@ -151,6 +175,8 @@ You can also point Apache, nginx, or IIS at this folder.
 2. Configure **URLs**, **Email (SMTP)**, and **payments** before going live.
 3. Use HTTPS in production (`APP_URL=https://…`).
 4. Do not delete `storage/app/installed.lock` unless you intend to reinstall.
+5. Back up `.env` with the database. `APP_KEY` encrypts secrets stored in the database (payment gateway secrets and API keys in payment method settings, two-factor seeds, the SMTP password, AI and social-login keys, webhook secrets). **Do not rotate or lose `APP_KEY`**: if it changes, those values can no longer be decrypted and must be entered again (gateway credentials in **Payments**, 2FA re-enrolled, and so on). If you must rotate it, first note every credential, then re-enter them after the change.
+6. **Behind a reverse proxy, load balancer or CDN** (nginx in front of PHP-FPM on another port, Cloudflare, a Docker ingress…): set `TRUSTED_PROXIES` in `.env` to the proxy addresses, for example `TRUSTED_PROXIES=127.0.0.1,10.0.0.0/8` (or `*` only when the shop cannot be reached except through the proxy). Without it the shop sees the proxy's address as every visitor's IP: rate limits are shared by everyone, and Integration token IP allowlists only match the proxy. Loopback (`127.0.0.1`, `::1`) is not allowed automatically on a token; add it to the token's list if a local job really calls the API from the same machine.
 
 **Several shops on one machine:** one folder = one shop. Use a different empty database (or SQLite file) and a different URL or port for each copy.
 
@@ -222,7 +248,7 @@ Only remove the lock if you mean to reinstall. Always use an empty database for 
 
 ## Developer checkout (git)
 
-Composer and Node are required when you build from this repository.
+For teammates building from source (Composer and Node required), see [LOCAL_SETUP.md](LOCAL_SETUP.md).
 
 ```bash
 git clone https://github.com/wentocart/wentocart.git

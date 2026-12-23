@@ -2,6 +2,7 @@
 
 /**
  * Refresh database/schema/mysql-schema.sql from a throwaway migrated MySQL database.
+ * Do not add dated Laravel migration files while this product is unreleased.
  *
  * Usage:
  *   php package/rebuild-install-schema.php
@@ -36,9 +37,10 @@ foreach ($pdo->query('SHOW FULL TABLES WHERE Table_type = \'BASE TABLE\'') as $r
 sort($tables);
 
 // Match real table prefix case (MySQL may keep WENTO_ while we asked for wento_).
+// Match the exact requested prefix so tables like wento_extension_migrations never win.
 $migGuess = null;
 foreach ($tables as $table) {
-    if (preg_match('/^(.+_)migrations$/i', $table, $m)) {
+    if (preg_match('/^('.preg_quote($prefix, '/').')migrations$/i', $table, $m)) {
         $migGuess = $m[1];
         break;
     }
@@ -63,8 +65,9 @@ foreach ($tables as $table) {
     $tokenTable = preg_replace('/^'.preg_quote($prefix, '/').'/i', $token, $table);
     $sql = preg_replace('/^CREATE TABLE `/i', 'CREATE TABLE IF NOT EXISTS `', $sql);
     $sql = preg_replace('/\sAUTO_INCREMENT=\d+/i', '', $sql);
-    $sql = str_ireplace('`'.$prefix, '`'.$token, $sql);
-    $sql = str_ireplace($prefix, $token, $sql);
+    // Only the prefix at the start of a quoted name: wento_wento_platform_meta is __DB_PREFIX__wento_platform_meta,
+    // and a name that merely contains the prefix (wento_extension_migrations columns) stays as it is.
+    $sql = preg_replace('/`'.preg_quote($prefix, '/').'/i', '`'.$token, $sql);
     $lines[] = 'DROP TABLE IF EXISTS `'.$tokenTable.'`;';
     $lines[] = $sql.';';
     $lines[] = '';

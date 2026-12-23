@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Auth\LegacyPasswords;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Services\ProductService;
 use App\Domain\Customer\Models\Customer;
@@ -10,6 +11,7 @@ use App\Domain\Localization\Models\Country;
 use App\Domain\Localization\Models\Currency;
 use App\Domain\Localization\Models\Language;
 use App\Domain\Ops\Models\WebhookEndpoint;
+use App\Domain\Ops\Models\WebserviceKey;
 use App\Domain\Ops\WebhookCatalog;
 use App\Domain\Ops\WebserviceCatalog;
 use App\Domain\Ops\WebservicePayload;
@@ -22,6 +24,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 class WebserviceController extends Controller
@@ -170,10 +173,12 @@ class WebserviceController extends Controller
             'last_name' => ['nullable', 'string', 'max:80'],
             'phone' => ['nullable', 'string', 'max:40'],
             'is_enabled' => ['sometimes', 'boolean'],
+            ...$this->importFieldRules(),
         ]);
-        $customer = $customers->save($data);
+        $customer = $customers->save(['send_welcome_email' => (bool) ($data['send_welcome_email'] ?? true)] + $this->withoutImportFields($data));
+        $this->applyImportFields($customer, $data);
 
-        return response()->json(['data' => WebservicePayload::customer($customer)], 201);
+        return response()->json(['data' => WebservicePayload::customer($customer->fresh() ?? $customer)], 201);
     }
 
     public function updateCustomer(Request $request, Customer $customer, CustomerService $customers): JsonResponse
@@ -185,7 +190,10 @@ class WebserviceController extends Controller
             'last_name' => ['nullable', 'string', 'max:80'],
             'phone' => ['nullable', 'string', 'max:40'],
             'is_enabled' => ['sometimes', 'boolean'],
+            ...$this->importFieldRules(),
         ]);
+        $this->applyImportFields($customer, $data);
+        $data = $this->withoutImportFields($data);
         $payload = array_merge([
             'email' => $customer->email,
             'name' => $customer->name,
@@ -197,6 +205,44 @@ class WebserviceController extends Controller
         $saved = $customers->save($payload, $customer);
 
         return response()->json(['data' => WebservicePayload::customer($saved)]);
+    }
+
+    /**
+     * Fields for moving customers from another shop: the old password hash (checked once at
+     * first sign-in, see LegacyPasswords), an email already verified there, and no welcome email.
+     *
+     * @return array<string, list<mixed>>
+     */
+    private function importFieldRules(): array
+    {
+        return [
+            'password_hash' => ['nullable', 'string', 'max:500', 'required_with:password_scheme'],
+            'password_scheme' => ['nullable', 'string', 'required_with:password_hash', Rule::in(LegacyPasswords::schemes())],
+            'email_verified' => ['sometimes', 'boolean'],
+            'send_welcome_email' => ['sometimes', 'boolean'],
+        ];
+    }
+
+    /** @param  array<string, mixed>  $data
+     * @return array<string, mixed> */
+    private function withoutImportFields(array $data): array
+    {
+        return array_diff_key($data, array_flip(['password_hash', 'password_scheme', 'email_verified', 'send_welcome_email']));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function applyImportFields(Customer $customer, array $data): void
+    {
+        $fill = [];
+        if (filled($data['password_hash'] ?? null)) {
+            $fill['legacy_password'] = LegacyPasswords::encode((string) $data['password_scheme'], (string) $data['password_hash']);
+        }
+        if (array_key_exists('email_verified', $data)) {
+            $fill['email_verified_at'] = $data['email_verified'] ? ($customer->email_verified_at ?? now()) : null;
+        }
+        if ($fill !== []) {
+            $customer->forceFill($fill)->save();
+        }
     }
 
     public function webhooks(): JsonResponse
@@ -229,6 +275,15 @@ class WebserviceController extends Controller
         $events = WebhookEndpoint::normalizeEvents($data['events']);
         if ($events === []) {
             return response()->json(['error' => 'Choose at least one known event.'], 422);
+        }
+        // Security: order and customer events carry personal data, so the key must also be
+        // allowed to read orders / customers (which in turn its creator must hold).
+        $key = $request->attributes->get('webservice_key');
+        foreach (WebhookCatalog::permissionsForEvents($events) as $permission) {
+            $scope = WebhookCatalog::scopeForEventPermission($permission);
+            if (! $key instanceof WebserviceKey || $scope === null || ! $key->hasScope($scope)) {
+                return response()->json(['error' => 'Order and customer events need a key that can read orders / customers.'], 403);
+            }
         }
         $plain = WebhookEndpoint::generateSecret();
         $endpoint = new WebhookEndpoint;

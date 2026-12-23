@@ -21,6 +21,14 @@ class ThemeSettingsCatalog
 
     public const PRESET_DARK = 'dark';
 
+    public const PRESET_FASHION = 'fashion_atelier';
+
+    public const PRESET_ELECTRONICS = 'tech_electro';
+
+    public const PRESET_GROCERY = 'fresh_grocery';
+
+    public const PRESET_MINIMAL = 'minimal_modern';
+
     public const PRESET_CUSTOM = 'custom';
 
     /** Fixed product count per homepage category shelf (not configurable in admin). */
@@ -50,6 +58,10 @@ class ThemeSettingsCatalog
             self::PRESET_PURPLE,
             self::PRESET_MARKETPLACE,
             self::PRESET_DARK,
+            self::PRESET_FASHION,
+            self::PRESET_ELECTRONICS,
+            self::PRESET_GROCERY,
+            self::PRESET_MINIMAL,
             self::PRESET_CUSTOM,
         ];
     }
@@ -84,6 +96,26 @@ class ThemeSettingsCatalog
                 'id' => self::PRESET_DARK,
                 'label' => 'Dark',
                 'description' => 'Dark page with light text.',
+            ],
+            [
+                'id' => self::PRESET_FASHION,
+                'label' => 'Fashion & Clothing Atelier',
+                'description' => 'Warm editorial lookbook palette for apparel & boutiques.',
+            ],
+            [
+                'id' => self::PRESET_ELECTRONICS,
+                'label' => 'Tech & Electronics Pro',
+                'description' => 'Crisp slate & electric-blue palette for gadgets & hardware.',
+            ],
+            [
+                'id' => self::PRESET_GROCERY,
+                'label' => 'Fresh Grocery & Organic',
+                'description' => 'Fresh emerald & citrus accents for food & daily essentials.',
+            ],
+            [
+                'id' => self::PRESET_MINIMAL,
+                'label' => 'Minimalist Studio',
+                'description' => 'Monochrome gallery aesthetic for luxury & lifestyle brands.',
             ],
             [
                 'id' => self::PRESET_CUSTOM,
@@ -124,10 +156,10 @@ class ThemeSettingsCatalog
     public static function demoHeroHtml(): array
     {
         return [
-            'layout-1/slide-1.png' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
-            'layout-1/slide-2.png' => '<p><strong>Desk essentials</strong></p><h2>Smooth-writing pens in three colors</h2><p>A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.</p><p>From $12</p><p><a href="/office-tech">Shop pens</a></p>',
-            'layout-1/slide-3.png' => '<p><strong>Signature scents</strong></p><h2>Discover premium fragrance today</h2><p>Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.</p><p>From $49</p><p><a href="/catalog">Shop fragrance</a></p>',
-            'layout-2/a-1.png' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
+            'layout-1/slide-1.webp' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
+            'layout-1/slide-2.webp' => '<p><strong>Desk essentials</strong></p><h2>Smooth-writing pens in three colors</h2><p>A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.</p><p>From $12</p><p><a href="/office-tech">Shop pens</a></p>',
+            'layout-1/slide-3.webp' => '<p><strong>Signature scents</strong></p><h2>Discover premium fragrance today</h2><p>Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.</p><p>From $49</p><p><a href="/catalog">Shop fragrance</a></p>',
+            'layout-2/a-1.webp' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
             'layout-2/a-2.jpg' => '<p><strong>Desk essentials</strong></p><h2>Smooth-writing pens in three colors</h2><p>A quiet click, a fine line, and a clip that stays put.</p><p>From $12</p><p><a href="/office-tech">Shop pens</a></p>',
             'layout-2/a-3.jpg' => '<p><strong>Signature scents</strong></p><h2>Bleu Élégance eau de parfum</h2><p>A clean fragrance with a soft trail for everyday wear.</p><p>From $49</p><p><a href="/catalog">Shop fragrance</a></p>',
             'layout-2/b-1.jpg' => '<p><strong>Drive safer</strong></p><h2>70mai smart dash cam</h2><p>Clear road footage day and night with a compact windshield mount.</p><p>From $69</p><p><a href="/electronics">Shop dash cams</a></p>',
@@ -143,9 +175,9 @@ class ThemeSettingsCatalog
             'layout-3/c-2.jpg' => '<p><strong>Create more</strong></p><h2>Pro laptop lineup</h2><p>Power for editing, coding, and everyday work.</p><p>From $999</p><p><a href="/electronics">Shop laptops</a></p>',
             'layout-3/c-3.jpg' => '<p><strong>Everyday style</strong></p><h2>Classic baseball caps</h2><p>Pink, blue, and black — easy finishing touches.</p><p>From $22</p><p><a href="/lifestyle">Shop headwear</a></p>',
             // Legacy keys still referenced by older demos / side defaults.
-            'hero-1.png' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
-            'hero-2.png' => '<p><strong>Desk essentials</strong></p><h2>Smooth-writing pens in three colors</h2><p>A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.</p><p>From $12</p><p><a href="/office-tech">Shop pens</a></p>',
-            'hero-3.png' => '<p><strong>Signature scents</strong></p><h2>Discover premium fragrance today</h2><p>Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.</p><p>From $49</p><p><a href="/catalog">Shop fragrance</a></p>',
+            'hero-1.webp' => '<p><strong>Stay hydrated</strong></p><h2>Insulated bottles for desk and travel</h2><p>Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.</p><p>Sets from $34</p><p><a href="/lifestyle">Shop bottles</a></p>',
+            'hero-2.webp' => '<p><strong>Desk essentials</strong></p><h2>Smooth-writing pens in three colors</h2><p>A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.</p><p>From $12</p><p><a href="/office-tech">Shop pens</a></p>',
+            'hero-3.webp' => '<p><strong>Signature scents</strong></p><h2>Discover premium fragrance today</h2><p>Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.</p><p>From $49</p><p><a href="/catalog">Shop fragrance</a></p>',
         ];
     }
 
@@ -188,9 +220,9 @@ class ThemeSettingsCatalog
                 [
                     'width_hint' => 'full',
                     'slides' => [
-                        $slide(['eyebrow' => 'Stay hydrated', 'title' => 'Insulated bottles for desk and travel', 'body' => 'Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.', 'cta_label' => 'Shop bottles', 'cta_url' => '/lifestyle', 'image' => 'layout-1/slide-1.png']),
-                        $slide(['eyebrow' => 'Desk essentials', 'title' => 'Smooth-writing pens in three colors', 'body' => 'A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.', 'cta_label' => 'Shop pens', 'cta_url' => '/office-tech', 'image' => 'layout-1/slide-2.png']),
-                        $slide(['eyebrow' => 'Signature scents', 'title' => 'Discover premium fragrance today', 'body' => 'Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.', 'cta_label' => 'Shop fragrance', 'cta_url' => '/catalog', 'image' => 'layout-1/slide-3.png']),
+                        $slide(['eyebrow' => 'Stay hydrated', 'title' => 'Insulated bottles for desk and travel', 'body' => 'Double-wall bottles that keep drinks cold on the commute and hot at the desk. The same shape in coral, sand, and black.', 'cta_label' => 'Shop bottles', 'cta_url' => '/lifestyle', 'image' => 'layout-1/slide-1.webp']),
+                        $slide(['eyebrow' => 'Desk essentials', 'title' => 'Smooth-writing pens in three colors', 'body' => 'A quiet click, a fine line, and a clip that stays put. Keep a coral, sand, or black pen within reach.', 'cta_label' => 'Shop pens', 'cta_url' => '/office-tech', 'image' => 'layout-1/slide-2.webp']),
+                        $slide(['eyebrow' => 'Signature scents', 'title' => 'Discover premium fragrance today', 'body' => 'Bleu Élégance is a clean eau de parfum with a soft trail. One bottle for everyday wear.', 'cta_label' => 'Shop fragrance', 'cta_url' => '/catalog', 'image' => 'layout-1/slide-3.webp']),
                     ],
                 ],
             ],
@@ -198,7 +230,7 @@ class ThemeSettingsCatalog
                 [
                     'width_hint' => 'main',
                     'slides' => [
-                        $slide(['eyebrow' => 'Stay hydrated', 'title' => 'Insulated bottles for desk and travel', 'body' => 'Double-wall bottles for commute and desk.', 'cta_label' => 'Shop bottles', 'cta_url' => '/lifestyle', 'image' => 'layout-2/a-1.png']),
+                        $slide(['eyebrow' => 'Stay hydrated', 'title' => 'Insulated bottles for desk and travel', 'body' => 'Double-wall bottles for commute and desk.', 'cta_label' => 'Shop bottles', 'cta_url' => '/lifestyle', 'image' => 'layout-2/a-1.webp']),
                         $slide(['eyebrow' => 'Desk essentials', 'title' => 'Smooth-writing pens in three colors', 'body' => 'Coral, sand, and black within reach.', 'cta_label' => 'Shop pens', 'cta_url' => '/office-tech', 'image' => 'layout-2/a-2.jpg']),
                         $slide(['eyebrow' => 'Signature scents', 'title' => 'Bleu Élégance eau de parfum', 'body' => 'A clean everyday fragrance.', 'cta_label' => 'Shop fragrance', 'cta_url' => '/catalog', 'image' => 'layout-2/a-3.jpg']),
                     ],
@@ -249,7 +281,7 @@ class ThemeSettingsCatalog
             'logo_url' => self::DEFAULT_LOGO_URL,
             'favicon_url' => self::DEFAULT_FAVICON_URL,
             'announcement' => 'Super sale up to 20% in this holiday',
-            'phone' => '(+1) 1234-567-890',
+            'phone' => '',
             'announcement_url' => '/new-arrivals',
             'top_bar' => [
                 'enabled' => true,
@@ -257,7 +289,7 @@ class ThemeSettingsCatalog
                 'text_color' => '#f8fafc',
                 'show_currency' => true,
                 'show_language' => true,
-                'announcement' => 'FREE SHIPPING FOR ALL ORDERS OF $75',
+                'announcement' => 'FREE SHIPPING ON ORDERS OF $75 OR MORE',
                 'announcement_url' => '/catalog',
                 'links' => [
                     ['label' => 'Gift Cards', 'url' => '/account/vouchers', 'open_in_new_tab' => false],
@@ -265,7 +297,7 @@ class ThemeSettingsCatalog
                     ['label' => 'Help', 'url' => '/help', 'open_in_new_tab' => false],
                 ],
                 'contact' => [
-                    'phone' => '(+1) 1234-567-890',
+                    'phone' => '',
                     'label' => 'Contact us',
                     'url' => '/contact',
                     'email' => '',
@@ -334,7 +366,7 @@ class ThemeSettingsCatalog
                                 'subtitle' => 'From $24',
                                 'cta_label' => 'Shop office gear',
                                 'cta_url' => '/office-tech',
-                                'image_url' => '/themes/classic/assets/merchant/home/side-1.png',
+                                'image_url' => '/themes/classic/assets/merchant/home/side-1.webp',
                             ],
                             [
                                 'kicker' => 'Top rated',
@@ -342,13 +374,13 @@ class ThemeSettingsCatalog
                                 'subtitle' => 'From $59',
                                 'cta_label' => 'Shop audio',
                                 'cta_url' => '/audio',
-                                'image_url' => '/themes/classic/assets/merchant/home/side-2.png',
+                                'image_url' => '/themes/classic/assets/merchant/home/side-2.webp',
                             ],
                         ],
                     ];
                 })(),
                 'trust' => [
-                    ['icon' => 'truck', 'title' => 'Free Fast Shipping', 'text' => 'Free shipping for orders over'],
+                    ['icon' => 'truck', 'title' => 'Free Fast Shipping', 'text' => 'Free shipping on orders of $75 or more'],
                     ['icon' => 'support', 'title' => 'Our Happy Clients', 'text' => 'Online service center worldwide'],
                     ['icon' => 'return', 'title' => 'Best Online Support', 'text' => 'Within 30 days money return'],
                     ['icon' => 'shield', 'title' => 'Secure Payments', 'text' => 'Pay with multiple credit cards'],
@@ -361,7 +393,7 @@ class ThemeSettingsCatalog
                         'cta' => 'Shop tablets',
                         'url' => '/mobile-tablets',
                         'bg' => '#EEF1F6',
-                        'image_url' => '/themes/classic/assets/merchant/banners/6.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/6.webp',
                     ],
                     [
                         'kicker' => 'Carry',
@@ -370,7 +402,7 @@ class ThemeSettingsCatalog
                         'cta' => 'Shop accessories',
                         'url' => '/gaming-accessories',
                         'bg' => '#EEF1F6',
-                        'image_url' => '/themes/classic/assets/merchant/banners/7.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/7.webp',
                     ],
                     [
                         'kicker' => 'Headwear',
@@ -379,7 +411,7 @@ class ThemeSettingsCatalog
                         'cta' => 'Shop catalog',
                         'url' => '/catalog',
                         'bg' => '#EEF1F6',
-                        'image_url' => '/themes/classic/assets/merchant/banners/8.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/8.webp',
                     ],
                 ],
                 'promos_mid' => [
@@ -389,7 +421,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'From $34',
                         'cta' => 'Shop catalog',
                         'url' => '/catalog',
-                        'image_url' => '/themes/classic/assets/merchant/banners/9.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/9.webp',
                     ],
                     [
                         'kicker' => 'Lighting',
@@ -397,7 +429,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'From $12',
                         'cta' => 'Shop smart home',
                         'url' => '/smart-home',
-                        'image_url' => '/themes/classic/assets/merchant/banners/10.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/10.webp',
                     ],
                     [
                         'kicker' => 'Travel',
@@ -405,7 +437,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'From $89',
                         'cta' => 'Shop catalog',
                         'url' => '/catalog',
-                        'image_url' => '/themes/classic/assets/merchant/banners/11.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/11.webp',
                     ],
                 ],
                 'promos_bottom' => [
@@ -415,7 +447,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'Stay connected',
                         'cta' => 'Shop smart home',
                         'url' => '/smart-home',
-                        'image_url' => '/themes/classic/assets/merchant/banners/12.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/12.webp',
                     ],
                     [
                         'kicker' => 'Office',
@@ -423,7 +455,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'Work in comfort',
                         'cta' => 'Shop office',
                         'url' => '/office-tech',
-                        'image_url' => '/themes/classic/assets/merchant/banners/13.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/13.webp',
                     ],
                     [
                         'kicker' => 'Audio',
@@ -431,7 +463,7 @@ class ThemeSettingsCatalog
                         'subtitle' => 'From $49',
                         'cta' => 'Shop audio',
                         'url' => '/audio',
-                        'image_url' => '/themes/classic/assets/merchant/banners/14.png',
+                        'image_url' => '/themes/classic/assets/merchant/banners/14.webp',
                     ],
                 ],
                 'testimonials' => [
@@ -482,7 +514,7 @@ class ThemeSettingsCatalog
                 'category_shelves' => [
                     'category_ids' => [],
                     'show_view_all' => true,
-                    'banner_image_url' => '/themes/classic/assets/merchant/banners/15.png',
+                    'banner_image_url' => '/themes/classic/assets/merchant/banners/15.webp',
                 ],
                 'brands' => [
                     'title' => 'Popular Brands',
@@ -559,6 +591,54 @@ class ThemeSettingsCatalog
     public static function presetColors(string $preset): array
     {
         return match ($preset) {
+            self::PRESET_FASHION => [
+                'accent' => '#9F1239',
+                'accent_soft' => '#FFE4E6',
+                'ink' => '#1C1917',
+                'muted' => '#78716C',
+                'surface' => '#FAF7F5',
+                'card' => '#FFFFFF',
+                'header' => '#1C1917',
+                'footer' => '#1C1917',
+                'sale' => '#E11D48',
+                'highlight' => '#D97706',
+            ],
+            self::PRESET_ELECTRONICS => [
+                'accent' => '#2563EB',
+                'accent_soft' => '#DBEAFE',
+                'ink' => '#0F172A',
+                'muted' => '#64748B',
+                'surface' => '#F1F5F9',
+                'card' => '#FFFFFF',
+                'header' => '#0F172A',
+                'footer' => '#020617',
+                'sale' => '#EF4444',
+                'highlight' => '#06B6D4',
+            ],
+            self::PRESET_GROCERY => [
+                'accent' => '#15803D',
+                'accent_soft' => '#DCFCE7',
+                'ink' => '#14532D',
+                'muted' => '#4B5563',
+                'surface' => '#F7FEE7',
+                'card' => '#FFFFFF',
+                'header' => '#166534',
+                'footer' => '#052E16',
+                'sale' => '#EA580C',
+                'highlight' => '#EAB308',
+            ],
+            self::PRESET_MINIMAL => [
+                'accent' => '#18181B',
+                'accent_soft' => '#F4F4F5',
+                'ink' => '#09090B',
+                'muted' => '#71717A',
+                'surface' => '#FAFAFA',
+                'card' => '#FFFFFF',
+                'header' => '#FFFFFF',
+                'footer' => '#18181B',
+                'sale' => '#DC2626',
+                'highlight' => '#52525B',
+            ],
             self::PRESET_FOREST => [
                 'accent' => '#1C523B',
                 'accent_soft' => '#E8F0EC',
@@ -616,7 +696,7 @@ class ThemeSettingsCatalog
                 'card' => '#FFFFFF',
                 'header' => '#FFFFFF',
                 'footer' => '#0F172A',
-                'sale' => '#F43F5E',
+                'sale' => '#E11D48',
                 'highlight' => '#F59E0B',
             ],
         };
@@ -685,7 +765,7 @@ class ThemeSettingsCatalog
             : $faviconPath;
         $merged['announcement'] = self::localizedStr($merged['announcement'] ?? '', 200, '');
         $merged['announcement_url'] = self::urlPath($merged['announcement_url'] ?? '/new-arrivals');
-        $merged['phone'] = self::str($merged['phone'] ?? '(+1) 1234-567-890', 40);
+        $merged['phone'] = self::str($merged['phone'] ?? '', 40);
         $merged['radius'] = self::cssSize($merged['radius'] ?? '12px', '12px');
         $merged['font'] = self::str($merged['font'] ?? 'Plus Jakarta Sans', 60) ?: 'Plus Jakarta Sans';
         $merged['font_size'] = self::cssSize($merged['font_size'] ?? '16px', '16px');
@@ -798,7 +878,7 @@ class ThemeSettingsCatalog
             'show_view_all' => (bool) ($shelves['show_view_all'] ?? true),
             'banner_image_url' => array_key_exists('banner_image_url', $shelves)
                 ? self::mediaPath($shelves['banner_image_url'] ?? '')
-                : self::mediaPath('/themes/classic/assets/merchant/banners/15.png'),
+                : self::mediaPath('/themes/classic/assets/merchant/banners/15.webp'),
         ];
 
         $brands = is_array($home['brands'] ?? null) ? $home['brands'] : [];

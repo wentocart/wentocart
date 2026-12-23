@@ -10,6 +10,7 @@ use App\Domain\Checkout\Models\Cart;
 use App\Domain\Checkout\Services\CartService;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Order\Models\Order;
+use App\Domain\Order\Models\OrderStage;
 use App\Mail\ShopHtmlMail;
 use App\Models\Admin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -227,7 +228,7 @@ class GiftCardLifecycleTest extends TestCase
         $this->put('/admin/orders/'.$order->id, [
             'email' => $customer->email,
             'customer_id' => $customer->id,
-            'status' => 'shipped',
+            'order_stage_id' => OrderStage::query()->where('code', 'shipped')->value('id'),
             'currency_code' => 'USD',
             'payment_status' => 'paid',
             'billing_address' => [
@@ -783,8 +784,10 @@ class GiftCardLifecycleTest extends TestCase
         $codes = array_column($wallet, 'code');
 
         $this->assertContains($mine->code, $codes);
-        $this->assertContains($byEmail->code, $codes);
-        $this->assertCount(2, $codes, 'A customer must not see another customer’s cards.');
+        // A card only addressed to this email is not linked to the account; the
+        // recipient redeems it with its code (an email match alone is not ownership).
+        $this->assertNotContains($byEmail->code, $codes);
+        $this->assertCount(1, $codes, 'A customer must not see another customer’s cards.');
     }
 
     public function test_wallet_includes_expired_and_disabled_cards_with_flags(): void

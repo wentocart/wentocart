@@ -11,6 +11,15 @@ use Illuminate\Validation\ValidationException;
  */
 final class RasterImageUpload
 {
+    /** Extension used on disk for each allowed (sniffed) MIME type. */
+    private const EXTENSIONS = [
+        'image/jpeg' => 'jpg',
+        'image/pjpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+        'image/gif' => 'gif',
+    ];
+
     /** @return list<string> */
     public static function allowedMimes(): array
     {
@@ -36,15 +45,23 @@ final class RasterImageUpload
         return ['required', 'file', 'max:'.$maxKb, 'mimes:jpg,jpeg,png,webp,gif'];
     }
 
-    public static function assert(UploadedFile $file, int $maxKb = 5120): void
+    public static function assert(UploadedFile $file, int $maxKb = 5120, string $field = 'image'): void
+    {
+        self::detectedMime($file, $maxKb, $field);
+    }
+
+    /**
+     * Validates the upload and returns its content-sniffed MIME type (one of allowedMimes()).
+     */
+    public static function detectedMime(UploadedFile $file, int $maxKb = 5120, string $field = 'image'): string
     {
         if ($file->getSize() > $maxKb * 1024) {
-            throw ValidationException::withMessages(['image' => 'File is too large.']);
+            throw ValidationException::withMessages([$field => 'File is too large.']);
         }
 
         $ext = strtolower((string) ($file->getClientOriginalExtension() ?: pathinfo($file->getClientOriginalName(), PATHINFO_EXTENSION)));
-        if (in_array($ext, ['svg', 'svgz', 'xml', 'html', 'htm', 'js'], true)) {
-            throw ValidationException::withMessages(['image' => 'SVG and script files are not allowed.']);
+        if (in_array($ext, ['svg', 'svgz', 'xml', 'html', 'htm', 'xhtml', 'shtml', 'js', 'php', 'phtml', 'phar'], true)) {
+            throw ValidationException::withMessages([$field => 'SVG and script files are not allowed.']);
         }
 
         $path = $file->getRealPath();
@@ -58,8 +75,31 @@ final class RasterImageUpload
         }
         $mime = strtolower((string) ($detected ?: $file->getMimeType() ?: ''));
         if ($mime === '' || str_contains($mime, 'svg') || ! in_array($mime, self::allowedMimes(), true)) {
-            throw ValidationException::withMessages(['image' => 'File type is not allowed.']);
+            throw ValidationException::withMessages([$field => 'File type is not allowed.']);
         }
+
+        return $mime;
+    }
+
+    /**
+     * Store under "{prefix}-{random}.{ext}" where ext comes from the sniffed MIME type,
+     * never from the client file name (an image/HTML polyglot named logo.html would
+     * otherwise be served from /storage as text/html).
+     */
+    public static function storeRandomName(UploadedFile $file, string $directory, string $disk, string $prefix = 'image', int $maxKb = 5120, string $field = 'image'): string
+    {
+        $mime = self::detectedMime($file, $maxKb, $field);
+        $ext = self::EXTENSIONS[$mime] ?? null;
+        if ($ext === null) {
+            throw ValidationException::withMessages([$field => 'File type is not allowed.']);
+        }
+        $name = $prefix.'-'.strtolower(\Illuminate\Support\Str::random(16)).'.'.$ext;
+        $path = $file->storeAs(trim($directory, '/'), $name, $disk);
+        if (! is_string($path) || $path === '') {
+            throw ValidationException::withMessages([$field => 'Could not store the image.']);
+        }
+
+        return $path;
     }
 
     public static function storePublic(UploadedFile $file, string $directory, int $maxKb = 5120): string
@@ -69,6 +109,13 @@ final class RasterImageUpload
         $path = $file->store($directory, $disk);
         if (! is_string($path) || $path === '') {
             throw ValidationException::withMessages(['image' => 'Could not store the image.']);
+        }
+
+        // Light srcset copies (WebP widths) next to the original; the original stays the
+        // zoom / download file. Never blocks the upload — missing copies are made lazily.
+        try {
+            app(\App\Domain\Catalog\Services\ResponsiveImages::class)->generate($path);
+        } catch (\Throwable) {
         }
 
         return $path;

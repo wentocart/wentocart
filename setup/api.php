@@ -1,5 +1,17 @@
 <?php
 
+// Security: check the lock before anything else runs. After install only the progress poll
+// (and the final "install" answer) may still reply, so the open wizard can reach /installed.
+$action = $_GET['action'] ?? $_POST['action'] ?? '';
+$wentoSetupLocked = is_file(dirname(__DIR__).'/storage/app/installed.lock');
+if ($wentoSetupLocked && ! in_array($action, ['install', 'install-status'], true)) {
+    http_response_code(404);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => false, 'message' => 'Not found.']);
+    exit;
+}
+
 require_once __DIR__.'/guard.php';
 wento_setup_guard_boot(dirname(__DIR__));
 
@@ -9,8 +21,7 @@ require __DIR__.'/lib.php';
 @ini_set('max_execution_time', '0');
 ignore_user_abort(true);
 
-$action = $_GET['action'] ?? $_POST['action'] ?? '';
-$permissionProblems = setup_permission_problems();
+$permissionProblems = $wentoSetupLocked ? [] : setup_permission_problems();
 if ($permissionProblems !== []) {
     $user = setup_web_user();
     $root = setup_root();
@@ -41,7 +52,7 @@ if (session_status() === PHP_SESSION_ACTIVE) {
 // Progress polls must keep working after .env is updated. Closing them
 // made the last step show "Not found" while the install was still running.
 if ($action === 'install-status') {
-    setup_json(['ok' => true, 'status' => setup_read_install_status()]);
+    setup_json(['ok' => true, 'status' => setup_public_install_status(setup_read_install_status())]);
 }
 
 if (setup_already_installed()) {
@@ -56,7 +67,7 @@ if (setup_already_installed()) {
                 'ok' => true,
                 'started' => true,
                 'message' => 'Installation has completed.',
-                'status' => $status,
+                'status' => setup_public_install_status($status),
             ]);
         }
     }
@@ -71,7 +82,7 @@ switch ($action) {
         setup_json(['ok' => true, 'status' => setup_read_status(), 'prepared' => setup_prepared()]);
 
     case 'install-status':
-        setup_json(['ok' => true, 'status' => setup_read_install_status()]);
+        setup_json(['ok' => true, 'status' => setup_public_install_status(setup_read_install_status())]);
 
     case 'prepare':
         $compat = setup_compatibility();
@@ -180,6 +191,12 @@ function setup_input(): array
         'currency' => $get('currency', 'USD'),
         'install_demo_data' => filter_var($get('install_demo_data', '0'), FILTER_VALIDATE_BOOL),
         'use_saved_secrets' => $get('use_saved_secrets', ''),
+        // Optional payment keys (Admin Account step). Checked again when they are saved.
+        'stripe_publishable_key' => substr($get('stripe_publishable_key'), 0, 255),
+        'stripe_secret_key' => substr($get('stripe_secret_key'), 0, 255),
+        'paypal_client_id' => substr($get('paypal_client_id'), 0, 200),
+        'paypal_secret' => substr($get('paypal_secret'), 0, 200),
+        'paypal_mode' => $get('paypal_mode', 'sandbox') === 'production' ? 'production' : 'sandbox',
     ];
 }
 

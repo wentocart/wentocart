@@ -48,8 +48,8 @@ class MarketplaceShippingTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -212,8 +212,12 @@ class MarketplaceShippingTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/cart', ['product_id' => $productB->id, 'qty' => 1])->assertOk();
-        $this->postJson('/api/v1/checkout', $this->checkoutPayload('buyer@example.com', (int) $sellerMethod->id))
-            ->assertCreated();
+        // Seller B has several platform methods, so the buyer picks one per seller package.
+        $freeMethod = ShippingMethod::query()->whereNull('seller_id')->where('code', 'free')->where('is_enabled', true)->firstOrFail();
+        $freeMethod->forceFill(['conditions' => ShippingMethod::emptyConditions()])->save();
+        $this->postJson('/api/v1/checkout', $this->checkoutPayload('buyer@example.com', (int) $sellerMethod->id) + [
+            'seller_shipping_selections' => [['seller_id' => $sellerB->id, 'shipping_method_id' => $freeMethod->id]],
+        ])->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
         $soA = SellerOrder::query()->where('seller_id', $sellerA->id)->firstOrFail();
@@ -264,6 +268,10 @@ class MarketplaceShippingTest extends MarketplaceTestCase
     {
         $this->seed();
         MarketplaceSettings::save(['auto_approve_products' => true]);
+        \App\Domain\Marketplace\MarketplaceFulfilmentCarriers::save(['carriers' => [
+            ['code' => 'UPS', 'title' => 'UPS', 'is_enabled' => true],
+            ['code' => 'FedEx', 'title' => 'FedEx', 'is_enabled' => true],
+        ]]);
         [$sellerA, $ownerA, $productA] = $this->sellerWithProduct('a@example.com', 'shop-a', 'A', 20);
         [$sellerB, $ownerB, $productB] = $this->sellerWithProduct('b@example.com', 'shop-b', 'B', 20);
         ShippingMethod::query()->whereNull('seller_id')->where('is_enabled', true)->update(['price' => 10]);

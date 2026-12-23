@@ -42,7 +42,7 @@ class WebMcpController extends Controller
 
     public function addToWishlist(Request $request, UrlRewriteService $urls): RedirectResponse
     {
-        $query = trim((string) $request->query('query', ''));
+        $query = trim((string) $request->input('query', ''));
         $customer = Auth::guard('customer')->user();
         if (! $customer) {
             return redirect($this->shopPath('login').'?redirect='.rawurlencode($this->shopPath('account/wishlist')));
@@ -58,6 +58,7 @@ class WebMcpController extends Controller
 
         if (! $customer->wishlist()->where('product_id', $product->id)->exists()) {
             $customer->wishlist()->attach($product->id);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $product->id);
         }
 
         return redirect($this->shopPath('account/wishlist'));

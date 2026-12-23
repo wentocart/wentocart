@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../components/Icons.jsx';
 import { t } from '../i18n.js';
+import { loadingProps, responsiveImgProps } from '../lib/responsiveImage.js';
 
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 3;
@@ -196,7 +197,11 @@ export default function ProductGallery({
                                 onClick={() => setIndex(index)}
                                 aria-label={t('storefront.pdp.show_image', 'Show image {n}').replace('{n}', String(index + 1))}
                             >
-                                <img src={img.thumb} alt={img.alt || productName || ''} />
+                                <img
+                                    {...responsiveImgProps(img.responsive, img.thumb, { sizes: '96px', width: 96, height: 96 })}
+                                    alt={img.alt || productName || ''}
+                                    {...loadingProps(false)}
+                                />
                             </button>
                         ))}
                     </div>
@@ -248,11 +253,13 @@ export default function ProductGallery({
                             >
                                 <img
                                     className="shop-pdp2-stage-photo"
-                                    src={current.large}
+                                    {...responsiveImgProps(current.responsive, current.large, {
+                                        sizes: '(min-width: 1024px) 50vw, 100vw',
+                                        width: 800,
+                                        height: 800,
+                                    })}
                                     alt={current.alt || productName}
-                                    loading="eager"
-                                    fetchPriority="high"
-                                    decoding="async"
+                                    {...loadingProps('high')}
                                     style={stageHover ? { transformOrigin: `${origin.x}% ${origin.y}%` } : undefined}
                                 />
                             </button>
@@ -327,8 +334,9 @@ export default function ProductGallery({
                                 className={`shop-pdp2-lightbox__frame${lbZoom > ZOOM_MIN ? ' is-zoomed' : ''}`}
                             >
                                 <img
-                                    src={current.large}
+                                    src={current.zoom || current.large}
                                     alt={current.alt || productName}
+                                    decoding="async"
                                     className="shop-pdp2-lightbox__image"
                                     style={{
                                         transform: `translate(${lbPan.x}px, ${lbPan.y}px) scale(${lbZoom})`,

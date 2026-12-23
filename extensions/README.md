@@ -6,22 +6,26 @@ Installable apps live on disk as:
 extensions/{vendor}/{name}/
 ```
 
-Merchants manage them in **Design → Extensions**.
+Merchants manage them in **Design → Extensions** (Install / Enable / Disable / Delete).
 
-## Shipped in this repository
+## Shipped with WentoCart (community)
 
-| ID | Author | Fresh install |
-| --- | --- | --- |
-| `weblytic/mainmenu` | Weblytic Labs | Enabled (storefront mega menu) |
+| ID | Author | Type | Fresh install |
+|----|--------|------|---------------|
+| `weblytic/wtsstripe` | Weblytic Labs | Certified payment | Available (install when you need Stripe) |
+| `weblytic/mainmenu` | Weblytic Labs | Safe | Enabled (storefront navigation) |
 
-All other extensions are installed from the WentoCart marketplace. They are not included in this source tree.
+Only the **`weblytic/`** vendor ships in the merchant zip. Author for those apps is **Weblytic Labs**.
 
-## For extension authors
+## For extension authors (git clone)
 
 | Path | Role |
-| --- | --- |
-| `tests/Fixtures/extensions/wento/sample-kit` | Reference Safe app for tests |
+|------|------|
+| `wento/sample-kit` | Reference Safe app (menus, pages, slots, account hooks). **Not** in the merchant zip. |
 | `php artisan wento:make-app acme/hello-banner` | Scaffold a new app |
 | `php artisan wento:app-pack vendor/name` | Build an installable zip |
 
-Handbook: [docs/extensions/README.md](../docs/extensions/README.md)
+Handbook: [docs/extensions/README.md](../docs/extensions/README.md)  
+Secure + open rules: [docs/extensions/SECURE-AND-OPEN.md](../docs/extensions/SECURE-AND-OPEN.md)
+
+Do not put PHP under `public/`. Deleting an extension from Design → Extensions removes its folder under `extensions/`.

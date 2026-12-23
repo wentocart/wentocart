@@ -23,6 +23,7 @@ import { useStore } from '../state/StoreState.jsx';
 import { formatRating, recentlyViewedEnabled, reviewsEnabled, returnsEnabled, canWriteReview, reviewLoginRequired, returnWindowDays } from '../lib/commerce.js';
 import RecentlyViewed from '../components/RecentlyViewed.jsx';
 import ModuleBlocks from '../components/ModuleBlocks.jsx';
+import ModuleHead from '../components/ModuleHead.jsx';
 import Stars from '../components/Stars.jsx';
 import { ProductReviewModal } from '../components/ProductReviewForm.jsx';
 import ReviewMediaRow from '../components/ReviewMediaRow.jsx';
@@ -876,6 +877,7 @@ export default function Product({ slug, initial = null }) {
                 </section>
             ) : null}
             <RecentlyViewed excludeId={product.id} />
+            <ModuleHead blocks={data.modules?.head || []} />
         </div>
     );
 }

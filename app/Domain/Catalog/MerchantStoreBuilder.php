@@ -7,6 +7,7 @@ use App\Domain\Catalog\Models\Category;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\ProductImage;
 use App\Domain\Catalog\Services\ProductService;
+use App\Domain\Catalog\Services\ResponsiveImages;
 use App\Domain\Catalog\Services\UrlRewriteService;
 use App\Domain\Cms\DemoCmsContent;
 use App\Domain\Cms\Models\CmsBlock;
@@ -127,19 +128,61 @@ class MerchantStoreBuilder
             }
         }
 
+        $images = app(ResponsiveImages::class);
         foreach ([1, 2, 3] as $n) {
-            $src = $root.'/banners/'.$n.'.png';
-            if (is_file($src)) {
-                copy($src, $root.'/home/hero-'.$n.'.png');
+            $src = self::packFile($root.'/banners/'.$n);
+            if ($src !== null) {
+                $images->copyFileWithVariants($src, $root.'/home/hero-'.$n.'.'.pathinfo($src, PATHINFO_EXTENSION));
             }
         }
 
         foreach ([18 => 1, 19 => 2] as $banner => $side) {
-            $src = $root.'/banners/'.$banner.'.png';
-            if (is_file($src)) {
-                copy($src, $root.'/home/side-'.$side.'.png');
+            $src = self::packFile($root.'/banners/'.$banner);
+            if ($src !== null) {
+                $images->copyFileWithVariants($src, $root.'/home/side-'.$side.'.'.pathinfo($src, PATHINFO_EXTENSION));
             }
         }
+    }
+
+    /** First existing "{stem}.webp|png|jpg" in the merchant pack (WebP masters ship since 1.1.0). */
+    public static function packFile(string $stem): ?string
+    {
+        foreach (['webp', 'png', 'jpg', 'jpeg'] as $ext) {
+            if (is_file($stem.'.'.$ext)) {
+                return $stem.'.'.$ext;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Turn large PNG/JPEG photos in the merchant pack into WebP masters with srcset copies
+     * (used after `wento:merchant-store --source` imports raw artwork).
+     *
+     * @return int files converted
+     */
+    public function optimisePack(): int
+    {
+        $root = base_path(self::ASSET_ROOT);
+        $images = app(ResponsiveImages::class);
+        $converted = 0;
+        foreach (['banners', 'promo', 'products', 'categories', 'home'] as $dir) {
+            foreach (glob($root.'/'.$dir.'/*.{png,jpg,jpeg}', GLOB_BRACE) ?: [] as $file) {
+                if (filesize($file) < 150 * 1024) {
+                    $images->generateFile($file);
+
+                    continue;
+                }
+                $webp = $images->convertToWebpMaster($file, $dir === 'products' ? 86 : ResponsiveImages::QUALITY);
+                if ($webp !== null) {
+                    $images->generateFile($webp);
+                    $converted++;
+                }
+            }
+        }
+
+        return $converted;
     }
 
     protected function publishAssetsToPublic(): void
@@ -183,7 +226,7 @@ class MerchantStoreBuilder
                 'name' => $row['name'],
                 'slug' => $row['slug'],
                 'description' => $description,
-                'meta_title' => $row['name'],
+                'meta_title' => '',
                 'meta_description' => \Illuminate\Support\Str::limit($description, 155, ''),
             ]);
             $this->urls->sync('category', $category->id, 'en', $row['slug']);
@@ -195,9 +238,10 @@ class MerchantStoreBuilder
                 $source = public_path(self::ASSET_ROOT.'/'.$coverFile);
             }
             if ($source !== '' && is_file($source)) {
-                $ext = pathinfo($source, PATHINFO_EXTENSION) ?: 'png';
+                $ext = pathinfo($source, PATHINFO_EXTENSION) ?: 'webp';
                 $storagePath = 'catalog/categories/'.$category->id.'/banner.'.$ext;
-                $this->linkOrCopy($source, $storagePath);
+                // Copies the ready-made srcset widths too, so a fresh shop needs no image work.
+                app(ResponsiveImages::class)->copyWithVariants($source, $storagePath);
                 // The same HD source powers both category-page artwork and compact
                 // category tiles. Store every media role explicitly: storefront
                 // presenters intentionally do not use a wide banner as a tile logo.
@@ -320,7 +364,7 @@ class MerchantStoreBuilder
                     'slug' => Str::slug($def['name']),
                     'short_description' => $def['short'],
                     'description' => '<p>'.$def['short'].'</p><p>Ships fast with a 30-day return window. Pair it with accessories from the same collection for a complete setup.</p>',
-                    'meta_title' => $def['name'],
+                    'meta_title' => '',
                     'meta_description' => $def['short'],
                 ],
                 'category_ids' => array_values(array_unique(array_filter($categoryIds))),
@@ -416,19 +460,16 @@ class MerchantStoreBuilder
 
     protected function attachProductImage(Product $product, string $file, string $alt): void
     {
-        $source = public_path(self::ASSET_ROOT.'/products/'.$file);
-        if (! is_file($source)) {
+        $stem = '/products/'.pathinfo($file, PATHINFO_FILENAME);
+        $source = self::packFile(public_path(self::ASSET_ROOT.$stem)) ?? self::packFile(base_path(self::ASSET_ROOT.$stem));
+        if ($source === null) {
             return;
         }
 
-        $path = 'catalog/products/'.$product->id.'/cover.png';
-        $dest = Storage::disk('public')->path($path);
-        File::ensureDirectoryExists(dirname($dest));
-        if (! is_file($dest)) {
-            // Hardlink when possible (instant); copy only as fallback.
-            if (! @link($source, $dest)) {
-                File::copy($source, $dest);
-            }
+        $path = 'catalog/products/'.$product->id.'/cover.'.(pathinfo($source, PATHINFO_EXTENSION) ?: 'webp');
+        // Master (zoom) + 320/640 px srcset copies straight from the pack — no resizing at install.
+        if (! app(ResponsiveImages::class)->copyWithVariants($source, $path)) {
+            return;
         }
         $product->update(['cover_path' => $path]);
         ProductImage::query()->create([
@@ -500,16 +541,16 @@ class MerchantStoreBuilder
 
         $defaults = ThemeSettingsCatalog::defaults();
         $overlay = [
-            'announcement' => 'FREE SHIPPING FOR ALL ORDERS OF $75',
+            'announcement' => 'FREE SHIPPING ON ORDERS OF $75 OR MORE',
             'announcement_url' => '/catalog',
-            'phone' => '(+1) 1234-567-890',
+            'phone' => '',
             'top_bar' => [
                 'enabled' => true,
                 'background' => '#3361cf',
                 'text_color' => '#f8fafc',
                 'show_currency' => true,
                 'show_language' => true,
-                'announcement' => 'FREE SHIPPING FOR ALL ORDERS OF $75',
+                'announcement' => 'FREE SHIPPING ON ORDERS OF $75 OR MORE',
                 'announcement_url' => '/catalog',
                 'links' => [
                     ['label' => 'Gift Cards', 'url' => '/account/vouchers', 'open_in_new_tab' => false],
@@ -517,7 +558,7 @@ class MerchantStoreBuilder
                     ['label' => 'Help', 'url' => '/help', 'open_in_new_tab' => false],
                 ],
                 'contact' => [
-                    'phone' => '(+1) 1234-567-890',
+                    'phone' => '',
                     'label' => 'Contact us',
                     'url' => '/contact',
                     'email' => '',
@@ -543,25 +584,25 @@ class MerchantStoreBuilder
                 'category_shelves' => [
                     'category_ids' => $shelfIds,
                     'show_view_all' => true,
-                    'banner_image_url' => '/themes/classic/assets/merchant/banners/15.png',
+                    'banner_image_url' => '/themes/classic/assets/merchant/banners/15.webp',
                 ],
                 // Hero layout/columns come from ThemeSettingsCatalog defaults (layout 1 +
                 // per-layout banner sets). Do not overlay legacy slides/sides here — that
                 // used to set layout=3 while keeping layout-1 columns and wipe Col-3 presets.
                 'promos' => [
-                    ['kicker' => 'Laptops', 'title' => "Power for\ncreators &\nwork", 'subtitle' => 'From $699', 'cta' => 'Shop tablets', 'url' => '/mobile-tablets', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/6.png')],
-                    ['kicker' => 'Carry', 'title' => "Leather loop\nkeychains", 'subtitle' => 'From $19', 'cta' => 'Shop accessories', 'url' => '/gaming-accessories', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/7.png')],
-                    ['kicker' => 'Headwear', 'title' => "Classic caps\nin three\ncolors", 'subtitle' => 'From $24', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/8.png')],
+                    ['kicker' => 'Laptops', 'title' => "Power for\ncreators &\nwork", 'subtitle' => 'From $699', 'cta' => 'Shop tablets', 'url' => '/mobile-tablets', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/6.webp')],
+                    ['kicker' => 'Carry', 'title' => "Leather loop\nkeychains", 'subtitle' => 'From $19', 'cta' => 'Shop accessories', 'url' => '/gaming-accessories', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/7.webp')],
+                    ['kicker' => 'Headwear', 'title' => "Classic caps\nin three\ncolors", 'subtitle' => 'From $24', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#EEF1F6', 'image_url' => $this->assetUrl('banners/8.webp')],
                 ],
                 'promos_mid' => [
-                    ['kicker' => 'Style', 'title' => "Genuine leather\nbelt", 'subtitle' => 'From $34', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/9.png')],
-                    ['kicker' => 'Lighting', 'title' => "Energy-saving\nLED bulbs", 'subtitle' => 'From $12', 'cta' => 'Shop smart home', 'url' => '/smart-home', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/10.png')],
-                    ['kicker' => 'Travel', 'title' => "Lightweight\ncarry-on\nluggage", 'subtitle' => 'From $89', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/11.png')],
+                    ['kicker' => 'Style', 'title' => "Genuine leather\nbelt", 'subtitle' => 'From $34', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/9.webp')],
+                    ['kicker' => 'Lighting', 'title' => "Energy-saving\nLED bulbs", 'subtitle' => 'From $12', 'cta' => 'Shop smart home', 'url' => '/smart-home', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/10.webp')],
+                    ['kicker' => 'Travel', 'title' => "Lightweight\ncarry-on\nluggage", 'subtitle' => 'From $89', 'cta' => 'Shop lifestyle', 'url' => '/lifestyle', 'bg' => '#F4F6FA', 'image_url' => $this->assetUrl('banners/11.webp')],
                 ],
                 'promos_bottom' => [
-                    ['kicker' => 'Wi-Fi', 'title' => "Fast home\nmesh router", 'subtitle' => 'Stay connected', 'cta' => 'Shop smart home', 'url' => '/smart-home', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/12.png')],
-                    ['kicker' => 'Office', 'title' => "Ergonomic\ndesk chair", 'subtitle' => 'Work in comfort', 'cta' => 'Shop office', 'url' => '/office-tech', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/13.png')],
-                    ['kicker' => 'Audio', 'title' => "Portable\nBluetooth\nspeakers", 'subtitle' => 'From $49', 'cta' => 'Shop audio', 'url' => '/audio', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/14.png')],
+                    ['kicker' => 'Wi-Fi', 'title' => "Fast home\nmesh router", 'subtitle' => 'Stay connected', 'cta' => 'Shop smart home', 'url' => '/smart-home', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/12.webp')],
+                    ['kicker' => 'Office', 'title' => "Ergonomic\ndesk chair", 'subtitle' => 'Work in comfort', 'cta' => 'Shop office', 'url' => '/office-tech', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/13.webp')],
+                    ['kicker' => 'Audio', 'title' => "Portable\nBluetooth\nspeakers", 'subtitle' => 'From $49', 'cta' => 'Shop audio', 'url' => '/audio', 'bg' => '#E8F0FE', 'image_url' => $this->assetUrl('banners/14.webp')],
                 ],
             ],
         ];
@@ -654,7 +695,7 @@ class MerchantStoreBuilder
                 'slug' => $slug,
                 'short_description' => $short,
                 'body' => $body,
-                'meta_title' => $title,
+                'meta_title' => '',
                 'meta_description' => $short,
             ]
         );

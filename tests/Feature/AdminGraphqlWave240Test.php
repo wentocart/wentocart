@@ -17,14 +17,14 @@ class AdminGraphqlWave240Test extends TestCase
         $shop->assertOk();
         $shopPaths = $shop->json('paths') ?? [];
         $this->assertIsArray($shopPaths);
-        $this->assertGreaterThanOrEqual(40, count($shopPaths), 'shop OpenAPI should discover many /shop routes');
-        $this->assertNotEmpty($shop->json('paths./shop/customer/login.post'));
+        $this->assertGreaterThanOrEqual(40, count($shopPaths), 'shop OpenAPI should discover many /store routes');
+        $this->assertNotEmpty($shop->json('paths./store/customer/login.post'));
         $this->assertGreaterThanOrEqual(40, (int) $shop->json('x-wento-path-count'));
         // A route that may not be in the hand-curated list but exists in api.php
         $this->assertTrue(
-            isset($shopPaths['/shop/eu-withdrawal-status'])
-            || isset($shopPaths['/shop/newsletters'])
-            || isset($shopPaths['/shop/contact-us']),
+            isset($shopPaths['/store/eu-withdrawal-status'])
+            || isset($shopPaths['/store/newsletters'])
+            || isset($shopPaths['/store/contact-us']),
             'discovered shop routes should include non-curated endpoints'
         );
 
@@ -32,22 +32,20 @@ class AdminGraphqlWave240Test extends TestCase
         $admin->assertOk();
         $adminPaths = $admin->json('paths') ?? [];
         $this->assertIsArray($adminPaths);
-        $this->assertGreaterThanOrEqual(80, count($adminPaths), 'admin OpenAPI should discover many /admin routes');
-        $this->assertNotEmpty($admin->json('paths./admin/dashboard/stats.get'));
+        $this->assertGreaterThanOrEqual(80, count($adminPaths), 'admin OpenAPI should discover many /console routes');
+        $this->assertNotEmpty($admin->json('paths./console/dashboard/stats.get'));
         $this->assertGreaterThanOrEqual(80, (int) $admin->json('x-wento-path-count'));
         $this->assertTrue(
-            isset($adminPaths['/admin/marketing/campaigns'])
-            || isset($adminPaths['/admin/rma/requests'])
-            || isset($adminPaths['/admin/settings/integrations']),
+            isset($adminPaths['/console/marketing/campaigns'])
+            || isset($adminPaths['/console/rma/requests'])
+            || isset($adminPaths['/console/settings/integrations']),
             'discovered admin routes should include marketing/RMA/integrations'
         );
 
-        $landing = $this->getJson('/api/json');
-        $landing->assertOk();
-        $highlights = $landing->json('highlights_wento') ?? [];
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, 'live Laravel routes')),
-            'landing should highlight route-scanned OpenAPI'
-        );
+        // Non-curated routes are merged in from the live route table, with clean paths.
+        $this->assertTrue((bool) $shop->json('paths./store/eu-withdrawal-status.get.x-wento-discovered'));
+        foreach (array_merge(array_keys($shopPaths), array_keys($adminPaths)) as $path) {
+            $this->assertStringStartsNotWith('//', (string) $path);
+        }
     }
 }

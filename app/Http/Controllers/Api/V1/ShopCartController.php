@@ -10,6 +10,7 @@ use App\Domain\Localization\Money;
 use App\Domain\Shipping\Models\ShippingMethod;
 use App\Domain\Store\StoreContext;
 use App\Http\Controllers\Controller;
+use App\Support\ShopperError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -142,7 +143,7 @@ class ShopCartController extends Controller
                 $variantId > 0 ? $variantId : null,
             );
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage(), 'success' => false], 422);
+            return response()->json(['message' => ShopperError::message($e, 'Could not update the cart.'), 'success' => false], 422);
         }
         $payload = $this->cartPayload($carts, $cart->fresh(['items.product.translations']), $customer instanceof Customer ? $customer : null);
         $payload['success'] = true;
@@ -166,7 +167,7 @@ class ShopCartController extends Controller
         try {
             $carts->updateQty($cart, $cartItemId, $qty);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage(), 'success' => false], 422);
+            return response()->json(['message' => ShopperError::message($e, 'Could not update the cart.'), 'success' => false], 422);
         }
 
         return response()->json($this->cartPayload($carts, $cart->fresh(['items.product.translations']), $customer instanceof Customer ? $customer : null));
@@ -194,7 +195,7 @@ class ShopCartController extends Controller
             try {
                 $carts->updateQty($cart, $cartItemId, $qty);
             } catch (\Throwable $e) {
-                return response()->json(['message' => $e->getMessage(), 'success' => false], 422);
+                return response()->json(['message' => ShopperError::message($e, 'Could not update the cart.'), 'success' => false], 422);
             }
             $cart = $cart->fresh(['items.product.translations']);
         }
@@ -217,7 +218,7 @@ class ShopCartController extends Controller
         if (! $cart->items()->whereKey($cartItemId)->exists()) {
             return response()->json(['message' => 'Cart item not found.', 'success' => false], 404);
         }
-        $cart->items()->whereKey($cartItemId)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->whereKey($cartItemId));
 
         // Legacy DELETE path: empty cart → 404 (Wave 225). Prefer POST remove-cart-item for empty-cart parity.
         if ($cart->items()->count() < 1) {
@@ -245,7 +246,7 @@ class ShopCartController extends Controller
         if (! $cart->items()->whereKey($cartItemId)->exists()) {
             return response()->json(['message' => 'Cart item not found.', 'success' => false], 404);
         }
-        $cart->items()->whereKey($cartItemId)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->whereKey($cartItemId));
 
         $payload = $this->cartPayload(
             $carts,
@@ -264,7 +265,7 @@ class ShopCartController extends Controller
     {
         $customer = $request->user('customer');
         $cart = $carts->current($customer instanceof Customer ? $customer : null);
-        $cart->items()->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items());
         $payload = $this->cartPayload(
             $carts,
             $cart->fresh(['items.product.translations']),
@@ -313,7 +314,7 @@ class ShopCartController extends Controller
         if ($found === []) {
             return response()->json(['message' => 'Cart item not found.', 'success' => false], 404);
         }
-        $cart->items()->whereIn('id', $found)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->whereIn('id', $found));
 
         $payload = $this->cartPayload(
             $carts,
@@ -337,7 +338,7 @@ class ShopCartController extends Controller
         try {
             $carts->applyCoupon($cart, $code);
         } catch (\Throwable $e) {
-            return response()->json(['message' => $e->getMessage(), 'success' => false], 422);
+            return response()->json(['message' => ShopperError::message($e, 'Could not update the cart.'), 'success' => false], 422);
         }
 
         $payload = $this->cartPayload(
@@ -399,8 +400,9 @@ class ShopCartController extends Controller
                 $pid = (int) $item->product_id;
                 if ($pid > 0 && ! $customer->wishlist()->where('product_id', $pid)->exists()) {
                     $customer->wishlist()->attach($pid);
+                    \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $pid);
                 }
-                $item->delete();
+                \App\Domain\Checkout\CartEvents::deleteItem($item);
                 $moved++;
             }
             if ($moved < 1) {
@@ -434,8 +436,9 @@ class ShopCartController extends Controller
         }
         if (! $customer->wishlist()->where('product_id', $productId)->exists()) {
             $customer->wishlist()->attach($productId);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
         }
-        $item->delete();
+        \App\Domain\Checkout\CartEvents::deleteItem($item);
 
         $payload = $this->cartPayload(
             $carts,

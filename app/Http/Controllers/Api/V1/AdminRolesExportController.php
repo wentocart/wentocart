@@ -34,9 +34,9 @@ class AdminRolesExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['id', 'name', 'slug', 'permissions_count', 'created_at']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'name', 'slug', 'permissions_count', 'created_at']);
             foreach ($rows as $role) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $role->id,
                     (string) $role->name,
                     (string) ($role->slug ?? ''),

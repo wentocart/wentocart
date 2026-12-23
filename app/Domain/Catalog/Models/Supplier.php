@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'linkedin_url', 'tiktok_url', 'address', 'address_line2', 'city', 'state', 'postcode', 'country',
     'logo_path', 'is_enabled', 'position',
 ])]
-#[ObservedBy([EntityObserver::class])]
+#[ObservedBy([\App\Domain\Plugin\ExtensionActionObserver::class, EntityObserver::class])]
 class Supplier extends Model
 {
     use ShopLookupAssigned;

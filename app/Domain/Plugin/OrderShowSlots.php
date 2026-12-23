@@ -21,6 +21,7 @@ final class OrderShowSlots
         $ctx = [
             'id' => (int) $order->id,
             'number' => (string) $order->number,
+            'customer_id' => (int) $order->customer_id,
         ];
 
         return [
@@ -39,6 +40,7 @@ final class OrderShowSlots
         return ModuleBuses::collectSlots('admin.order.actions', [
             'id' => (int) $order->id,
             'number' => (string) $order->number,
+            'customer_id' => (int) $order->customer_id,
         ]);
     }
 }

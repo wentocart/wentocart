@@ -1,10 +1,13 @@
 *
 !.gitignore
-!index.php
 !README.md
+!index.php
 !weblytic/
-!weblytic/index.php
 weblytic/*
 !weblytic/index.php
 !weblytic/mainmenu/
 !weblytic/mainmenu/**
+!weblytic/wtsstripe/
+!weblytic/wtsstripe/**
+!weblytic/wtspaypal/
+!weblytic/wtspaypal/**

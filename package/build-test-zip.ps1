@@ -181,20 +181,47 @@ if (-not (Test-Path (Join-Path $staging 'vendor\autoload.php'))) {
 if (-not (Test-Path (Join-Path $staging 'public\build\manifest.json'))) {
     throw 'staging is missing public/build/manifest.json'
 }
-# Official release ships no extensions. Merchants install them later from the shop.
+# The release ships only the bundled payment extensions (Stripe and PayPal), the same as
+# build-install-zip.sh. The installer installs and enables them; they stay hidden at checkout until the
+# merchant saves keys. Everything else comes from the marketplace.
+$bundledExtensions = @('weblytic/wtsstripe', 'weblytic/wtspaypal')
 $extensionsHome = Join-Path $staging 'extensions'
 if (Test-Path $extensionsHome) {
     Remove-Item $extensionsHome -Recurse -Force
 }
 New-Item $extensionsHome -ItemType Directory | Out-Null
-Set-Content -Path (Join-Path $extensionsHome '.gitignore') -Value "*`n!.gitignore`n!README.md`n" -Encoding ascii
-$extensionsReadme = Join-Path $src 'extensions\README.md'
-if (Test-Path $extensionsReadme) {
-    Copy-Item $extensionsReadme (Join-Path $extensionsHome 'README.md') -Force
+[System.IO.File]::WriteAllText((Join-Path $extensionsHome '.gitignore'), "*`n!.gitignore`n!README.md`n!index.php`n!weblytic/`nweblytic/*`n!weblytic/index.php`n!weblytic/wtsstripe/`n!weblytic/wtspaypal/`n")
+foreach ($rel in @('README.md', 'index.php', 'weblytic/index.php')) {
+    $from = Join-Path $src ('extensions\' + $rel)
+    if (Test-Path $from) {
+        $to = Join-Path $extensionsHome $rel
+        New-Item (Split-Path $to -Parent) -ItemType Directory -Force | Out-Null
+        Copy-Item $from $to -Force
+    }
 }
-$shippedApps = Get-ChildItem $extensionsHome -Recurse -Filter app.json -ErrorAction SilentlyContinue
-if ($shippedApps) {
-    throw 'release zip must not include extension packages'
+foreach ($bundled in $bundledExtensions) {
+    $from = Join-Path $src ('extensions\' + $bundled)
+    if (-not (Test-Path (Join-Path $from 'app.json'))) {
+        throw "bundled extension $bundled is missing from extensions/"
+    }
+    $to = Join-Path $extensionsHome $bundled
+    New-Item (Split-Path $to -Parent) -ItemType Directory -Force | Out-Null
+    Copy-Item $from $to -Recurse -Force
+}
+# Exactly the bundled extensions, nothing more.
+$shipped = @(Get-ChildItem $extensionsHome -Recurse -Filter app.json | ForEach-Object {
+    $_.Directory.FullName.Substring($extensionsHome.Length + 1).Replace('\', '/')
+} | Sort-Object)
+$expected = @($bundledExtensions | Sort-Object)
+if (($shipped -join ' ') -ne ($expected -join ' ')) {
+    throw ("release zip must ship exactly: " + ($expected -join ' ') + " (found: " + ($shipped -join ' ') + ")")
+}
+
+# config/admin-path.php holds the shop's own admin address. A shop without it uses /admin, so leaving it
+# out keeps a merchant's custom address when they copy a new release over their files.
+$adminPathFile = Join-Path $staging 'config\admin-path.php'
+if (Test-Path $adminPathFile) {
+    Remove-Item $adminPathFile -Force
 }
 
 # Robocopy drops storage\logs. A fresh install still needs these writable dirs.
@@ -251,8 +278,8 @@ function Compress-DirUnixPaths([string]$sourceDir, [string]$zipPath) {
     }
 }
 
-# Merchant zip must use RewriteBase / — a folder-specific value from the
-# build machine would 404 /admin/login on every other install path.
+# Never ship the packager's folder RewriteBase (e.g. /wento/4/) — Apache 404s
+# /admin/login on every other install path before Laravel can fix .htaccess.
 Write-Output 'Writing path-agnostic Apache .htaccess for the merchant zip…'
 Copy-Item (Join-Path $PSScriptRoot 'preinstall.htaccess') (Join-Path $staging '.htaccess') -Force
 $installerRules = Join-Path $staging 'app\Domain\Installer'

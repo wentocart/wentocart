@@ -30,10 +30,10 @@ export default function Index({ groups = [], stats = {} }) {
     }, [groups, filter]);
 
     const kpis = [
-        { key: 'pages', label: t('admin.permissions.admin_pages', 'Admin pages'), value: (stats.pages ?? 0).toLocaleString(), trend: 0 },
-        { key: 'groups', label: t('admin.permissions.areas', 'Areas'), value: (stats.groups ?? 0).toLocaleString(), trend: 0 },
-        { key: 'roles', label: t('admin.roles.roles', 'Permission'), value: (stats.roles ?? 0).toLocaleString(), trend: 0 },
-        { key: 'unused', label: t('admin.permissions.unassigned', 'Unassigned'), value: (stats.unused ?? 0).toLocaleString(), trend: 0 },
+        { key: 'pages', label: t('admin.permissions.admin_pages', 'Admin pages'), value: (stats.pages ?? 0).toLocaleString() },
+        { key: 'groups', label: t('admin.permissions.areas', 'Areas'), value: (stats.groups ?? 0).toLocaleString() },
+        { key: 'roles', label: t('admin.roles.roles', 'Permission'), value: (stats.roles ?? 0).toLocaleString() },
+        { key: 'unused', label: t('admin.permissions.unassigned', 'Unassigned'), value: (stats.unused ?? 0).toLocaleString() },
     ];
 
     return (

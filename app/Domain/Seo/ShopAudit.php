@@ -15,6 +15,7 @@ use App\Domain\Settings\Models\EmailLog;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Settings\ShopTools;
 use App\Domain\Shipping\Models\ShippingMethod;
+use App\Http\Middleware\StorefrontPageCache;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +49,12 @@ class ShopAudit
     public static function flush(): void
     {
         Cache::forget(self::CACHE_KEY);
+        // Every SEO change (settings, page meta, fixes, undo) lands here: drop the cached
+        // storefront HTML too, so visitors and Google get the new titles now, not in 5 minutes.
+        try {
+            StorefrontPageCache::purgeStore();
+        } catch (Throwable) {
+        }
     }
 
     /**
@@ -186,14 +193,15 @@ class ShopAudit
             '/admin/seo?tab=settings'
         );
 
-        $issues[] = $this->issue('content.product_titles', 'content', $missingTitles === 0 ? 'ok' : 'error', $missingTitles === 0 ? 'Enabled products have meta titles' : $this->countLabel($missingTitles).' products missing meta title', 'Aim for 50-60 characters. Fix fills from the product name and title pattern.', $missingTitles > 0 ? 'fill_product_titles' : null, '/admin/seo?tab=pages&type=product&filter=missing_title', $missingTitles);
+        // Products without their own meta title get one from the title pattern ("{name} | {shop}").
+        $titlesFromPattern = $missingTitles > 0 && ShopTools::productTitlePatternCoversName() ? $missingTitles : 0;
+        $missingTitles -= $titlesFromPattern;
+        $issues[] = $this->issue('content.product_titles', 'content', $missingTitles === 0 ? 'ok' : 'error', $missingTitles === 0 ? ($titlesFromPattern > 0 ? $this->countLabel($titlesFromPattern).' products use the title pattern' : 'Enabled products have meta titles') : $this->countLabel($missingTitles).' products missing meta title', 'Aim for 50-60 characters. Fix fills from the product name and title pattern.', $missingTitles > 0 ? 'fill_product_titles' : null, '/admin/seo?tab=pages&type=product&filter=missing_title', $missingTitles);
         $issues[] = $this->issue('content.product_descriptions', 'content', $missingDescriptions === 0 ? 'ok' : 'warning', $missingDescriptions === 0 ? 'Enabled products have meta descriptions' : $this->countLabel($missingDescriptions).' products missing meta description', 'Aim for 150-160 characters. Fix copies the short description.', $missingDescriptions > 0 ? 'fill_product_descriptions' : null, '/admin/seo?tab=pages&type=product&filter=missing_description', $missingDescriptions);
-        $issues[] = $this->issue('content.product_keywords', 'content', $missingKeywords === 0 ? 'ok' : 'warning', $missingKeywords === 0 ? 'Enabled products have meta keywords' : $this->countLabel($missingKeywords).' products missing meta keywords', 'Keywords help internal search and some engines. Fix uses the product name.', $missingKeywords > 0 ? 'fill_product_keywords' : null, '/admin/seo?tab=pages&type=product&filter=missing_keywords', $missingKeywords);
         $issues[] = $this->issue('content.product_focus', 'content', $missingFocus === 0 ? 'ok' : 'warning', $missingFocus === 0 ? 'Enabled products have a focus keyword' : $this->countLabel($missingFocus).' products missing focus keyword', 'Used in the product SERP preview. Fix uses the product name.', $missingFocus > 0 ? 'fill_product_focus' : null, '/admin/seo?tab=pages&type=product&filter=missing_focus', $missingFocus);
         $issues[] = $this->issue('content.product_title_length', 'content', $longTitles === 0 ? 'ok' : 'warning', $longTitles === 0 ? 'Meta titles fit 60 characters' : $longTitles.' meta titles are longer than 60 characters', 'Google typically shows about 50–60 characters. Fix trims titles to 60.', $longTitles > 0 ? 'trim_product_titles' : null, '/admin/seo?tab=pages&type=product', $longTitles);
         $issues[] = $this->issue('content.product_title_short', 'content', $shortTitles === 0 ? 'ok' : 'warning', $shortTitles === 0 ? 'Meta titles are long enough' : $shortTitles.' meta titles are under 30 characters', 'Short titles waste SERP space. Fix expands them from the product name and title pattern.', $shortTitles > 0 ? 'expand_short_titles' : null, '/admin/seo?tab=pages&type=product', $shortTitles);
         $issues[] = $this->issue('content.focus_in_title', 'content', $titlesMissingFocus === 0 ? 'ok' : 'warning', $titlesMissingFocus === 0 ? 'Focus keywords appear in meta titles' : $titlesMissingFocus.' titles omit their focus keyword', 'Search engines expect the target phrase in the title. Fix inserts the focus keyword.', $titlesMissingFocus > 0 ? 'place_focus_in_title' : null, '/admin/seo?tab=pages&type=product', $titlesMissingFocus);
-        $issues[] = $this->issue('content.canonicals', 'seo', $missingCanonicals === 0 ? 'ok' : 'warning', $missingCanonicals === 0 ? 'Enabled products have canonical URLs' : $this->countLabel($missingCanonicals).' products missing canonical URL', 'Canonicals stop duplicate-URL dilution. Fix writes the public rewrite path.', $missingCanonicals > 0 ? 'fill_product_canonicals' : null, '/admin/seo?tab=pages&type=product', $missingCanonicals);
         $issues[] = $this->issue('content.product_desc_length', 'content', $shortDescriptions === 0 ? 'ok' : 'warning', $shortDescriptions === 0 ? 'Meta descriptions are long enough' : $shortDescriptions.' meta descriptions are under 70 characters', 'Thin snippets get rewritten by search engines.', $shortDescriptions > 0 ? 'fill_product_descriptions' : null, '/admin/seo?tab=pages&type=product&filter=missing_description', $shortDescriptions);
         $issues[] = $this->issue('content.covers', 'content', $noCover === 0 ? 'ok' : 'warning', $noCover === 0 ? 'Published products have cover images' : $noCover.' published products have no cover', 'Fix uses the first gallery image when one exists.', $noCover > 0 ? 'assign_product_covers' : null, '/admin/products', $noCover);
         $issues[] = $this->issue('content.alt', 'content', $noAlt === 0 ? 'ok' : 'warning', $noAlt === 0 ? 'Product images have alt text' : $noAlt.' product images missing alt text', 'Alt text is required for accessibility and image search. Fix copies the product name.', $noAlt > 0 ? 'fill_image_alts' : null, '/admin/products', $noAlt);
@@ -204,10 +212,8 @@ class ShopAudit
 
         $issues[] = $this->issue('content.cms_titles', 'content', $cmsMissingTitle === 0 ? 'ok' : 'warning', $cmsMissingTitle === 0 ? 'CMS pages have meta titles' : $cmsMissingTitle.' CMS pages missing meta title', 'Fix copies the page title.', $cmsMissingTitle > 0 ? 'fill_cms_meta' : null, '/admin/seo?tab=pages&type=cms&filter=missing_title', $cmsMissingTitle);
         $issues[] = $this->issue('content.cms_descriptions', 'content', $cmsMissingDesc === 0 ? 'ok' : 'warning', $cmsMissingDesc === 0 ? 'CMS pages have meta descriptions' : $cmsMissingDesc.' CMS pages missing meta description', 'Fix copies the short description or title.', $cmsMissingDesc > 0 ? 'fill_cms_meta' : null, '/admin/seo?tab=pages&type=cms&filter=missing_description', $cmsMissingDesc);
-        $issues[] = $this->issue('content.cms_keywords', 'content', $cmsMissingKeys === 0 ? 'ok' : 'warning', $cmsMissingKeys === 0 ? 'CMS pages have meta keywords' : $cmsMissingKeys.' CMS pages missing meta keywords', 'Fix uses words from the page title.', $cmsMissingKeys > 0 ? 'fill_cms_meta' : null, '/admin/seo?tab=pages&type=cms&filter=missing_keywords', $cmsMissingKeys);
         $issues[] = $this->issue('content.category_titles', 'content', $catMissingTitle === 0 ? 'ok' : 'warning', $catMissingTitle === 0 ? 'Categories have meta titles' : $catMissingTitle.' categories missing meta title', 'Fix copies the category name.', $catMissingTitle > 0 ? 'fill_category_meta' : null, '/admin/seo?tab=pages&type=category&filter=missing_title', $catMissingTitle);
         $issues[] = $this->issue('content.category_descriptions', 'content', $catMissingDesc === 0 ? 'ok' : 'warning', $catMissingDesc === 0 ? 'Categories have meta descriptions' : $catMissingDesc.' categories missing meta description', 'Fix copies the category description or name.', $catMissingDesc > 0 ? 'fill_category_meta' : null, '/admin/seo?tab=pages&type=category', $catMissingDesc);
-        $issues[] = $this->issue('content.category_keywords', 'content', $catMissingKeys === 0 ? 'ok' : 'warning', $catMissingKeys === 0 ? 'Categories have meta keywords' : $catMissingKeys.' categories missing meta keywords', 'Fix uses words from the category name.', $catMissingKeys > 0 ? 'fill_category_meta' : null, '/admin/seo?tab=pages&type=category', $catMissingKeys);
 
         $smtpOk = $mailer !== 'smtp' || $smtpHost !== '';
         $issues[] = $this->issue('store.mailer', 'store', $smtpOk ? 'ok' : 'error', $mailer === 'smtp' ? 'SMTP mailer' : 'Mailer is '.$mailer, $smtpOk ? 'Outgoing mail is configured.' : 'SMTP is selected but the host is empty.', null, '/admin/email');
@@ -471,7 +477,6 @@ class ShopAudit
             $issue['samples'] = match ($issue['id'] ?? '') {
                 'content.product_titles' => $this->sampleMissingMeta($locale, 'meta_title'),
                 'content.product_descriptions' => $this->sampleMissingMeta($locale, 'meta_description'),
-                'content.product_keywords' => $this->sampleMissingMeta($locale, 'meta_keywords'),
                 'content.product_focus' => $this->sampleMissingMeta($locale, 'focus_keyword'),
                 'content.product_h1' => $this->sampleMissingMeta($locale, 'name'),
                 'content.thin' => $this->sampleThinProducts($locale),
@@ -589,6 +594,7 @@ class ShopAudit
             if (! Schema::hasColumn('product_translations', $column)) {
                 return [];
             }
+
             return DB::table('product_translations')
                 ->join('products', 'products.id', '=', 'product_translations.product_id')
                 ->where('products.is_enabled', true)

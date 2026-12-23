@@ -1,8 +1,9 @@
 import { router, useForm } from '@inertiajs/react';
 import Layout from '../Layout';
 import { Alert, Badge, Button, Card, Field, FormErrors, PageHeader, ui, t } from '../../ui';
+import { confirmDialog } from '../../ui';
 
-export default function Themes({ themes = [], active, shop }) {
+export default function Themes({ themes = [], active, shop, can_upload: canUpload = true }) {
     const form = useForm({ zip: null });
 
     const submit = (e) => {
@@ -31,6 +32,7 @@ export default function Themes({ themes = [], active, shop }) {
                     {shop?.name ? ` ${t('admin.themes.editing_shop', 'Editing shop')}: ${shop.name}.` : ''}
                 </Alert>
 
+                {canUpload ? (
                 <Card
                     as="form"
                     className="space-y-3"
@@ -54,6 +56,11 @@ export default function Themes({ themes = [], active, shop }) {
                         {t('admin.themes.install', 'Install theme')}
                     </Button>
                 </Card>
+                ) : (
+                    <Alert>
+                        {t('admin.themes.upload_needs_apps', 'Installing a theme from a zip needs the Apps permission, because a theme runs its own code on your storefront.')}
+                    </Alert>
+                )}
 
                 <div className="grid gap-4 sm:grid-cols-2">
                     {themes.map((theme) => (
@@ -113,8 +120,11 @@ export default function Themes({ themes = [], active, shop }) {
                                     <Button
                                         type="button"
                                         variant="danger"
-                                        onClick={() => {
-                                            if (window.confirm(t('admin.themes.delete_confirm', 'Remove this installed theme?'))) {
+                                        onClick={async () => {
+                                            if (await confirmDialog({
+                                                message: t('admin.themes.delete_confirm', 'Remove this installed theme? Its files are deleted; upload the theme zip to use it again.'),
+                                                confirmLabel: t('admin.common.remove', 'Remove'),
+                                            })) {
                                                 router.delete(`/admin/themes/${theme.name}`);
                                             }
                                         }}

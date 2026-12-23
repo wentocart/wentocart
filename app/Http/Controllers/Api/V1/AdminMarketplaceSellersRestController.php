@@ -91,6 +91,8 @@ class AdminMarketplaceSellersRestController extends Controller
         }
         if ($request->has('is_active')) {
             $seller->is_active = $request->boolean('is_active');
+            // Admin hiding a shop locks it against the seller; showing it releases the lock.
+            $seller->admin_locked = ! $seller->is_active;
         }
         if ($request->has('vacation_enabled')) {
             $seller->vacation_enabled = $request->boolean('vacation_enabled');

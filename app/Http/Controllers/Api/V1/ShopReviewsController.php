@@ -29,30 +29,10 @@ class ShopReviewsController extends Controller
 
         $page = max(1, (int) $request->query('page', 1));
         $perPage = max(1, min(50, (int) ($request->query('per_page') ?? $request->query('limit') ?? 30)));
-        $status = strtolower(trim((string) $request->query('status', 'approved')));
-        if ($status === '') {
-            $status = 'approved';
-        }
-
+        // Security: this endpoint is public, so it only ever lists approved reviews.
+        // The `status` query parameter is ignored (pending/rejected are moderator-only).
         $q = Review::query()->with('customer:id,name,first_name,last_name')->where('product_id', $pid);
-
-        if ($status === 'approved') {
-            $q->where(function ($inner) {
-                $inner->where('is_approved', true)
-                    ->orWhere('status', Review::STATUS_APPROVED);
-            });
-        } elseif ($status === 'pending') {
-            $q->where(function ($inner) {
-                $inner->where('status', Review::STATUS_PENDING)
-                    ->orWhere(function ($p) {
-                        $p->where('is_approved', false)->where(function ($s) {
-                            $s->whereNull('status')->orWhere('status', Review::STATUS_PENDING);
-                        });
-                    });
-            });
-        } elseif (in_array($status, ['disapproved', 'rejected'], true)) {
-            $q->where('status', Review::STATUS_REJECTED);
-        }
+        $q->publiclyVisible();
 
         $rating = (int) $request->query('rating', 0);
         if ($rating >= 1 && $rating <= 5) {
@@ -252,6 +232,7 @@ class ShopReviewsController extends Controller
             }
         }
 
+        $review->requeueAfterAuthorEdit();
         $review->save();
         $review->refresh();
 

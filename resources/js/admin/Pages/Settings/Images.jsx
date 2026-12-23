@@ -203,7 +203,7 @@ export default function Images({ types, webp, gd }) {
                     </Card>
                     <Card className="space-y-3">
                         <Button type="button" variant="secondary" href="/admin/product-settings" className="w-full justify-center">
-                            {t('admin.images.open_product_settings', 'Open Product Settings')}
+                            {t('admin.images.open_product_settings', 'Open product settings')}
                         </Button>
                     </Card>
 

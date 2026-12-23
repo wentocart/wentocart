@@ -14,6 +14,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 function emptyTranslation(languageCode, fallback = {}) {
     return {
@@ -112,8 +113,8 @@ export default function Form({ block, locations = [] }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.blocks.delete_this_block', 'Delete this block?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.blocks.delete_this_block', 'Delete this block? It disappears from every page that shows it.'))) {
                                     router.delete(`/admin/blocks/${block.id}`);
                                 }
                             }}

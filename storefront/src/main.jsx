@@ -47,6 +47,7 @@ const Quotes = lazy(() => import('./pages/Quotes.jsx'));
 const SharedWishlist = lazy(() => import('./pages/SharedWishlist.jsx'));
 const Subscriptions = lazy(() => import('./pages/Subscriptions.jsx'));
 const SubscriptionDetail = lazy(() => import('./pages/SubscriptionDetail.jsx'));
+const PaymentMethods = lazy(() => import('./pages/PaymentMethods.jsx'));
 const Reviews = lazy(() => import('./pages/Reviews.jsx'));
 const Help = lazy(() => import('./pages/Help.jsx'));
 const OrderStatus = lazy(() => import('./pages/OrderStatus.jsx'));
@@ -219,6 +220,7 @@ createRoot(document.getElementById('storefront')).render(
                                 <Route path="quotes" element={<Quotes />} />
                                 <Route path="subscriptions" element={<Subscriptions />} />
                                 <Route path="subscriptions/:id" element={<SubscriptionDetail />} />
+                                <Route path="payment-methods" element={<PaymentMethods />} />
                                 <Route path="reviews" element={<Reviews />} />
                                 <Route path="help" element={<Help compact />} />
                                 <Route path="become-seller" element={<SellerHome />} />

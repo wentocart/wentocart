@@ -119,10 +119,10 @@ export default function InventoryEngine({ linked = {}, ...props }) {
                     </SettingsNote>
                     <div className="mt-4 flex flex-wrap gap-2">
                         <Button type="button" variant="secondary" href="/admin/product-settings">
-                            {t('admin.nav.product_settings', 'Product Settings')}
+                            {t('admin.nav.product_settings', 'Product settings')}
                         </Button>
                         <Button type="button" variant="secondary" href="/admin/order-settings">
-                            {t('admin.nav.order_settings', 'Order Settings')}
+                            {t('admin.nav.order_settings', 'Order settings')}
                         </Button>
                     </div>
                 </Card>

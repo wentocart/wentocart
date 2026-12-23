@@ -1,19 +1,806 @@
-# WentoCart
+# WentoCart for LLMs
+Source-available Laravel + React commerce. Prefer domain AGENTS.md files as the source of truth.
 
-> Self-hosted, open-source commerce. Laravel and React. Licensed under OSL-3.0.
+## app/Domain/Ai/AGENTS.md
 
-- Website: https://wentocart.com
-- Documentation: https://wentocart.com/documentation
-- Download: https://wentocart.com/download
-- Marketplace: https://marketplace.wentocart.com
-- Source: this repository
+# AI
 
-## For developers
+Three separate products (do not merge):
 
-- Install from source: see `README.md` and `docs/INSTALL.md`
-- Shop GraphQL: `POST /api/v1/graphql`
-- Admin GraphQL: `POST /api/v1/console/graphql`
-- Live operation index on a running shop: `GET /api/v1/llms.txt`
-- OpenAPI: `GET /api/v1/store/docs` and `GET /api/v1/console/docs`
+1. **Generate AI Content** — field pills on admin title / description / SEO
+2. **Backend AI assistant** — floating Ask AI (analytics, charts, CSV, help, confirmed writes)
+3. **Frontend AI assistant** — customer shopping chat on the storefront
 
-This repository ships the Classic theme and the Main Menu extension. Other modules are installed from the marketplace.
+Dictionary for chat lanes = **this shop’s database only**. Providers are third-party LLMs (merchant API key).
+
+## Done
+
+### Generate AI Content
+
+- Configure → **AI**: enable flags + **multiple provider connections** (OpenAI / Claude / Gemini / OpenAI-compatible)
+- Exactly **one active** connection; TipTap / field pills use it
+- Organize & format for rich body fields
+
+### Backend Admin Assistant
+
+- Floating **Ask AI** widget (tab allowlist, expand, Shift+Enter)
+- Lanes: `db` (SELECT + charts/tables/CSV), `admin` (how-to), `general`
+- SELECT via allowlisted schema + `SqlGuard` (never raw writes from SQL)
+- Create/update/delete via **confirmed** `EntityMutator` (customer, product, order status)
+- Settings: timeout, result limit, logging, writes toggle, fallback, icon text
+- Logs at `/admin/ai/logs`
+
+### Frontend Customer Assistant
+
+- Floating **Ask AI** on storefront (`ShopAiWidget` in `Shell.jsx`) — same fab / panel look as admin
+- Gate form before chat: name, email, message, accept terms (prefilled when logged in)
+- Terms CMS page selectable under Configure → AI → Customer Assistant; modal shows page HTML
+- Multi-chat history per visitor token / customer; switch anytime
+- Questions limited to this shop (products, cart, orders, shipping, payment)
+- Admin: **Configure → AI Assistant Customer** list + View (same bubble transcript)
+- Table: `ai_customer_chats`
+
+## Next
+
+- Richer mutation forms in-chat (admin)
+- More chart types / forecast helpers
+- Optional storefront product deep-links from AI answers
+
+## app/Domain/Auth/AGENTS.md
+
+# Auth / ACL
+
+## Staff access (super admin only)
+
+Hierarchy: **Employee → Team → Profile → Admin pages**.
+
+- **Admin page** — one screen (or tight group). Registered in `PageCatalog`.
+- **Profile** — job template with a direct list of admin pages. Assigned to a team.
+- **Team** — org group with one profile. Employees inherit that profile.
+- **Employee** — same `admins` table. `team_id` + `profile_id` (from team). Super admin bypasses profiles.
+
+Staff UI (`/admin/staff/*`) is gated by middleware `super_admin` (`EnsureSuperAdmin`). That is **not** a grantable page.
+
+`Admin::hasPermission()` expands family slugs (`catalog.manage`, `customers.manage`, `cms.manage`, `settings.manage`) into the matching page slugs so existing manager roles keep working.
+
+The last enabled super admin cannot be disabled, demoted, or deleted.
+
+## Done
+
+- Guards `admin` and `customer`
+- Roles + permissions middleware `permission:`
+- Super-admin staff ACL (teams, profiles, page permissions)
+
+## Done (also)
+
+- Optional admin TOTP (Configure → SEO / privacy.admin_mfa). Enrolled staff hit `/admin/mfa/challenge` after password; required mode sends others to enroll.
+- Admin “Login as customer” from the customer screen; storefront banner + stop. Audit rows in `admin_impersonations`.
+- Optional customer SMS OTP (Configure → General Configuration). Codes are logged (`sms_logs`) and optionally POSTed to a webhook. TOTP still wins when enrolled.
+
+## Next
+
+- Passkeys (WebAuthn) ship for admin + customer as a second factor. Passwordless usernameless login is later.
+
+## app/Domain/Catalog/AGENTS.md
+
+# Catalog
+
+## Done
+
+- Quantity breaks (`product_qty_prices`) and warehouse CRUD at Catalog → Warehouses. Fulfillment uses the default warehouse unless Configure → Inventory scope is **Warehouse** (then the location with enough stock is picked).
+- Purchase orders at Catalog → Purchase orders (draft → ordered → receive into a warehouse)
+- Merchant low-stock email (`notify_low_stock`) on hourly `wento:stock-alerts-tick` to the store email; clears when qty recovers so the next dip notifies again
+- Customer Stock Alerts (FO Notify Me) are **event-driven**: `ProductObserver` / `ProductVariantObserver` call `CustomerStockAlertService::handleAvailabilityTransition` when availability flips unavailable→available. Not sent by the hourly tick.
+- Combination storefront URLs via `?ipa=` / `{ipa}` token
+- Nested categories, brand management (CRUD, media, SEO, product assignment), suppliers (many-to-many with products), tags, features/values, attributes/values for combinations
+- Gallery, attachments, related/upsell/cross-sell, duplicate, CSV import/export
+- Product customization fields and extra price in cart/order
+- Subscription plans (reusable billing) and product-level subscription prices
+- Layered filters on category API
+- **Bundled merchant demo** (`themes/classic/assets/merchant`) — only storefront photos shipped with the product (installer demo + `php artisan wento:merchant-store`)
+- Do **not** ship Unsplash / Classic sample catalogs; those packs were removed for public licensing safety
+- Combination SKUs auto-fill `{parentSku}-{valueCodes}` when left blank
+- Product video (YouTube/Vimeo) behind Configure → General Configuration
+- Files list has grid/list plus drag-and-drop upload and image preview
+- **Sale unit** (`sale_unit` + `sale_unit_code` on simple/combination): piece, weight (kg/g/lb), length (m/cm), area (m²), volume (L). Price, cart qty, and stock share that unit. Not a product type — rice by kg can still be combination (basmati vs sona). Decimal qty on cart/order/stock.
+
+## Admin pages
+
+Import from `resources/js/admin/ui`. Grep `ui/classes.js` before any className or CSS.
+Copy working examples from `/admin/ui-kit`.
+Do not add catalog-only copies of buttons, tables, or inputs.
+
+## Next
+
+- Storefront URL schemas the merchant can choose (id, rewrite, category) + 301s: [docs/STORE-TOOLS.md](../../../docs/STORE-TOOLS.md)
+
+## app/Domain/Checkout/AGENTS.md
+
+# Checkout
+
+## Done
+
+- Cart items may resolve different shipping methods; checkout splits into one customer order per method sharing the same `orders.number` / checkout group reference with a single payment capture
+- Session/customer carts, qty rules, stock checks, coupons, guest checkout
+- Offline payment driver interface (`PaymentGateway`)
+- Per-line tax via `TaxEngine` (shipping country/region + product tax class)
+- Order snapshots: `currency_rate`, `tax_details`; item `tax_rate` / `tax_amount` / `tax_class_id`
+- Cart API `summary` accepts optional `country_code`, `region_code`, `currency_code`, `shipping`
+- Shipping quotes use method tiers + cart weight + shipping zones; group `discount_percent` and gift-card credits apply before place
+- Instant sandbox capture when PSP keys are missing (Configure → Orders). Checkout completes paid. Hosted `/pay/{driver}/{number}` remains if instant sandbox is off.
+- Sandbox stored-card auto-renew for subscriptions (same page). Local token only — not a PCI vault.
+- PayPal/Razorpay/UPI core drivers (live keys or sandbox)
+
+## Next
+
+- Stripe/PayPal/Razorpay plugins using `driver` column (bundled Stripe demo can refund when a payment_intent is stored; core PayPal/Razorpay use keys or sandbox pay)
+- Live carrier APIs when the merchant has accounts. Sandbox capture + sandbox labels close checkout without those accounts.
+
+## app/Domain/Cms/AGENTS.md
+
+# CMS
+
+## Done
+
+- Pages with SEO translations, home blocks, menus
+- Admin CMS pages list + create/edit (TipTap editor, categories, templates, SEO)
+- Storefront modern CMS layout: `CmsPageLayout` (backend highlights / sidebar / panels) + editable TipTap body on `/shipping`, `/returns`, `/faq`, etc.
+- CMS page form saves **per enabled language** (title, slug, body, SEO) — same language switcher pattern as catalog
+- Blocks and menus save per-language titles/labels; storefront APIs return the active locale
+- Page editor includes a visual builder switch beside the rich-text editor. TipTap remains the default.
+- Dedicated **Blocks** (`/admin/blocks`) admin
+- Primary storefront navigation: Safe extension `weblytic/mainmenu` (`/admin/modules/weblytic/mainmenu/configure`)
+- Storefront APIs: `GET /api/v1/catalog/home`, `GET /api/v1/cms/menu/{code}` (legacy table read), `GET /api/v1/modules/weblytic/mainmenu/menu` (primary nav), `GET /api/v1/cms/blocks?location=`
+
+## Admin
+
+- `/admin/cms` list (status tabs, filters, visibility toggle)
+- `/admin/cms/create` and `/admin/cms/{id}/edit`
+- Categories: `cms_categories` admin CRUD on the Pages list (create / edit / delete)
+- Delete rule: if the category has pages, admin must move them to another category; if no other category exists, delete is blocked until pages are removed first
+- Templates: blank, about, contact, FAQ, legal, landing — apply into TipTap body
+- SEO: meta title/description, canonical, robots, short description
+- `/admin/blocks` — home/header/footer content slots (code, location, HTML/text, enable)
+- Storefront main nav is managed by **Main menu** extension (not `/admin/menus`). Legacy `menus` / `menu_items` tables remain for `cms_pages.menu_id` and store copy until fully retired.
+
+Use shared `resources/js/admin/ui` + `<Editor />` only (not TinyMCE).
+
+## Next
+
+- Theme-aware block types (typed JSON per theme). Classic already reads `header` and `home` slots.
+
+## app/Domain/Customer/AGENTS.md
+
+# Customer
+
+## Done
+
+- Customer auth (Sanctum session), addresses, reviews, wishlist
+- System groups **Visitor**, **Guest**, and **Customer** are linked to every shop and cannot be deleted or turned off. Extra groups stay on the shop that created them.
+- Admin roles: catalog / orders / customers / super admin
+- Contact-form inbox: Customers → **Support** (`/admin/support`) — list, reply, close; optional staff notify emails (on/off + multiple addresses)
+
+## Admin pages
+
+Import from `resources/js/admin/ui`. Grep `ui/classes.js` before any className or CSS.
+Copy working examples from `/admin/ui-kit`.
+Do not add customer-only copies of buttons, tables, or inputs.
+
+## In progress
+
+- Password reset branded template
+
+## Next
+
+- Seller accounts (marketplace)
+
+## app/Domain/Dashboard/AGENTS.md
+
+# Dashboards
+
+## Done
+
+- Admins compose boards from live store metrics and 15 chart types (KPI, line, area, bar, stacked bar, horizontal bar, pie, doughnut, polar, radar, funnel, scatter, gauge, heatmap, treemap)
+- List + create/edit + overview at `/admin`
+- Access: super admins (or `dashboards.manage`) see every board; everyone else sees `all_admins` boards plus boards they created or were assigned to
+- Assignment uses existing admin users. Same list will be reused when staff/team accounts land
+- Default boards on migrate: **Store overview**, **Sales**, **Catalog**, **Customers**, **Operations**. All `all_admins`. Store overview is the default board.
+- Landing (`/admin/dashboards`) follows `docs/design/dashboard/FIGMA-SPEC.txt`: 3-up cards, KPI filters, chart previews. No All/My/Shared/Templates tabs — the four KPI cards filter instead.
+- Open board (`/admin/dashboards/{id}`): GridStack (same engine as Smart Dashboard). Header drag, SE-corner resize on hover, `float: false` so neighbours swap/shift. Charts resize with the cell. Positions stored as `grid_x` / `grid_y`. Layout is saved only with **Save layout**.
+- Edit form: occupancy width boxes, hex color, range presets plus a number field when Custom days is selected.
+
+## Next
+
+- Staff/team directory (same assignment picker)
+
+## app/Domain/Health/AGENTS.md
+
+# Store Health & Optimization Center
+
+Operate → **Store Health**. Native scan / explain / fix / monitor layer.
+
+## Loop
+
+Scan → Detect → Explain → Recommend → Fix → Verify → Monitor
+
+## Surfaces
+
+Overview, Issues, SEO, Content, Images, Performance, Technical, Cleanup, Fix Center, Page Inspector, AI workspace, History, Settings, Scan progress.
+
+## Engine
+
+- `RuleCatalog` — ~55 weighted rules across six categories
+- `HealthAuditor` — evaluates rules against DB, theme, settings (no fake Web Vitals)
+- `ScanEngine` — background `wento:health-scan`, findings persistence, score history
+- `wento:health-schedule` — daily cron; runs when Settings schedule (daily/weekly/monthly) is due; prunes old scans
+- `FixService` — AUTO_FIX maps into existing `SeoFixer` jobs + journal/rollback
+- `AiHealthService` — preview/approve AI proposals (default: no auto-publish)
+- `HealthSettings` — schedule flags, AI, image prefs (ShopSetting keys)
+
+## Configure → SEO
+
+Still uses `ShopAudit` / `SeoFixer` independently. Health Fix Center reuses the same fix jobs where mapped. Page meta editor stays under Configure → SEO.
+
+## Safety
+
+- No silent AI overwrites when approval is required
+- Cleanup is review-first (manual)
+- Do not fabricate LCP/INP/CLS — show “not measured” until a reliable source exists
+
+## Known limits (v1)
+
+- Page Inspector is product ID/SKU only (not full URL crawl)
+- Core Web Vitals are not measured on-host
+- Broken-link workspace / redirect manager not included
+- Notifications flag is stored; email delivery of critical/score-drop alerts is not wired yet
+- Single permission `ops.health` (no separate viewer / AI roles yet)
+
+## app/Domain/Installer/AGENTS.md
+
+# Installer
+
+## Rule
+
+The **browser wizard** checks the PHP that is serving the page. It does not copy files into `htdocs`.
+
+The **CLI** is `php artisan wento:doctor` then `php artisan wento:install`. It checks **this** PHP only (the binary that ran the command). Docker: `docker compose up --build`. Customer guide: [docs/INSTALL.md](../../../docs/INSTALL.md).
+
+## Required
+
+- PHP 8.3+ with pdo, pdo_mysql, mbstring, openssl, tokenizer, xml, ctype, json, fileinfo, curl, gd, zip
+- MySQL/MariaDB 10.4+ (host/port typed in the wizard or CLI) — or SQLite
+- Node 20+ on PATH if `public/build` is missing
+
+## Open it
+
+Customer guide: [docs/INSTALL.md](../../../docs/INSTALL.md)
+
+- CLI: `./INSTALL.sh --cli` / `INSTALL.bat --cli` / `php artisan wento:install`
+- Doctor: `./INSTALL.sh doctor`
+- Docker: `docker compose up --build`
+- Merchant zip: `Install.vbs`, `install.sh`, `server.php`, `index.php`
+
+PHP discovery order: `WENTO_PHP` → `php.path` (one line, optional) → PATH (`php`, `php8.3`, …) → common folders.
+
+Helper listens on the first free port from 8099 (`php -S … server.php` so published assets load).
+
+Source checkout wizard: `./INSTALL.sh` (no args) is **CLI-oriented** today. Merchant zip: `Install.vbs` and `install.sh`.
+
+Or point Apache/nginx/IIS (PHP 8.3+) at the folder and use that site URL.
+
+## Wizard
+
+Customer steps: [docs/INSTALL.md](../../../docs/INSTALL.md).
+
+1. System check (this PHP only)
+2. Packages (skipped when zip already has `vendor/` + `public/build`)
+3. Store information (URL detected from the request)
+4. Database + prefix (empty DB recommended)
+5. Admin account
+6. Installation stages: Database → Configuration → Design → Demo → Admin → Complete
+
+Fresh DB create loads `database/schema/mysql-schema.sql` through PHP (PDO). The mysql and mariadb command-line clients are not required.
+
+This product is still in development: **do not add Laravel migration files to git.** Put table and column changes in `mysql-schema.sql` (and `sqlite-schema.sql` for PHPUnit). For a shop that is already installed, run a one-off SQL/`Schema::` patch locally, then delete it — do not keep extra migration files in the repo. `InstallSchemaGuard` only patches if the dump drifts.
+
+Keep the browser open during install. Large schema imports can take several minutes.
+
+After success the shop opens `/installed`, then tidy may remove `setup/`, `node_modules/`, `tests/`, and helper clutter. Root `index.php` must boot without `setup/lib.php` after tidy.
+
+## Test zip
+
+After changing installer, `setup/`, or migrations, rebuild the merchant-style zip so testing starts from the wrapper (not an already-extracted folder):
+
+```bash
+./package/build-install-zip.sh
+# → dist/wentocart.zip (any drive; path is the clone)
+```
+
+Windows: `powershell -File package/build-test-zip.ps1` (same `dist\` output; optional `-OutDir`).
+
+Unzip that file anywhere, then double-click `Install.vbs` or run `./install.sh`.
+
+## Next
+
+- Keep `database/schema/mysql-schema.sql` (and `sqlite-schema.sql` for tests) as the only schema source:
+  `php package/dump-install-schema.php --database=NAME --prefix=PREFIX_`
+- Before claiming an installer DB fix, run the wizard path on MySQL (no UI):
+  `php package/verify-install-schema.php --host=127.0.0.1 --port=3306 --user=… --password=…`
+- Merchant zip with `vendor/` + `public/build` (done in `package/build-test-zip.ps1`)
+
+## app/Domain/Localization/AGENTS.md
+
+# Localization
+
+Handoff notes for a **new machine / new Cursor chat**. Read this first, then root `AGENTS.md`.
+
+## Resume in one message
+
+```
+I own localization / shared UI. Read AGENTS.md and app/Domain/Localization/AGENTS.md.
+Branch: v1-common-ui (or pull main after MR merges). Continue from Localization Done/Next.
+Live test on E:\wentoshop\fresh-install port 8099 when on the Windows build machine.
+```
+
+## Done (L1–L7 — this MR)
+
+| Level | What |
+|-------|------|
+| L1 | Countries + `country_regions`, Overview, sidebar **Localization** |
+| L2 | Currencies admin, `Money` PHP, shared admin `money()` helper |
+| L3 | Tax zones / rates / rules; legacy `tax_rules` migrated |
+| L4 | `TaxEngine`, per-line checkout tax, order/item tax + currency snapshots, `tax_exempt` groups |
+| L5 | Packs: **250 worldwide countries** dropdown + selective install |
+| L6 | Staged CSV import/export (countries, currencies) |
+| L7 | FX via `exchange_rate`; order `currency_rate`; shop currency from default row |
+
+## Admin URLs
+
+| Screen | Path |
+|--------|------|
+| Overview | `/admin/localization` |
+| Countries | `/admin/localization/countries` |
+| Currencies | `/admin/localization/currencies` |
+| Languages | `/admin/localization/languages` |
+| Translations | `/admin/localization/translations` |
+| Taxes | `/admin/tax` |
+| Packs | `/admin/localization/packs` |
+| Import / Export | `/admin/localization/import` |
+
+Permission: `settings.manage` (aliases `localization.languages` and `localization.translations`).
+
+## UI translations (admin + storefront)
+
+This is **chrome copy** (labels, buttons, nav) — not product/CMS entity translations.
+
+### Rule for every new screen
+
+```js
+t('admin.products.title', 'Products')
+t('storefront.cart.checkout', 'Checkout')
+```
+
+- First argument: dotted key. Page group = first two segments (`admin.products`, `storefront.cart`).
+- Second argument: English source. Always a string literal so the scanner can read it.
+- Admin helper: `import { t } from '../../ui'` (`resources/js/admin/ui/i18n.js`).
+- Storefront helper: `import { t } from '../i18n.js'`.
+
+International → **Translations** syncs `resources/js/admin` and `storefront/src` plus `UiCatalog` on each visit (file scan is cached until sources change; `php artisan wento:i18n-sync --force` rescans). New `t()` calls appear as rows on that page; the merchant translates page by page.
+
+Do **not** hard-code user-visible UI strings. Do **not** invent a second i18n library.
+
+### How it works
+
+Install is English: every `t('key', 'English')` in the files is the source.
+
+On International → **Translations**:
+1. **Translate into** = language to write (Hindi, French, or English if they want to rewrite the English word).
+2. Pick a page. Left column is English from the files. Right column is the input.
+3. **Save this page** stores rows in `ui_string_translations`.
+4. The top-bar **Current** language is what the admin shows: saved translation for that language, else the English override, else the file source.
+
+Default language (Languages page) is only for new catalog/CMS content. It does not change UI chrome serving.
+
+## Key files
+
+```
+app/Domain/Localization/
+  AGENTS.md
+  UiI18n.php                   # catalog + t() scan, messages, page save
+  UiCatalog.php                # English source grouped by page
+  Money.php                    # format / convert / defaultCode (cache CODE only, not Eloquent)
+  WorldCountries.php           # 250 ISO list → database/localization/world-countries.json
+…
+
+## app/Domain/Ops/AGENTS.md
+
+# Ops (safety kernel)
+
+Shared write path for admin, AI, import, and automation.
+
+- Abilities have JSON input, ChangeSet preview, execute through domain services, audit, optional rollback.
+- Never generate SQL from the model. Never bypass `ProductService` / `CustomerService` / order stages.
+- Sources: `admin`, `ai`, `import`, `automation`, `api`.
+
+## Activity
+
+Operate → **Activity** (`/admin/activity`) is the **staff undo log**, not a dump of every MySQL table.
+
+- **Keep:** rollback for staff (and Ask AI) writes that have a before/after snapshot.
+- **Record:** products (plus name/slug/meta), customers, orders (status/payment/email), brands, categories, CMS pages — when an admin POST/PUT/PATCH/DELETE saves them. Ask AI and bulk price/status already go through `Operator`.
+- **Do not record:** carts, sessions, webhook deliveries, stock ticks from checkout, passwords, cost prices, payment tokens. Store Health Fix runs stay on Operate → Store health (`seo.health.fix`). Import studio and Automations stay hidden and are filtered out of this list.
+- Journal: `StaffChangeJournal` + `StaffActivityObserver`. Ability `staff.entity.change` rolls field snapshots back. `Operator` runs are not double-logged.
+
+## Webhooks
+
+Operate → **Webhooks & web services** (`/admin/ops-tools`). Web services stay on the second tab.
+
+- **Outbound webhooks** — HTTPS only (`SafeUrl` SSRF guard, DNS pin, no redirects, no userinfo). Stripe-style `X-Wento-Signature: t=,v1=` HMAC. Secrets encrypted at rest, shown once. Queued deliveries + `wento:webhooks-tick` retries. Auto-disable after 25 failures; merchant can re-enable. Events from real writes: `order.placed`, `order.updated`, `product.*`, `stock.updated`, `customer.*`.
+- **Inbound web services** — `/api/v1/ws/*` with `Authorization: Bearer wntk_…`. Keys are HMAC-hashed, scoped, optional IP allowlist, never accepted in the query string. Failed tokens are rate-limited. `GET /api/v1/ws` lists every prebuilt endpoint. Extra relations are opt-in (`?include=`). No passwords, MFA secrets, cost prices, carrier API keys, or payment tokens in payloads.
+- **Webhook events** — fixed list from this shop (orders, catalog, customers, CMS, discounts, returns, carts). Admin **enables or disables** each row. Disabled events are never POSTed. New catalog rows default to **off** unless marked `open`. Fire with `CommerceTopics::notify()` or map the Eloquent model in `WebhookCatalog::models()`.
+- **Web services** — access keys on the Web services tab. **Create Service Key** opens a form; save returns to the list. **View Webservices** lists grouped calls plus Try it now.
+- **Helps** — last tab. Collapsible guide: purpose, two connection paths, setup steps, try, security, and logs. Live counts of destinations, keys, and recent sends.
+- **Webhook Logs** — delivery history with status, payload, and their response. Failed rows can be retried.
+
+## Store Health
+
+Operate → **Store Health** (`/admin/health`) is the optimization center (scan → findings → fix → history). Domain: `app/Domain/Health`. Do not revive the old `StoreHealth` adapter.
+
+Admin surfaces (Activity, Health, Tools) are in Operate. AI operator, Automations, and Import studio stay implemented but are hidden from the menu until that work is picked up again.
+Never generate SQL from the model. Never bypass domain services.
+
+## app/Domain/Order/AGENTS.md
+
+# Order
+
+## Done
+
+- Orders, items, status history, emails on place + status change
+- Admin order list/detail
+- Admin refund confirmation on order edit: refund to bank / original payment (status + credit slip); optional one-use customer voucher via `RefundVoucherIssuer`
+- Gateway `RefundsPayments` is called when the driver supports it (offline + bundled Stripe demo)
+- Single-shop RMA: customer `/account/orders/{number}/returns` → admin approve / receive / reject / refund on the order page
+
+## Admin pages
+
+Import from `resources/js/admin/ui`. Grep `ui/classes.js` before any className or CSS.
+Copy working examples from `/admin/ui-kit`.
+Do not add order-only copies of buttons, tables, or inputs.
+
+## In progress
+
+- Status workflow polish
+
+## Next
+
+- Refunds, invoices, live gateway capture records
+- Partial refunds / gateway PSP refund API
+- Optional voucher checkbox on marketplace return refunds
+
+## app/Domain/Payment/AGENTS.md
+
+# Payment
+
+## Done
+
+- Admin Payment methods: list + create/edit (name, description, active, rules)
+- Rules: typeahead SearchSelect (async search for customers/categories; filter-as-you-type for smaller lists)
+- Rules JSON: category, customer, customer group, shipping, country, currency, language (no state/city — dependent geo later)
+- `customer_groups` table (General / Wholesale seeded); customers may have `customer_group_id`
+- Instant sandbox capture (default on outside production) so checkout never waits on PSP accounts. Toggle: Configure → Orders.
+- Sandbox stored-card auto-renew. Toggle on the same page. Not a live card vault.
+- Bundled Stripe demo can refund/capture when a `payment_intent` is stored (`RefundsPayments`). Core PayPal + Razorpay drivers use live keys when present; otherwise they instant-capture in sandbox or use `/pay/{driver}/{number}` if instant sandbox is off.
+
+## Next
+
+- Paste real PayPal / Stripe / Razorpay keys when you have accounts. `wento:release-check --production` refuses sandbox flags.
+- Live bank payout rails stay out of core. Admin seller pay stores `payout_reference` and marks the ledger paid.
+
+## app/Domain/Plugin/AGENTS.md
+
+# Plugin / Apps / Extensions
+
+Merchant-facing name is **Extensions** (Design → Extensions). **Apps** is a synonym. Code and tables stay `plugins` / `plugin_store`.
+
+**Developer handbook:** [docs/extensions/README.md](../../../docs/extensions/README.md)  
+Short contract: [docs/EXTENSIONS.md](../../../docs/EXTENSIONS.md).
+
+## Home on disk
+
+Every extension lives at:
+
+`extensions/{vendor}/{name}/`
+
+- Vendor and name: `^[a-z][a-z-]{1,32}$` (letters + hyphens only — Option B)
+- Defaults, Upload, and Marketplace all use this folder
+- PHP is never under `public/`; assets via `/plugins/{vendor}/{name}/…`
+- Temp unpack only: `storage/app/plugin-uploads/`
+
+## Lifecycle
+
+| Action | Effect |
+| --- | --- |
+| Install | DB row (`is_enabled` false by default); files already on disk or from zip |
+| Enable / Disable | Flip `is_enabled` |
+| Uninstall | Remove DB row; **keep** folder |
+| Delete | Uninstall if needed, then remove folder from disk |
+
+Default first-paint matrix: `config('wento.apps.defaults')`.
+
+## Commands
+
+```bash
+php artisan wento:make-app acme/hello-banner --title="Hello banner"
+php artisan wento:app-pack acme/hello-banner
+php artisan wento:app-pack weblytic/wtsstripe
+```
+
+## Forms
+
+Failed hosted saves: `$this->invalid($document, $errors, $values)` (`FormFeedback`). Core shows red banner + field errors and keeps typed values. Do not stuff validation into `hint`.
+
+Hosted admin indexes: document key `list`. Optional `kpis` (exactly four pastel cards, same as Catalog). Core renders Catalog tables, row Edit, and Bulk actions. POST `{ list_action, ids }` to `store()`. Zips must not import admin React. Visual cookbook: [docs/extensions/UI.md](../../../docs/extensions/UI.md). Live: `/admin/ui-kit` sections 10–11.
+
+## Do not
+
+- Treat community / demo / learn / wento as different product kinds
+- Let extensions register Laravel routes or ship Inertia for foreign screens
+- Put extra order UI anywhere except published slots (`admin.order.show.after_payment` after Payment)
+- Put extension PHP under `public/` or theme zips
+- Use digits or symbols in vendor/name slugs
+
+Active catalog ships `extensions/weblytic/wtsstripe` and `extensions/weblytic/mainmenu`.
+
+## app/Domain/Promo/AGENTS.md
+
+# Promo
+
+## Done
+
+- One **discount rule** covers catalog prices, automatic cart discounts, and coupon codes
+- Conditions (AND): product, category, brand, customer, customer group, country, region, currency, whole catalog
+- Actions: percent off, amount off, set price (catalog only), buy X get 1 free (cart/coupon)
+- Layers: product sale price → catalog rules → cart/coupon. Tax is calculated after discount
+- Combination: priority ASC, `stop_further` cuts later rules, best-of (largest reduction) in the considered set. No stacking
+- Admin: Marketing → Discounts (`/admin/discounts`). Old `/admin/coupons` redirects here
+- Existing coupon rows are copied into coupon rules on migrate
+- Engine: `App\Domain\Promo\DiscountEngine`, used by `Product::sellingPrice()` and `CartService::summary()`
+- Refund vouchers: `App\Domain\Promo\Services\RefundVoucherIssuer` creates a one-use customer-scoped amount-off coupon from admin order refund (optional)
+
+## Out of scope
+
+- Customer group `discount_percent` is applied on catalog unit prices at checkout (after catalog discount rules)
+- Supplier conditions (no supplier catalog)
+- Discount snapshot on the order row (order still stores `discount_total`)
+
+## app/Domain/Search/AGENTS.md
+
+# Search
+
+## Done
+
+- Search synonyms and merchandising pins (Configure → Products → Search)
+- Synonym cache stores plain arrays only (`cache.serializable_classes` is false — Collections become `__PHP_Incomplete_Class`)
+- MySQL FULLTEXT when available (token AND within a phrase); LIKE contains + hyphen-stripped fallback (SQLite/XAMPP-simple)
+- Search falls back to the default language when the active locale has no FULLTEXT hits; LIKE also searches active + default locale
+- Optional Meilisearch HTTP driver (Configure → Products → Search). Host empty or toggle off keeps MySQL. No SDK required.
+- Production warm: `php artisan wento:optimize`. Catalog list/home caches use `StorefrontCatalogCache` (version bump on product/category save).
+
+## Scale path (no Scout)
+
+1. Set `CACHE_STORE=redis` and `REDIS_CACHE_DB=1`.
+2. Enable Meilisearch in admin and run `php artisan wento:search-reindex --sync` for &lt;15ms text/facet search.
+3. Keep MySQL stock reservation (`InventoryService` + `lockForUpdate`) until a flash-sale brief needs Redis holds.
+
+## Next
+
+- Elasticsearch as a later optional driver
+- TanStack Query + ETag/304 on catalog JSON (storefront UX sprint)
+
+## app/Domain/Security/AGENTS.md
+
+# Security
+
+Application-layer launch hardening. Infra items (WAF, pentest, DNSSEC, backup restore) are ops, not this folder.
+
+- `SafeUrl` — outbound HTTP must not hit localhost, RFC1918, link-local, or metadata. Redirects disabled.
+- `HtmlSanitizer` — seller/untrusted rich text. Never trust `dangerouslySetInnerHTML` without a sanitized API payload.
+- `SvgSanitizer` — extension inline SVG icons (no script, events, or external refs).
+- `CsvSafe` — prefix formula cells (`=+-@`) on every export.
+- `SecurityHeaders` — nosniff, frame, CSP, HSTS when `APP_URL` is https.
+
+Do not execute AI-generated SQL against orders/customers. Do not trust client prices or shipping amounts.
+
+## app/Domain/Seo/AGENTS.md
+
+# SEO studio
+
+Built-in search and listing tools. Merchants do not install a third-party SEO app.
+
+## Competitive SEO program: complete
+
+**Status: PROGRAM_CLOSED (A− on built-in SEO plumbing).**
+
+Frozen Definition of Done (post-program audits score **only** this list):
+
+1. Crawl HTTP truth (404/410/utility/facet noindex + clean canonical)
+2. Path-locale sitemap pairs `language_code` + xhtml alternates
+3. SPA/API hreflang + path-prefixed canonical never stale/wrong
+4. Product LD: Offer + brand/gtin/mpn + AggregateRating/Review when reviews exist
+5. Home LD: Organization + WebSite SearchAction
+6. FAQPage LD on Help surfaces
+7. Merchant feed: gallery images, product_type, sale_price, chunking (`?page=`), locale (`?hl=`)
+8. Meaningful image alts + hero/PDP LCP priority + Blade preload when og/cover exists
+9. Docs match reality (this file + STORE-TOOLS)
+10. Automated tests cover DoD rows 1–7
+
+Anything outside this list is Backlog / Ops / Content — not “SEO incomplete.”
+
+## Surfaces
+
+- Configure → **SEO** (`/admin/seo`) — dashboard scores, issues with **Fix**, page meta editor, sitemap, settings
+- Operate → **Store Health** (`/admin/health`) — full optimization center (scan, issues, Fix Center, AI workspace). See `app/Domain/Health/AGENTS.md`
+- Public: `/sitemap.xml`, `/sitemap/{type}-{page}.xml`, `/robots.txt`, `/feeds/google-merchant.xml` (`?page=` / `?hl=`)
+- Hybrid storefront: `StorefrontController` + Blade head/crawl HTML + React `seoHead.js`
+
+## HTTP truth (storefront)
+
+- Unknown paths → **404** + noindex
+- Disabled products → **410** + noindex
+- Utility routes (cart, checkout, account, login, search, …) → **noindex,nofollow**
+- Faceted/sorted/paginated category query strings → **noindex,follow** (canonical stays clean)
+- Multilingual: hreflang + `x-default`; path locales via `seo.locale_url_mode=path` (required for distinct home URLs + sitemap xhtml alternates)
+- Google Merchant feed: rewrite URLs, identifiers, gallery, product_type, sale_price — validate in GMC separately
+- Admin scores = shop health, not search rankings
+
+## Engine
+
+- `ShopAudit` — cached 60s. Scores used by Configure → SEO
+- `SeoFixer` — one-click fills (titles, descriptions, keywords, focus, CMS/category meta, image alts, sitemap/robots/WebP, covers, derivatives). Health Fix Center maps AUTO_FIX rules into these jobs
+- `SeoFixJournal` — every write is an Activity operation (`seo.health.fix`). Rollback from SEO studio / journal; Health History tracks health scans + fix jobs separately
+- `SeoFixLive` — Fix runs in a background `wento:seo-fix` process. Poll `/admin/seo-fix/status`. Header chrome: `Settings/SeoFixLive.jsx`
+- `SeoPages` — product / category / CMS lists + PATCH save
+- `SitemapBuilder` — enabled entities only; path mode uses each rewrite’s `language_code`; xhtml hreflang alternates when multilingual; single urlset under 10k URLs; sitemap index + chunks above that
+- `StorefrontSeoPolicy` — utility / facet classification
+- `StorefrontHreflang` — shared SSR + API alternate pairing
+- `StorefrontStructuredData` — Product/Collection/Brand/WebPage/FAQ/WebSite JSON-LD + OG helpers
+- `GoogleMerchantFeed` — `/feeds/google-merchant.xml`
+
+Fixes cap at 5,000 product rows per click so a million-row catalog cannot time out. Run Fix again for the rest.
+
+## Forms
+
+Products, categories, and CMS already store `meta_title`, `meta_description`, `meta_keywords`. Products also have `focus_keyword`, `canonical_url`, `robots`. The product SEO tab must keep **Meta Keywords**.
+
+## app/Domain/Shipping/AGENTS.md
+
+# Shipping
+
+## Done
+
+- Admin shipping methods: list + create/edit (shared list tools)
+- Types: flat, free, price based, weight based, local pickup
+- Conditions: min/max order, min/max weight, customer groups, countries, shipping zones
+- Shared UI: `ChoiceCards`, `RateTiersField`
+
+- Carrier type + built-in `sandbox` driver (quotes without FedEx/DHL). **Buy sandbox label** on the order writes tracking. Toggle: Configure → Orders → sandbox labels.
+- Community FedEx/DHL/International zips still quote by formula. Live label purchase needs a carrier account.
+
+## Next
+
+- Live carrier APIs when the merchant pastes account keys.
+
+## app/Domain/Store/AGENTS.md
+
+# Store (multistore)
+
+Product rules: [docs/MULTISTORE.md](../../../docs/MULTISTORE.md).
+
+One install. One shop at install. Multishop is a Configure switch. After that: same admin pages, top dropdown, shop-wise settings/theme/modules, and an explicit sharing policy per family.
+
+This domain is the selling context. It is **not** a warehouse, a seller, a language, or a second zip install.
+
+## Rules
+
+- Multishop **off**: admin looks as it does today. The default shop already exists in the database.
+- Multishop **on**: the header tree is All stores, then groups, then shops. A group is a write context for every shop in it. All stores writes the shared value. One shop writes that shop. A shop value wins over its group, and the group wins over All stores.
+- Sharing is a visible policy (Own / Share from / overrides). Do not invent a multi-level inherit chain.
+- Orders are stamped to the checkout shop. Group “share orders” means a signed-in cart can be finished in any shop of that group, and only when same customers and same stock are on.
+- Carts never mix shops (`carts.store_id` is always the current shop, even when orders are shared).
+- `shop_urls` is the URL(s) of a shop. After multishop, resolve host + path; do not overwrite the primary row on every request.
+- When multishop is **on**, an unmatched host/path returns **404** (never silently serve another shop). `www` and bare host are treated as the same domain.
+- Writes (carts, orders, customers) always use `StoreContext::requireId()` so `store_id` is never null. Enabling multishop runs `StoreBootstrap::associateExisting()`.
+- Zip plugins: enable per shop. Core PHP is not a per-shop module.
+- `products.seller_id` is marketplace, not this domain.
+
+## Admin
+
+- Configure → **General** (`/admin/general`): feature toggles (multishop, multivendor, contact form, SMS OTP). First item under Configure. Guest order tracking is on Orders. Product video is on Products. Meilisearch is on Search & Catalog. Stock alerts use Products → Out of stock notification. The page editor’s visual builder is a switch on the page itself.
+- Configure → **Store**: shop name (multilingual; name field + language beside it), email, phone, URL, one **Business Number**, structured address (line 1 / line 2 / city / state when the country has regions / PIN / country). Each contact field and the business number has **Show on footer**. Theme lives under Design → Themes. Empty install fields stay empty; values typed in the installer prefill this page.
+- Configure → Shops: CRUD, URLs, sharing, theme (only when enabled).
+- Header bar shows the context name: All stores, Group {name}, or the shop name.
+
+## app/Domain/Subscription/AGENTS.md
+
+# Subscription
+
+Reusable billing plans plus product-level prices. Plans own trial/billing rules. Products own enablement, purchase option, assigned plans, prices, discounts, default, and display order.
+
+## Admin
+
+- `/admin/subscription-plans` — list, create, edit, duplicate, delete, CSV import/export
+- Product → Subscription tab — assign existing active plans only
+- `/admin/customer-subscriptions` — subscribers, cancel now / at period end, pause, resume, skip cycle, retry, reactivate, change plan, trial
+- Permissions: `catalog.subscriptions.view|create|update|delete` (or `catalog.manage`)
+- CSV columns: `name;is_enabled;position;trial_enabled;trial_duration;trial_cycle;trial_frequency;duration;cycle;frequency`
+  (schema: `Support/SubscriptionPlanCsvSchema.php`)
+
+## Rules
+
+- Disabled plans cannot be newly assigned
+- Existing product assignments stay if a plan is later disabled
+- Deleting a plan is blocked while products still use it (soft delete)
+- Product plan order is independent of the global plan sort order
+- **Signup rows are created when the order is placed** (`SubscriptionBilling::startFromOrder` + OrderItemObserver). Unpaid signup orders are `pending` until payment succeeds; paid orders activate the same rows (no duplicates). Opening My Account → Subscriptions also backfills any missing rows from that customer's subscription order items. Guest orders without a customer still do not create subscriptions.
+- Subscription cart lines require a signed-in customer (or account creation at checkout).
+- `wento:subscriptions-tick` (hourly) renews due rows via `SavedMethodCharger` (Stripe off-session when capable), sandbox fallback, or dunning pay link. Idempotent + `lockForUpdate`.
+- Plan `duration` > 0 ends the subscription after that many paid cycles.
+- Cancel at period end keeps access until the next successful renewal charge, then cancels.
+- Change plan updates the plan/price for the **next** renewal (no mid-cycle proration charge).
+- Signup-order refund/cancel ends the subscription.
+
+## app/Domain/Tax/AGENTS.md
+
+# Tax
+
+## Done
+
+- Tax classes, zones, rates, rules (admin `/admin/tax`)
+- `TaxEngine` resolves by class + country/region; respects customer-group `tax_exempt`
+- Localization packs can create zone + rate + rule
+- Checkout stores line tax + order `tax_details` (see Localization + Checkout AGENTS)
+- Shipping tax (default tax class / first line class) when `tax.shipping` is on
+- Tax-inclusive input extracts tax from prices when `pricing.tax_inclusive_input` is on
+- Compound tax rules (`tax_rules.is_compound`) stack on prior tax; Localization → Taxes has a collected-tax report
+
+## Owned with Localization
+
+Tax UI and schema live under the Localization module. Prefer `app/Domain/Localization/AGENTS.md` for handoff.
+
+## Next
+
+- More pack-provided regional rates beyond IN/US
+
+## app/Domain/Theme/AGENTS.md
+
+# Themes
+
+Classic is the official storefront. Merchants install extra themes as zip files from Design → Themes. Each shop stores the active code on `stores.theme`.
+
+## Contract
+
+Every theme folder has `theme.json`:
+
+- `name` — folder code, `[a-z0-9-]`, not `classic` for uploaded zips
+- `parent` — omit or `null` for a full theme; set to `classic` (or another installed parent) to extend
+- `engine` — `react-vite` (Classic templates) or `spa-dist` (complete built SPA in `dist/`)
+- `settings` — logo, announcement, colors; child settings overlay the parent
+- `assets.css` — extra stylesheets copied to `/themes/{name}/`
+
+## Two ways to ship a theme
+
+1. **Extend Classic** — zip with `"parent": "classic"`, optional `assets/overrides.css`, and `settings`. The shop still runs Classic React. CSS variables and extra CSS restyle it.
+2. **Full override** — zip with no parent and `engine: spa-dist`. Must include built `dist/` assets listed in `theme.json`. Replaces Classic templates completely.
+
+## Paths
+
+- Bundled: `themes/classic` only
+- Uploaded: `storage/app/themes/{name}` (child overlays or full `spa-dist` zips)
+- Public copies: `public/themes/{name}` (gitignored — filled by `php artisan wento:theme-publish` / `ThemeInstaller::publishPublic`)
+
+**Git:** edit `themes/classic/**` only. Never commit `public/themes` or `public/build`. After `git pull`, `wento:doctor` / artisan boot copies missing Classic files into `public/themes`. Storefront JS/CSS source is `storefront/src` and `resources/js` — run `npm run build` or `npm run dev` on the other machine (Vite output is not in git).
+
+Footer social PNGs live in `themes/classic/assets/img/social/` so they ship with git and publish to `/themes/classic/assets/img/social/`.
+
+Do not execute PHP from a theme zip. Only static assets (html, css, js, fonts, images, json).
+

@@ -1,0 +1,76 @@
+{
+  "vendor": "weblytic",
+  "name": "wtspaypal",
+  "display_name": "PayPal",
+  "version": "1.1.0",
+  "author": "Weblytic Labs",
+  "type": "certified",
+  "category": "payment",
+  "description": "Accept PayPal, Pay Later, Venmo and cards with PayPal Checkout (Orders API v2): redirect or Smart Buttons, capture or authorize-then-capture, saved PayPal and cards for subscription renewals (PayPal Vault), full and partial refunds, dispute and refund sync by signed webhooks, and one-click webhook setup.",
+  "capabilities": [
+    "payment.driver",
+    "http.outbound",
+    "admin.pages",
+    "admin.assets",
+    "storefront.pages",
+    "storefront.slot",
+    "view.slot",
+    "settings",
+    "orders.read",
+    "checkout.payment.ui",
+    "security.csp",
+    "hook.listen",
+    "storefront.assets"
+  ],
+  "hooks": [
+    "checkout.order.placed",
+    "action.order.cancel.after"
+  ],
+  "csp": {
+    "script-src": [
+      "https://www.paypal.com",
+      "https://www.sandbox.paypal.com",
+      "https://www.paypalobjects.com",
+      "https://c.paypal.com"
+    ],
+    "style-src": [
+      "https://www.paypalobjects.com"
+    ],
+    "frame-src": [
+      "https://www.paypal.com",
+      "https://www.sandbox.paypal.com",
+      "https://c.paypal.com",
+      "https://www.paypalobjects.com"
+    ],
+    "child-src": [
+      "https://www.paypal.com",
+      "https://www.sandbox.paypal.com",
+      "https://c.paypal.com"
+    ],
+    "connect-src": [
+      "https://api-m.sandbox.paypal.com",
+      "https://api-m.paypal.com",
+      "https://www.paypal.com",
+      "https://www.sandbox.paypal.com",
+      "https://c.paypal.com",
+      "https://t.paypal.com",
+      "https://www.paypalobjects.com"
+    ],
+    "img-src": [
+      "https://www.paypalobjects.com",
+      "https://www.paypal.com",
+      "https://www.sandbox.paypal.com",
+      "https://t.paypal.com",
+      "https://c.paypal.com"
+    ],
+    "font-src": [
+      "https://www.paypalobjects.com"
+    ]
+  },
+  "outbound_hosts": [
+    "api-m.sandbox.paypal.com",
+    "api-m.paypal.com"
+  ],
+  "min_app_version": "1.0.0",
+  "preview": "preview.svg"
+}

@@ -30,6 +30,7 @@ class CatalogPresenter
         protected CustomizationService $customizations,
         protected SubscriptionService $subscriptions,
         protected CombinationService $combinations,
+        protected ResponsiveImages $responsive,
     ) {}
 
     public function product(Product $product, string $locale, bool $full = false, bool $trustCatalogFilters = false): array
@@ -209,6 +210,8 @@ class CatalogPresenter
             'short_description' => HtmlSanitizer::clean($t?->short_description),
             'cover' => $cover,
             'cover_url' => CatalogMediaUrl::url($cover, $coverSize),
+            // Additive: WebP srcset (320–1920 px) + intrinsic size; null until copies exist.
+            'cover_image' => $this->responsive->present($product->cover_path),
             'brand' => $brand ? [
                 'id' => $brand->id,
                 'name' => $brand->translation($locale)?->name,
@@ -373,6 +376,9 @@ class CatalogPresenter
                     'src_url' => CatalogMediaUrl::url($src, DefaultImage::MD),
                     'large' => $large,
                     'large_url' => CatalogMediaUrl::url($large, DefaultImage::LG),
+                    // Full original for zoom / download; srcset copies for display.
+                    'zoom_url' => CatalogMediaUrl::url($img->path, DefaultImage::LG),
+                    'responsive' => $this->responsive->present($img->path),
                     'alt' => $img->alt,
                     'position' => $img->position,
                 ];
@@ -659,6 +665,7 @@ class CatalogPresenter
             'description' => HtmlSanitizer::clean($t?->description),
             'image' => $logoPath ? CatalogMediaUrl::url($logoPath, DefaultImage::MD) : null,
             'thumb' => $thumbPath ? CatalogMediaUrl::url($thumbPath, DefaultImage::SM) : null,
+            'image_responsive' => $logoPath ? $this->responsive->present($logoPath) : null,
             'seo' => [
                 'title' => $title,
                 'description' => $description,

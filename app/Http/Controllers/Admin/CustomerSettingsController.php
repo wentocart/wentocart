@@ -9,6 +9,7 @@ use App\Domain\Settings\CustomerSettings;
 use App\Domain\Settings\ReviewSettings;
 use App\Domain\Settings\ShopSetting;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Admin\Concerns\ResolvesSettingsTabs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,15 +18,20 @@ use Inertia\Response;
 
 class CustomerSettingsController extends Controller
 {
+    use ResolvesSettingsTabs;
+
     public function edit(Request $request): Response
     {
-        $tab = $request->query('tab', 'accounts');
-        if (! in_array($tab, ['accounts', 'groups', 'addresses', 'reviews'], true)) {
-            $tab = 'accounts';
-        }
+        [$tab, $allowed] = $this->resolveSettingsTab($request, [
+            'accounts' => 'settings.customers',
+            'groups' => 'settings.customers',
+            'addresses' => 'settings.customers',
+            'reviews' => 'settings.reviews',
+        ]);
 
         return Inertia::render('Settings/Customers', array_merge(CustomerSettings::payload(), [
             'tab' => $tab,
+            'allowed_tabs' => $allowed,
             'reviewSettings' => ReviewSettings::payload(),
         ]));
     }

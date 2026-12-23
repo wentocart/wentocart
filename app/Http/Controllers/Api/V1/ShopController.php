@@ -143,12 +143,20 @@ class ShopController extends Controller
             'categories' => $categories->values(),
             'menu' => null,
             'modules' => [
+                'head' => ModuleBuses::collectSlots('storefront.head', ['page' => 'shop']),
+                'body_end' => ModuleBuses::collectSlots('storefront.layout.body_end'),
                 'header_top' => ModuleBuses::collectSlots('storefront.header.top'),
                 'footer' => ModuleBuses::collectSlots('storefront.footer'),
                 'home_body' => ModuleBuses::collectSlots('storefront.home.body'),
                 'account_menu' => ModuleBuses::collectSlots('storefront.account.menu'),
+                'login_form' => ModuleBuses::collectSlots('storefront.login.form'),
+                'assets' => ModuleBuses::storefrontAssets(),
             ],
             'ai' => \App\Domain\Ai\StorefrontAssistantSettings::forStorefront(),
+            'marketing' => [
+                // Pages where popups, toasts and promo banners must stay hidden (cart, checkout, account...).
+                'quiet_paths' => \App\Domain\Marketing\Support\StorefrontQuietPages::prefixes(),
+            ],
             'features' => array_merge([
                 'multivendor' => \App\Domain\Marketplace\MarketplaceSettings::enabled(),
             ], \App\Domain\Settings\CommunityFeatures::payload()),
@@ -191,7 +199,8 @@ class ShopController extends Controller
             ->firstOrFail();
         $locale = app()->getLocale();
         $ids = $share->customer?->wishlist()->pluck('product_id') ?? collect();
-        $products = $present->withRatings(\App\Domain\Catalog\Models\Product::query()->whereIn('id', $ids))->get()
+        // Security: a shared list is public; disabled products stay hidden like everywhere else.
+        $products = $present->withRatings(\App\Domain\Catalog\Models\Product::query()->enabled()->whereIn('id', $ids))->get()
             ->map(fn (\App\Domain\Catalog\Models\Product $product) => $present->product($product, $locale))
             ->values();
 

@@ -51,10 +51,16 @@ final class SchemaCatalog
         ];
     }
 
-    public static function promptText(): string
+    /**
+     * @param  list<string>|null  $only  When set, describe only these tables.
+     */
+    public static function promptText(?array $only = null): string
     {
         $out = "WentoCart MySQL tables (use exact names, no table prefix):\n\n";
         foreach (self::tables() as $table => $cols) {
+            if ($only !== null && ! in_array($table, $only, true)) {
+                continue;
+            }
             $out .= $table."\n";
             foreach ($cols as $col) {
                 $out .= '- '.$col."\n";

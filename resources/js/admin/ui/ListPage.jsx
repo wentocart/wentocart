@@ -2,6 +2,9 @@ import { ui, cx } from './classes';
 import { Table } from './Table';
 import Pagination from './Pagination';
 import { t } from './i18n';
+import Button from './Button';
+import Icon from './Icon';
+import { hasActiveFilters } from './FilterReset';
 
 export function ListPanel({ tabs, filters, bulk, children, footer, className, table = true }) {
     return (
@@ -20,6 +23,54 @@ export function EmptyState({ children = t('admin.common.no_records', 'No records
         <tr>
             <td colSpan={colSpan}>
                 <div className={ui.empty}>{children}</div>
+            </td>
+        </tr>
+    );
+}
+
+/**
+ * Empty list row that knows why it is empty.
+ * - Filters applied and nothing matches: "No results" with a clear-filters link.
+ * - Nothing at all yet: a short reason this list matters plus the next action(s).
+ */
+export function GetStartedState({
+    colSpan = 8,
+    query = {},
+    clearHref,
+    ignore,
+    icon = 'sparkles',
+    title,
+    text,
+    actions = null,
+    noResults = t('admin.common.no_results_match', 'No results match these filters.'),
+}) {
+    if (hasActiveFilters(query, ignore ? { ignore } : undefined)) {
+        return (
+            <EmptyState colSpan={colSpan}>
+                <span>{noResults}</span>
+                {clearHref ? (
+                    <>
+                        {' '}
+                        <Button variant="link" href={clearHref}>{t('admin.common.clear_filters', 'Clear filters')}</Button>
+                    </>
+                ) : null}
+            </EmptyState>
+        );
+    }
+
+    return (
+        <tr>
+            <td colSpan={colSpan} className="p-4">
+                <div className={ui.emptyPanel}>
+                    <span className={ui.emptyPanelIcon} aria-hidden="true">
+                        <Icon name={icon} className="h-6 w-6" />
+                    </span>
+                    <div className="min-w-0 max-w-xl">
+                        {title ? <h3 className="text-base font-semibold text-neutral-900">{title}</h3> : null}
+                        {text ? <p className="mt-1 text-sm text-neutral-500">{text}</p> : null}
+                        {actions ? <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:justify-start">{actions}</div> : null}
+                    </div>
+                </div>
             </td>
         </tr>
     );

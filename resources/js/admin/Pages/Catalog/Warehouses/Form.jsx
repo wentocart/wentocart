@@ -18,6 +18,7 @@ import {
     t,
 } from '../../../ui';
 import { catalogImageUrl } from '../../../lib/catalogMedia';
+import { confirmDialog, notify } from '../../../ui';
 
 function emptyTranslation(languageCode) {
     return {
@@ -234,17 +235,17 @@ export default function Form({ warehouse = null, countries = [] }) {
                             )}
                             aria-label={t('admin.common.delete', 'Delete')}
                             disabled={!canDelete}
-                            onClick={() => {
+                            onClick={async () => {
                                 if (!canDelete) {
                                     if (isDefault) {
-                                        window.alert(t(
+                                        notify('warning', t(
                                             'admin.warehouses.cannot_delete_default',
                                             'Set another warehouse as default before deleting this one.',
                                         ));
                                     }
                                     return;
                                 }
-                                if (window.confirm(`${t('admin.common.delete', 'Delete')} “${warehouse.name}”?`)) {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: warehouse.name }))) {
                                     router.delete(`/admin/warehouses/${warehouse.id}`);
                                 }
                             }}

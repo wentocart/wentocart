@@ -95,7 +95,11 @@ class AdminGraphqlWave95Test extends TestCase
             }',
         ]);
         $dup->assertOk();
-        $this->assertStringContainsString('Already', (string) $dup->json('data.createNewsletter.message'));
+        // Same answer for new and existing addresses, so subscriptions can't be probed.
+        $this->assertSame(
+            (string) $newsletter->json('data.createNewsletter.message'),
+            (string) $dup->json('data.createNewsletter.message')
+        );
 
         Auth::guard('customer')->logout();
         $this->postJson('/api/v1/auth/logout');

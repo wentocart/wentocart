@@ -26,17 +26,17 @@ class AdminGraphqlWave237Test extends TestCase
 
         $index = $this->getJson('/api/v1/collections');
         $index->assertOk();
-        $this->assertStringContainsString('/collections/shop', (string) $index->json('shop'));
-        $this->assertStringContainsString('/collections/admin', (string) $index->json('admin'));
+        $this->assertStringContainsString('/collections/store', (string) $index->json('store'));
+        $this->assertStringContainsString('/collections/console', (string) $index->json('console'));
         $this->assertStringContainsString('/collections/environment', (string) $index->json('environment'));
 
-        $shop = $this->get('/api/v1/collections/shop');
+        $shop = $this->get('/api/v1/collections/store');
         $shop->assertOk();
         $shopJson = json_decode((string) $shop->getContent(), true);
         $this->assertSame('WentoCart Shop API', (string) ($shopJson['info']['name'] ?? ''));
         $this->assertNotEmpty($shopJson['item'] ?? []);
 
-        $admin = $this->get('/api/v1/collections/admin');
+        $admin = $this->get('/api/v1/collections/console');
         $admin->assertOk();
         $adminJson = json_decode((string) $admin->getContent(), true);
         $this->assertSame('WentoCart Admin API', (string) ($adminJson['info']['name'] ?? ''));
@@ -52,10 +52,8 @@ class AdminGraphqlWave237Test extends TestCase
         $landing = $this->getJson('/api/json');
         $landing->assertOk();
         $this->assertStringContainsString('/collections', (string) $landing->json('docs.postman_collections'));
-        $highlights = $landing->json('highlights_wento') ?? [];
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, 'Postman')),
-            'landing should highlight Postman collections'
-        );
+        $this->assertStringEndsWith('/collections/store', (string) $landing->json('docs.postman_store'));
+        $this->assertStringEndsWith('/collections/console', (string) $landing->json('docs.postman_console'));
+        $this->assertStringEndsWith('/collections/environment', (string) $landing->json('docs.postman_environment'));
     }
 }

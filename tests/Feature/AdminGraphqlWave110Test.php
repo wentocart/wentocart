@@ -42,7 +42,9 @@ class AdminGraphqlWave110Test extends TestCase
         $create->assertOk();
         $this->assertArrayNotHasKey('errors', $create->json() ?? [], json_encode($create->json()));
         $this->assertSame('w110-add', (string) $create->json('data.createWishlist.clientMutationId'));
-        $wishlistId = (int) $create->json('data.createWishlist.wishlist.id');
+        // Wishlist ids are IRIs (/api/v1/store/wishlists/{id}); the numeric id is the last segment.
+        $wishlistIri = (string) $create->json('data.createWishlist.wishlist.id');
+        $wishlistId = (int) basename($wishlistIri);
         $this->assertGreaterThan(0, $wishlistId);
         $this->assertSame('1', (string) $create->json('data.createWishlist.wishlist.product.isInWishlist'));
         $this->assertTrue(
@@ -65,7 +67,7 @@ class AdminGraphqlWave110Test extends TestCase
         $this->assertArrayNotHasKey('errors', $list->json() ?? [], json_encode($list->json()));
         $this->assertGreaterThanOrEqual(1, (int) $list->json('data.wishlists.totalCount'));
         $ids = collect($list->json('data.wishlists.edges') ?? [])->pluck('node.id')->all();
-        $this->assertContains($wishlistId, $ids);
+        $this->assertContains($wishlistIri, $ids);
 
         $move = $this->actingAs($customer, 'customer')->postJson('/api/v1/graphql', [
             'query' => 'mutation ($wid: Int!) {
@@ -91,7 +93,7 @@ class AdminGraphqlWave110Test extends TestCase
         ]);
         $create2->assertOk();
         $this->assertArrayNotHasKey('errors', $create2->json() ?? [], json_encode($create2->json()));
-        $wid2 = (int) $create2->json('data.createWishlist.wishlist.id');
+        $wid2 = (int) basename((string) $create2->json('data.createWishlist.wishlist.id'));
 
         $delete = $this->actingAs($customer, 'customer')->postJson('/api/v1/graphql', [
             'query' => 'mutation ($id: ID!) {

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Marketplace\Services;
 
+use App\Domain\Marketplace\SellerCustomerPrivacy;
 use App\Domain\Localization\Money;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerOrder;
@@ -46,7 +47,7 @@ class SellerOrderDocument
             'currency_code' => $sellerOrder->currency_code,
             'payment_status' => $sellerOrder->payment_status,
             'payment_method' => $parent?->paymentMethod?->name,
-            'email' => $sellerOrder->customer_email,
+            'email' => SellerCustomerPrivacy::visible() ? $sellerOrder->customer_email : SellerCustomerPrivacy::maskEmail((string) $sellerOrder->customer_email),
             'shop' => $this->shop($sellerOrder->seller),
             'billing' => $this->party($billing, $sellerOrder),
             'shipping' => $this->party($shipping, $sellerOrder),
@@ -93,7 +94,7 @@ class SellerOrderDocument
             'tracking_number' => $shipment?->tracking_number,
             'carrier' => $shipment?->carrier ?: $sellerOrder->shippingMethod?->name,
             'status' => $sellerOrder->status === 'completed' ? 'Delivered' : 'Shipped',
-            'email' => $sellerOrder->customer_email,
+            'email' => SellerCustomerPrivacy::visible() ? $sellerOrder->customer_email : SellerCustomerPrivacy::maskEmail((string) $sellerOrder->customer_email),
             'shop' => $this->shop($sellerOrder->seller),
             'deliver_to' => $this->party($shipping, $sellerOrder),
             'ship_from' => $this->sellerParty($sellerOrder->seller),
@@ -275,6 +276,19 @@ class SellerOrderDocument
      */
     protected function party(array $address, SellerOrder $sellerOrder): array
     {
+        // Security: "can view customers" off → no shopper name, address, email or phone.
+        if (! SellerCustomerPrivacy::visible()) {
+            $first = (string) ($address['first_name'] ?? '');
+
+            return [
+                'name' => $first !== '' ? SellerCustomerPrivacy::maskName($first) : 'Customer',
+                'address' => '',
+                'lines' => [],
+                'email' => '',
+                'phone' => '',
+            ];
+        }
+
         $name = trim(($address['first_name'] ?? '').' '.($address['last_name'] ?? ''));
         if ($name === '') {
             $name = $sellerOrder->customer_email ?: 'Customer';

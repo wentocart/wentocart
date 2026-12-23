@@ -2,6 +2,7 @@
 
 namespace App\Domain\Theme;
 
+use App\Domain\Catalog\Services\ResponsiveImages;
 use App\Domain\Localization\Money;
 use App\Domain\Store\Models\Store;
 use App\Domain\Store\StoreContext;
@@ -13,6 +14,21 @@ class ThemeResolver
 
     public function active(?Store $store = null): ThemeManifest
     {
+        $resolved = $this->resolveActiveWithStatus($store);
+        if ($resolved['theme'] instanceof ThemeManifest) {
+            return $resolved['theme'];
+        }
+
+        return $this->themes->classic();
+    }
+
+    /**
+     * Resolve the active theme without silent fallback to Classic.
+     *
+     * @return array{theme: ?ThemeManifest, requested: string, error: ?string}
+     */
+    public function resolveActiveWithStatus(?Store $store = null): array
+    {
         $store ??= app(StoreContext::class)->store();
         $code = $this->themes->canonical($store?->theme);
         $preview = request()->cookie('theme_preview');
@@ -20,7 +36,20 @@ class ThemeResolver
             $code = $this->themes->canonical($preview);
         }
 
-        return $this->themes->getOrClassic($code);
+        $theme = $this->themes->get($code);
+        if (! $theme) {
+            return [
+                'theme' => null,
+                'requested' => $code,
+                'error' => "Active theme '{$code}' is missing or could not be loaded.",
+            ];
+        }
+
+        return [
+            'theme' => $theme,
+            'requested' => $code,
+            'error' => null,
+        ];
     }
 
     /**
@@ -126,20 +155,134 @@ class ThemeResolver
      */
     public function bootPayload(?Store $store = null): array
     {
-        $theme = $this->active($store);
+        $resolved = $this->resolveActiveWithStatus($store);
+        $theme = $resolved['theme'];
+        if (! $theme) {
+            return [
+                'name' => $resolved['requested'],
+                'display_name' => $resolved['requested'],
+                'parent' => null,
+                'engine' => 'spa-dist',
+                'version' => '0.0.0',
+                'schema_version' => 1,
+                'settings' => [],
+                'settings_schema' => null,
+                'css' => [],
+                'js' => [],
+                'routes' => [],
+                'extends_classic' => false,
+                'bundle_error' => $resolved['error'],
+            ];
+        }
+
         $settings = $this->settings($theme, $store);
+        $engine = $this->engine($theme);
+        $css = $this->cssUrls($theme);
+        $js = $this->jsUrls($theme);
+        $bundleError = null;
+
+        if ($engine === 'spa-dist') {
+            $dist = $this->resolveDistAssets($theme);
+            if ($dist['css'] !== []) {
+                $css = array_values(array_unique(array_merge($css, $dist['css'])));
+            }
+            if ($dist['js'] !== []) {
+                $js = array_values(array_unique(array_merge($js, $dist['js'])));
+            }
+            if ($js === []) {
+                $bundleError = $dist['error'] ?? "Compiled JS entry for theme '{$theme->name}' could not be found.";
+            }
+        }
+
+        // Bundled theme PNGs became WebP masters in 1.1.0: point saved settings at them,
+        // then expose srcset data for every local image the settings reference.
+        $publicSettings = WebBase::prefixPublicMedia(ResponsiveImages::upgradeLegacyUrls($settings));
+        try {
+            $images = app(ResponsiveImages::class)->presentSettings($publicSettings);
+        } catch (\Throwable) {
+            $images = [];
+        }
 
         return [
             'name' => $theme->name,
             'display_name' => $theme->displayName,
             'parent' => $theme->parent,
-            'engine' => $this->engine($theme),
+            'engine' => $engine,
             'version' => $theme->version,
-            'settings' => Money::convertDisplayCopy(WebBase::prefixPublicMedia($settings)),
+            'schema_version' => $theme->schemaVersion,
+            'settings' => Money::convertDisplayCopy($publicSettings),
+            'images' => (object) $images,
             'settings_schema' => $theme->hasSettingsSchema() ? $theme->settingsSchema : null,
-            'css' => $this->cssUrls($theme),
-            'js' => $this->jsUrls($theme),
+            'css' => $css,
+            'js' => $js,
+            'routes' => $theme->routes,
             'extends_classic' => $theme->name === ThemeRegistry::CLASSIC || $theme->parent === ThemeRegistry::CLASSIC,
+            'bundle_error' => $bundleError,
+        ];
+    }
+
+    /**
+     * Resolve compiled CSS/JS from dist/manifest.json or dist/index.html.
+     *
+     * @return array{css: list<string>, js: list<string>, error: ?string}
+     */
+    public function resolveDistAssets(ThemeManifest $theme): array
+    {
+        $css = [];
+        $js = [];
+        $manifestRel = $theme->assetManifest ?: 'dist/manifest.json';
+        $manifestPath = $theme->path.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $manifestRel);
+
+        if (is_file($manifestPath)) {
+            $decoded = json_decode((string) file_get_contents($manifestPath), true);
+            if (is_array($decoded)) {
+                $baseDir = trim(dirname($manifestRel), '.');
+                $prefix = $baseDir !== '' ? $baseDir.'/' : '';
+                foreach ($decoded as $chunk) {
+                    if (! is_array($chunk) || empty($chunk['isEntry'])) {
+                        continue;
+                    }
+                    if (! empty($chunk['file']) && is_string($chunk['file'])) {
+                        $js[] = $this->publicUrl($theme->name, $prefix.ltrim($chunk['file'], '/'));
+                    }
+                    foreach ((array) ($chunk['css'] ?? []) as $cssFile) {
+                        if (is_string($cssFile) && $cssFile !== '') {
+                            $css[] = $this->publicUrl($theme->name, $prefix.ltrim($cssFile, '/'));
+                        }
+                    }
+                }
+            }
+        }
+
+        if ($js === []) {
+            $indexHtml = $theme->path.DIRECTORY_SEPARATOR.'dist'.DIRECTORY_SEPARATOR.'index.html';
+            if (is_file($indexHtml)) {
+                $html = (string) file_get_contents($indexHtml);
+                if (preg_match_all('/<script[^>]+src=["\']([^"\']+)["\']/i', $html, $m)) {
+                    foreach ($m[1] as $src) {
+                        $rel = ltrim((string) preg_replace('#^/?themes/'.preg_quote($theme->name, '#').'/#', '', $src), '/');
+                        if (! str_starts_with($rel, 'dist/')) {
+                            $rel = 'dist/'.$rel;
+                        }
+                        $js[] = $this->publicUrl($theme->name, $rel);
+                    }
+                }
+                if (preg_match_all('/<link[^>]+rel=["\']stylesheet["\'][^>]+href=["\']([^"\']+)["\']/i', $html, $m)) {
+                    foreach ($m[1] as $href) {
+                        $rel = ltrim((string) preg_replace('#^/?themes/'.preg_quote($theme->name, '#').'/#', '', $href), '/');
+                        if (! str_starts_with($rel, 'dist/')) {
+                            $rel = 'dist/'.$rel;
+                        }
+                        $css[] = $this->publicUrl($theme->name, $rel);
+                    }
+                }
+            }
+        }
+
+        return [
+            'css' => array_values(array_unique($css)),
+            'js' => array_values(array_unique($js)),
+            'error' => $js === [] ? "Missing compiled dist entry for theme '{$theme->name}'." : null,
         ];
     }
 

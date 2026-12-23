@@ -123,10 +123,10 @@ export default function Index({ rules, counts = {}, filters = {}, applyAs = {}, 
     const conditionOptions = Object.entries(conditionTypes).map(([value, label]) => ({ value, label }));
 
     const kpis = [
-        { key: 'total', label: t('admin.discounts.all_discounts', 'All discounts'), value: (counts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString(), trend: 0 },
-        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: (counts.inactive ?? 0).toLocaleString(), trend: 0 },
-        { key: 'coupon', label: t('admin.discounts.coupons', 'Coupons'), value: (counts.coupon ?? 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.discounts.all_discounts', 'All discounts'), value: (counts.all ?? 0).toLocaleString() },
+        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString() },
+        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: (counts.inactive ?? 0).toLocaleString() },
+        { key: 'coupon', label: t('admin.discounts.coupons', 'Coupons'), value: (counts.coupon ?? 0).toLocaleString() },
     ];
 
     return (

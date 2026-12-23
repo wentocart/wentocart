@@ -30,7 +30,7 @@ class SessionSettingsTest extends TestCase
         $admin = Admin::query()->first();
         $this->actingAs($admin, 'admin');
 
-        $this->put('/admin/shop/sessions', [
+        $this->put('/admin/store/sessions', [
             'admin_minutes' => 50000,
             'customer_minutes' => 50000,
         ])->assertSessionHasErrors(['admin_minutes', 'customer_minutes']);
@@ -42,7 +42,7 @@ class SessionSettingsTest extends TestCase
         $admin = Admin::query()->first();
         $this->actingAs($admin, 'admin');
 
-        $this->put('/admin/shop/sessions', [
+        $this->put('/admin/store/sessions', [
             'admin_minutes' => 90,
             'customer_minutes' => 30,
         ])->assertRedirect();

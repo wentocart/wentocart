@@ -31,7 +31,9 @@ class AdminGraphqlWave255Test extends TestCase
 
         $email = 'w255-'.uniqid().'@example.com';
         Http::fake([
+            'www.linkedin.com/oauth/v2/introspectToken' => Http::response(['active' => true, 'client_id' => 'wento-linkedin-client']),
             'api.linkedin.com/v2/userinfo' => Http::response([
+                'email_verified' => true,
                 'sub' => 'linkedin-sub-w255',
                 'email' => $email,
                 'given_name' => 'Wave',

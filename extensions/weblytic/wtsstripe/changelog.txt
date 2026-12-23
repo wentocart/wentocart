@@ -1,0 +1,60 @@
+Stripe All-in-One for WentoCart — Changelog
+Extension: weblytic/wtsstripe
+Version: 1.1.0
+
+Version 1.1.0
+--------------------------------------------------------------------------------
+- Subscriptions: the card (or other reusable method) is kept with Stripe when a signed-in customer buys a
+  subscription, and renewals are charged automatically off-session. When the bank asks for 3-D Secure, the
+  customer gets a signed link to a secure page to confirm the payment. A period paid that way is never charged
+  twice when billing retries.
+- Saved cards: signed-in customers can tick "Save card for next time" and pay with saved cards later
+  (Payment element and Stripe Checkout). Cards removed in Stripe are revoked in the shop.
+- Authorize only: hold the amount at checkout and capture it from the order. Cancelling the order releases the
+  hold; expired holds are noted on the order.
+- Refunds: partial refunds are checked against what Stripe can still refund; renewal orders can be refunded;
+  refunds made in the Stripe dashboard appear on the order without double counting; failed refunds are noted.
+- Disputes: opened, updated and closed disputes add an order note and show on the order's payment details.
+- Stripe fee and net amount on the order's payment details.
+- "Set up webhook automatically" creates the Stripe endpoint with every event and saves its signing secret.
+- Wallets: register the shop domain for Apple Pay, Google Pay and Link from the settings.
+- Statement descriptor suffix setting.
+- Settings regrouped: Keys, Checkout experience, Payment action, Saved cards & subscriptions, Webhooks, Advanced.
+- Fix: the on-page payment form's payment is now accepted at checkout (it was confirmed before the checkout
+  session existed and could be refused as a session mismatch).
+
+Version 1.0.1
+--------------------------------------------------------------------------------
+- Admin Interface & Transactions:
+  * Added top-level Configuration and Transactions navigation tabs matching the certified payment extension standard.
+  * Catalog-style transactions screen with live KPI summary blocks (Total, Paid, Pending, Failed / other).
+  * Real-time column filters (Order #, Customer, Amount, Payment, Gateway status, Method, Payment intent, Date).
+  * 1.5-second debounce on filter inputs for responsive searching.
+  * Custom pagination controls with selectable per-page limits (10, 25, 50, 100).
+  * Direct "View" action button linking each transaction to the order detail page.
+  * Moved diagnostic Download Log button to the Test Card Numbers section for cleaner layout.
+  * Refined validation error styling with red field borders and clear field-specific summary messages.
+  * Default language validation for the checkout label.
+
+Version 1.0.0
+--------------------------------------------------------------------------------
+- Payment Processing & UI Options:
+  * Full integration with Stripe payment APIs supporting three checkout workflows:
+    - Hosted Stripe Checkout (secure redirect)
+    - Payment Element (multi-method on-site form with customizable layout and themes)
+    - Card Element (standard embedded card fields)
+  * Separate credentials for Sandbox (test) and Production (live) environments.
+  * Payment-first verification ensuring orders are created only upon successful gateway approval.
+  * Multi-currency support with zero-decimal currency handling.
+
+- Admin Configuration & Security:
+  * Dedicated extension Configuration view with validated input fields.
+  * Stored Secret Keys and Webhook Secrets are masked in the browser; blank submissions preserve saved keys.
+  * Multi-language support for checkout label, description, and redirect notices.
+  * Configurable order status mapping for successful and failed/cancelled transactions.
+  * Built-in test card numbers reference table.
+  * Downloadable sanitized diagnostic error log with sensitive keys, tokens, and PANs redacted.
+
+- Webhooks & Refunds:
+  * Webhook listener supporting checkout.session.completed, payment_intent.succeeded, payment_intent.payment_failed, and charge events.
+  * Full and partial refund processing directly from the WentoCart admin order screen.

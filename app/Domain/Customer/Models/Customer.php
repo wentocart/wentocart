@@ -2,11 +2,12 @@
 
 namespace App\Domain\Customer\Models;
 
-use App\Domain\Customer\CustomerObserver;
-use App\Domain\Ops\StaffActivityObserver;
+use App\Casts\EncryptedSecret;
 use App\Domain\Catalog\Models\Product;
+use App\Domain\Customer\CustomerObserver;
 use App\Domain\Customer\Models\Company;
 use App\Domain\Marketplace\Models\Seller;
+use App\Domain\Ops\StaffActivityObserver;
 use App\Domain\Order\Models\Order;
 use App\Domain\Security\HasWebAuthn;
 use App\Domain\Settings\MailEvents;
@@ -34,7 +35,7 @@ use Laravel\Sanctum\HasApiTokens;
     'date_of_birth', 'tax_vat', 'gender', 'company_name',
     'business_type', 'company_website', 'gst_tax_id', 'newsletter', 'profile', 'avatar_path',
 ])]
-#[Hidden(['password', 'remember_token', 'totp_secret', 'sandbox_payment_token'])]
+#[Hidden(['password', 'legacy_password', 'remember_token', 'totp_secret', 'totp_last_step', 'sandbox_payment_token'])]
 class Customer extends Authenticatable
 {
     /** @use HasFactory<CustomerFactory> */
@@ -110,6 +111,7 @@ class Customer extends Authenticatable
             'newsletter' => 'boolean',
             'profile' => 'array',
             'totp_confirmed_at' => 'datetime',
+            'totp_secret' => EncryptedSecret::class,
             'credit_limit' => 'decimal:2',
         ];
     }

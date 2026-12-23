@@ -19,6 +19,7 @@ import {
 } from '../../ui';
 import Editor from '../../ui/Editor';
 import PageCanvas from '../../ui/PageCanvas';
+import { confirmDialog } from '../../ui';
 
 const TRANSLATABLE_FIELDS = [
     'title',
@@ -173,14 +174,18 @@ export default function Form({ page, options = {} }) {
         return slug ? `/${slug}` : '/';
     }, [form.data.translations, selectedLanguage]);
 
-    const applyTemplate = () => {
+    const applyTemplate = async () => {
         const bodies = options.template_bodies || {};
         const html = bodies[form.data.template] ?? '';
         if (!html && form.data.template !== 'blank') {
             return;
         }
         if (valueForField('body') && String(valueForField('body')).replace(/<[^>]+>/g, '').trim() !== '') {
-            if (!window.confirm(t('admin.cms.replace_the_current_page_content_with_this_templ', 'Replace the current page content with this template?'))) {
+            if (!await confirmDialog({
+                tone: 'warning',
+                message: t('admin.cms.replace_the_current_page_content_with_this_templ', 'Replace the current page content with this template?'),
+                confirmLabel: t('admin.cms.replace_content', 'Replace content'),
+            })) {
                 return;
             }
         }
@@ -245,8 +250,8 @@ export default function Form({ page, options = {} }) {
                             <Button
                                 type="button"
                                 variant="danger"
-                                onClick={() => {
-                                    if (window.confirm(t('admin.cms.delete_this_page', 'Delete this page?'))) {
+                                onClick={async () => {
+                                    if (await confirmDialog(t('admin.cms.delete_this_page', 'Delete this page?'))) {
                                         router.delete(`/admin/cms/${page.id}`);
                                     }
                                 }}

@@ -5,6 +5,7 @@ namespace App\Domain\Api\Graphql;
 use App\Domain\Checkout\Models\Cart;
 use App\Domain\Checkout\Services\CartService;
 use App\Domain\Checkout\Services\CheckoutService;
+use App\Domain\Checkout\Services\PaymentMethodEligibility;
 use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Settings\CartCheckoutSettings;
 use App\Domain\Settings\CustomerSettings;
@@ -144,12 +145,11 @@ final class GraphqlCheckoutSteps
             throw new UserError('Set shipping method before listing payment methods.');
         }
 
-        return PaymentMethod::query()
-            ->where('is_enabled', true)
-            ->whereNull('seller_id')
-            ->orderBy('position')
-            ->orderBy('id')
-            ->get()
+        // Same eligibility as placing the order (R20).
+        $eligibility = app(PaymentMethodEligibility::class);
+
+        return $eligibility
+            ->eligible($cart, $customer, $eligibility->contextForPayload($cart, $customer, $draft))
             ->map(fn (PaymentMethod $m) => [
                 'id' => (string) $m->id,
                 'code' => $m->code ?? $m->driver ?? (string) $m->id,

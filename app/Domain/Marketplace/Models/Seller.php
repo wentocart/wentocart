@@ -2,6 +2,7 @@
 
 namespace App\Domain\Marketplace\Models;
 
+use App\Casts\SellerHtml;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Localization\Models\Language;
@@ -63,6 +64,7 @@ class Seller extends Model
             'commission_rate' => 'decimal:2',
             'minimum_order_amount' => 'decimal:2',
             'is_active' => 'boolean',
+            'admin_locked' => 'boolean',
             'vacation_enabled' => 'boolean',
             'reviewed_at' => 'datetime',
             'blocked_at' => 'datetime',
@@ -71,6 +73,11 @@ class Seller extends Model
             'health_avg_rating' => 'decimal:2',
             'health_refreshed_at' => 'datetime',
             'is_featured' => 'boolean',
+            'description' => SellerHtml::class,
+            'store_policy' => SellerHtml::class,
+            'shipping_policy' => SellerHtml::class,
+            'return_policy' => SellerHtml::class,
+            'vacation_message' => SellerHtml::class,
         ];
     }
 

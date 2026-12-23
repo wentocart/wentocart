@@ -17,7 +17,7 @@ class ShopSessionIsolationTest extends TestCase
     {
         $this->seed();
         $this->actingAs(Admin::query()->firstOrFail(), 'admin')
-            ->post('/admin/shop/multishop', ['enabled' => 1])
+            ->post('/admin/store/multishop', ['enabled' => 1])
             ->assertRedirect();
 
         $group = StoreGroup::query()->create([
@@ -86,7 +86,7 @@ class ShopSessionIsolationTest extends TestCase
     {
         $this->seed();
         $this->actingAs(Admin::query()->firstOrFail(), 'admin')
-            ->post('/admin/shop/multishop', ['enabled' => 1])
+            ->post('/admin/store/multishop', ['enabled' => 1])
             ->assertRedirect();
 
         $group = StoreGroup::query()->create([

@@ -118,7 +118,7 @@ export default function DocumentForm({ template, types = [], variables = [], lan
         if (!win) {
             return;
         }
-        win.document.write(html || '<p>No content yet.</p>');
+        win.document.write(html || '<p>' + t('admin.settings.no_content_yet', 'No content yet.') + '</p>');
         win.document.close();
     };
 

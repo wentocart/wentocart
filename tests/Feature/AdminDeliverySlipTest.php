@@ -48,9 +48,13 @@ class AdminDeliverySlipTest extends TestCase
 
         $this->get('/admin/orders/'.$order->id.'/delivery-slip/download')
             ->assertOk()
-            ->assertHeader('content-disposition', 'attachment; filename="delivery-slip-DL-VIEW-1.html"')
-            ->assertSee('DELIVERY SLIP #DL-VIEW-1', false)
-            ->assertSee('Wireless Headphones', false);
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="delivery-slip-DL-VIEW-1.pdf"');
+
+        // The download is a PDF; check the document it is rendered from.
+        $html = app(\App\Domain\Order\DeliverySlipDocument::class)->html($order->fresh());
+        $this->assertStringContainsString('DELIVERY SLIP #DL-VIEW-1', $html);
+        $this->assertStringContainsString('Wireless Headphones', $html);
     }
 
     public function test_non_shipped_order_has_no_delivery_slip(): void

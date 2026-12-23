@@ -23,7 +23,7 @@ class AdminGraphqlWave236Test extends TestCase
         $offHtml = (string) $off->getContent();
         $this->assertStringContainsString('Auto-inject', $offHtml);
         $this->assertStringContainsString('OFF', $offHtml);
-        $this->assertStringNotContainsString('requestInterceptor', $offHtml);
+        $this->assertStringNotContainsString('data-storefront-key', $offHtml);
 
         config([
             'wento.api_playground.auto_inject_storefront_key' => true,
@@ -35,7 +35,7 @@ class AdminGraphqlWave236Test extends TestCase
         $onHtml = (string) $on->getContent();
         $this->assertStringContainsString('Auto-inject', $onHtml);
         $this->assertStringContainsString('ON', $onHtml);
-        $this->assertStringContainsString('requestInterceptor', $onHtml);
+        $this->assertStringContainsString('data-storefront-key="pk_storefront_w236_test_key"', $onHtml);
         $this->assertStringContainsString('pk_storefront_w236_test_key', $onHtml);
 
         config(['app.debug' => true]);
@@ -46,22 +46,17 @@ class AdminGraphqlWave236Test extends TestCase
         $this->assertStringContainsString('pk_storefront_w236_test_key', $gqlHtml);
         $this->assertStringContainsString('X-STOREFRONT-KEY', $gqlHtml);
 
-        $shopAlias = $this->postJson('/api/graphql', [
+        // The foreign /api/graphql alias was removed; only the canonical /api/v1/graphql path is served.
+        $this->postJson('/api/graphql', ['query' => '{ __typename }'])->assertNotFound();
+        $shop = $this->postJson('/api/v1/graphql', [
             'query' => '{ __typename }',
         ]);
-        $shopAlias->assertOk();
-        $this->assertSame('Query', (string) $shopAlias->json('data.__typename'));
+        $shop->assertOk();
+        $this->assertSame('Query', (string) $shop->json('data.__typename'));
 
         $landing = $this->getJson('/api/json');
         $landing->assertOk();
-        $highlights = $landing->json('highlights_wento') ?? [];
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, 'auto-inject')),
-            'landing should highlight playground auto-inject'
-        );
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, '/api/graphql')),
-            'landing should highlight GraphQL aliases'
-        );
+        $this->assertStringEndsWith('/api/v1/graphql', (string) $landing->json('surfaces.store.graphql'));
+        $this->assertStringEndsWith('/api/v1/graphiql', (string) $landing->json('surfaces.store.graphiql'));
     }
 }

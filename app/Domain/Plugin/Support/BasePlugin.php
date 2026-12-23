@@ -15,6 +15,15 @@ abstract class BasePlugin
 
     public function boot(): void {}
 
+    /** After a fresh install (tables exist, settings empty). Throw to refuse the install; it is undone. */
+    public function installed(): void {}
+
+    /** Once, on the first request after an update to this version. */
+    public function upgraded(string $fromVersion): void {}
+
+    /** Before uninstall removes this app's tables, settings and stored data. */
+    public function uninstalling(): void {}
+
     /**
      * Declared admin UI. Core renders this with the official kit.
      * Hosted module pages use page documents; apps do not ship Inertia React.
@@ -29,6 +38,14 @@ abstract class BasePlugin
     public function saveSettings(array $values): void
     {
         $this->settings()->fill($values);
+    }
+
+    /**
+     * @param  array<string, scalar|null>  $replace
+     */
+    protected function t(string $key, array $replace = [], ?string $locale = null): string
+    {
+        return $this->ctx->t($key, $replace, $locale);
     }
 
     protected function settings(): PluginSettings
@@ -81,6 +98,11 @@ abstract class BasePlugin
         return $this->ctx->customers();
     }
 
+    protected function customersRead(): ModuleCustomersRead
+    {
+        return $this->ctx->customersRead();
+    }
+
     protected function mail(): ModuleMail
     {
         return $this->ctx->mail();
@@ -94,6 +116,31 @@ abstract class BasePlugin
     protected function orders(): ModuleOrdersWrite
     {
         return $this->ctx->orders();
+    }
+
+    protected function marketplace(): ModuleMarketplace
+    {
+        return $this->ctx->marketplace();
+    }
+
+    /**
+     * Enqueue declared CSS/JS assets on the storefront (requires storefront.assets).
+     *
+     * @param  array{css?: list<string>, js?: list<string>}  $assets
+     */
+    protected function storefrontAssets(array $assets): void
+    {
+        ModuleBuses::addStorefrontAssets($this->ctx->manifest(), $assets);
+    }
+
+    /**
+     * Load CSS/JS from assets/ on every admin page (requires admin.assets.global, certified apps only).
+     *
+     * @param  array{css?: list<string>, js?: list<string>}  $assets
+     */
+    protected function adminAssets(array $assets): void
+    {
+        ModuleBuses::addAdminAssets($this->ctx->manifest(), $assets);
     }
 
     protected function pdf(): ModulePdf

@@ -304,10 +304,16 @@ class SupplierService
 
     protected function storeLogo(Supplier $supplier, UploadedFile $file): string
     {
-        $dir = 'suppliers/'.$supplier->id;
-        $name = 'logo-'.Str::lower(Str::random(8)).'.'.$file->getClientOriginalExtension();
-
-        return $file->storeAs($dir, $name, \App\Domain\Settings\ObjectStorageSettings::diskName());
+        // Security: raster images only, extension derived from the sniffed MIME type
+        // (never the client name), so a polyglot cannot be served from /storage as HTML.
+        return \App\Domain\Security\RasterImageUpload::storeRandomName(
+            $file,
+            'suppliers/'.$supplier->id,
+            \App\Domain\Settings\ObjectStorageSettings::diskName(),
+            'logo',
+            (int) config('wento.upload.max_image_kb', 2048),
+            'logo',
+        );
     }
 
     protected function copyPublicFile(?string $path, int $supplierId): ?string
@@ -317,7 +323,11 @@ class SupplierService
             return null;
         }
 
-        $ext = pathinfo($path, PATHINFO_EXTENSION);
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        // Security: never duplicate a legacy logo stored under a non-image extension.
+        if (! in_array($ext, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true)) {
+            return null;
+        }
         $dest = 'suppliers/'.$supplierId.'/logo-'.Str::lower(Str::random(8)).($ext ? '.'.$ext : '');
         $disk->copy($path, $dest);
 

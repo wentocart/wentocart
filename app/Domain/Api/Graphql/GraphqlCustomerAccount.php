@@ -60,7 +60,7 @@ final class GraphqlCustomerAccount
                 $messages = collect($e->errors())->flatten()->filter()->values()->all();
                 throw new UserError($messages[0] ?? 'Password change failed.');
             }
-            $user->forceFill(['password' => $password])->save();
+            $user->forceFill(['password' => $password, 'remember_token' => \Illuminate\Support\Str::random(60)])->save();
             SessionRevoker::revokeOthers('customer', $user->id);
         }
 
@@ -71,8 +71,29 @@ final class GraphqlCustomerAccount
         if (array_key_exists('lastName', $args) && $args['lastName'] !== null) {
             $payload['last_name'] = trim((string) $args['lastName']);
         }
+        $phoneProofNeeded = null;
         if (array_key_exists('phone', $args) && $args['phone'] !== null) {
-            $payload['phone'] = trim((string) $args['phone']) ?: null;
+            $phone = trim((string) $args['phone']) ?: null;
+            if ($phone !== null && CustomerSettings::mobileLoginEnabled()) {
+                // Security: with mobile sign-in on, the phone is a login identifier. Same rule
+                // as /api/v1/account/profile: canonical, unique, and proven by an SMS code.
+                $phone = CustomerSettings::canonicalPhone($phone);
+                if ($phone === null) {
+                    throw new UserError('Enter a valid mobile number with country code (e.g. +15551234567).');
+                }
+                if ($phone !== (string) ($user->phone ?? '')) {
+                    $taken = Customer::query()
+                        ->where('store_id', $user->store_id)
+                        ->where('phone', $phone)
+                        ->where('id', '!=', $user->id)
+                        ->exists();
+                    if ($taken) {
+                        throw new UserError('The phone has already been taken.');
+                    }
+                    $phoneProofNeeded = $phone;
+                }
+            }
+            $payload['phone'] = $phone;
         }
         if (array_key_exists('gender', $args) && $args['gender'] !== null) {
             $gender = strtolower(trim((string) $args['gender']));
@@ -101,6 +122,12 @@ final class GraphqlCustomerAccount
             if ($exists) {
                 throw new UserError('The email has already been taken.');
             }
+            // Security: changing the sign-in email needs the current password, so a stolen
+            // session or a cross-site request cannot move the account to another inbox.
+            if ($email !== strtolower((string) $user->email)
+                && ! Hash::check((string) ($args['currentPassword'] ?? ''), (string) $user->password)) {
+                throw new UserError('Enter your current password to change your email.');
+            }
             $payload['email'] = $email;
         }
         if (array_key_exists('subscribedToNewsLetter', $args) && $args['subscribedToNewsLetter'] !== null) {
@@ -119,6 +146,11 @@ final class GraphqlCustomerAccount
             } else {
                 NewsletterSubscriber::query()->where('email', $email)->update(['is_subscribed' => false]);
             }
+        }
+
+        if ($phoneProofNeeded !== null
+            && app(\App\Domain\Auth\SmsOtp::class)->consumeProof((string) ($args['phoneToken'] ?? ''), 'profile') !== $phoneProofNeeded) {
+            throw new UserError('Verify your new mobile number with the SMS code first.');
         }
 
         if ($payload !== []) {

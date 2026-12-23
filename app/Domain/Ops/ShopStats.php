@@ -108,10 +108,14 @@ class ShopStats
         });
     }
 
-    private static function statTrend(float|int $current, float|int $previous): float
+    /**
+     * Percent change against the previous 30 days, or null when there is no previous-period data
+     * (a new shop). The admin KPI cards hide the badge for null instead of showing 100% or 0.0%.
+     */
+    private static function statTrend(float|int $current, float|int $previous): ?float
     {
         if ($previous <= 0) {
-            return $current > 0 ? 100.0 : 0.0;
+            return null;
         }
 
         return round((($current - $previous) / $previous) * 100, 1);

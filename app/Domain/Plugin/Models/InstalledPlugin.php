@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'type', 'capabilities', 'hooks', 'is_bundled', 'is_enabled', 'path', 'checksum',
     'health_status', 'last_error',
 ])]
+#[\Illuminate\Database\Eloquent\Attributes\ObservedBy([\App\Domain\Plugin\InstalledPluginObserver::class])]
 class InstalledPlugin extends Model
 {
     protected $table = 'plugins';

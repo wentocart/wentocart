@@ -14,6 +14,7 @@ import {
     ui,
     cx,
 } from '../../../ui';
+import { t } from '../../../ui';
 
 export function itemsSubtotal(items) {
     return items.reduce((sum, item) => (
@@ -156,7 +157,7 @@ export default function ComponentItemsTab({
                                 className={ui.filterSearchInput}
                                 type="text"
                                 value={query}
-                                placeholder="Search by name or SKU"
+                                placeholder={t('admin.products.search_by_name_or_sku', 'Search by name or SKU')}
                                 onChange={(e) => setQuery(e.target.value)}
                             />
                         </div>
@@ -184,22 +185,22 @@ export default function ComponentItemsTab({
 
             <section className={ui.sectionCard}>
                 {items.length === 0 ? (
-                    <p className={ui.empty}>No products added yet.</p>
+                    <p className={ui.empty}>{t('admin.products.no_products_added_yet', 'No products added yet.')}</p>
                 ) : (
                     <div className={ui.tableWrap}>
                         <Table>
                             <THead>
                                 <tr>
                                     <Th></Th>
-                                    <Th>Product</Th>
+                                    <Th>{t('admin.common.product', 'Product')}</Th>
                                     <Th>SKU</Th>
-                                    <Th>Price</Th>
-                                    <Th>Stock</Th>
-                                    <Th>Qty</Th>
-                                    {isBundle ? <Th>Required</Th> : <Th>Customer qty</Th>}
-                                    <Th>Default</Th>
-                                    {isBundle && bundleType === 'configurable' ? <Th>Group</Th> : null}
-                                    <Th>Status</Th>
+                                    <Th>{t('admin.orders.price', 'Price')}</Th>
+                                    <Th>{t('admin.purchase_orders.stock', 'Stock')}</Th>
+                                    <Th>{t('admin.common.qty', 'Qty')}</Th>
+                                    {isBundle ? <Th>{t('admin.email.required', 'Required')}</Th> : <Th>{t('admin.products.customer_qty', 'Customer qty')}</Th>}
+                                    <Th>{t('admin.shell.store_group_fallback', 'Default')}</Th>
+                                    {isBundle && bundleType === 'configurable' ? <Th>{t('admin.shell.store_group', 'Group')}</Th> : null}
+                                    <Th>{t('admin.common.status', 'Status')}</Th>
                                     <Th></Th>
                                 </tr>
                             </THead>
@@ -232,7 +233,7 @@ export default function ComponentItemsTab({
                                                 <button
                                                     type="button"
                                                     className={ui.dragHandle}
-                                                    title="Drag to reorder"
+                                                    title={t('admin.common.drag_to_reorder', 'Drag to reorder')}
                                                     aria-label={`Reorder ${item.name}`}
                                                     draggable
                                                     onDragStart={(e) => {
@@ -288,7 +289,7 @@ export default function ComponentItemsTab({
                                         {isBundle ? (
                                             <Td>
                                                 <Checkbox
-                                                    label="Required"
+                                                    label={t('admin.email.required', 'Required')}
                                                     checked={item.is_required !== false}
                                                     onChange={(e) => patch(item.id, {
                                                         is_required: e.target.checked,
@@ -299,7 +300,7 @@ export default function ComponentItemsTab({
                                         ) : (
                                             <Td>
                                                 <Checkbox
-                                                    label="Editable"
+                                                    label={t('admin.products.editable', 'Editable')}
                                                     checked={!!item.qty_editable}
                                                     onChange={(e) => patch(item.id, { qty_editable: e.target.checked })}
                                                 />
@@ -318,7 +319,7 @@ export default function ComponentItemsTab({
                                                     compact
                                                     className="w-28"
                                                     value={item.option_group || ''}
-                                                    placeholder="e.g. Keyboard"
+                                                    placeholder={t('admin.products.e_g_keyboard', 'e.g. Keyboard')}
                                                     onChange={(e) => patch(item.id, { option_group: e.target.value })}
                                                 />
                                             </Td>

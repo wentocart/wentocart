@@ -23,6 +23,10 @@ Schedule::command('wento:price-alerts-tick')->daily();
 Schedule::command('wento:marketplace-release-earnings')->hourly();
 Schedule::command('wento:marketplace-subscription-tick')->daily();
 Schedule::command('wento:webhooks-tick')->everyMinute();
+// Shared hosts run no queue worker: on a database queue the scheduler works it (extension jobs, search reindex).
+if (config('queue.default') === 'database') {
+    Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=3')->everyMinute()->withoutOverlapping();
+}
 Schedule::command('wento:health-schedule')->daily();
 Schedule::command('wento:prune-admin-api-audits')->daily();
 Schedule::command('wento:maintain-storefront-keys --all')->daily()->at('02:15');

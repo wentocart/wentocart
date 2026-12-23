@@ -185,6 +185,7 @@ class DiscountRule extends Model
             $amount = min($amount, $max);
         }
 
-        return max(0, $amount);
+        // Security: a discount never exceeds what it applies to (e.g. a 1000% seller deal).
+        return max(0, min($amount, round($base, 2)));
     }
 }

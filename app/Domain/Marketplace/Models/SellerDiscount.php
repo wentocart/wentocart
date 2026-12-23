@@ -19,6 +19,7 @@ class SellerDiscount extends Model
             'value' => 'decimal:2',
             'min_cart' => 'decimal:2',
             'is_enabled' => 'boolean',
+            'admin_locked' => 'boolean',
             'starts_at' => 'datetime',
             'expires_at' => 'datetime',
         ];

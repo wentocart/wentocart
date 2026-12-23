@@ -12,6 +12,9 @@
 RewriteBase /
 # WENTO-DENY-SENSITIVE
 # Published theme/plugin folders must never leak sourcemaps, dotfiles, or scripts.
+# Apple Pay domain file: served by the shop (Payments page) unless a real file exists.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^\.well-known/apple-developer-merchantid-domain-association$ index.php [L]
 RewriteRule ^\.well-known/ - [L]
 RewriteRule (^|/)\. - [F,L]
 RewriteRule \.map$ - [F,L]

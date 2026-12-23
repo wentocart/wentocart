@@ -5,12 +5,6 @@
     "description": "Open-source self-hosted commerce platform (Laravel + React), OSL-3.0.",
     "keywords": ["commerce", "ecommerce", "laravel", "headless", "osl-3.0"],
     "license": "OSL-3.0",
-    "homepage": "https://wentocart.com",
-    "support": {
-        "issues": "https://github.com/wentocart/wentocart/issues",
-        "docs": "https://wentocart.com/documentation",
-        "email": "info@wentocart.com"
-    },
     "require": {
         "php": "^8.3",
         "dompdf/dompdf": "^3.1",
@@ -81,8 +75,7 @@
         ],
         "post-create-project-cmd": [
             "@php artisan key:generate --ansi",
-            "@php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\"",
-            "@php artisan migrate --graceful --ansi"
+            "@php -r \"echo PHP_EOL.'Next: run php artisan wento:install, or open /install in your browser.'.PHP_EOL;\""
         ],
         "pre-package-uninstall": [
             "Illuminate\\Foundation\\ComposerScripts::prePackageUninstall"

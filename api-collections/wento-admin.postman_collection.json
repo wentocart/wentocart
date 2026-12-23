@@ -1,0 +1,166 @@
+{
+  "info": {
+    "name": "WentoCart Admin API",
+    "description": "Compat-parity admin REST + GraphQL under /api/v1/admin. Set integration_token (id|token) in the environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{integration_token}}", "type": "string" }]
+  },
+  "item": [
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Dashboard stats",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/dashboard/stats"
+          }
+        },
+        {
+          "name": "Menu",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/menu"
+          }
+        },
+        {
+          "name": "Profile",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/profile"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integrations",
+      "item": [
+        {
+          "name": "List integrations",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/settings/integrations"
+          }
+        },
+        {
+          "name": "Integration history",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/settings/integrations/history"
+          }
+        },
+        {
+          "name": "Storefront keys",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/settings/storefront-keys"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Create Order",
+      "item": [
+        {
+          "name": "Slim products search",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/products?per_page=10"
+          }
+        },
+        {
+          "name": "Create draft cart",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/console/customers/1/order-composer/drafts"
+          }
+        },
+        {
+          "name": "Place order",
+          "request": {
+            "method": "POST",
+            "url": "{{base_url}}/api/v1/console/orders/place/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reporting",
+      "item": [
+        {
+          "name": "Reporting stats",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/reporting/stats"
+          }
+        },
+        {
+          "name": "Sales reporting",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/metrics/sales"
+          }
+        }
+      ]
+    },
+    {
+      "name": "RMA",
+      "item": [
+        {
+          "name": "RMA requests",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/rma/requests"
+          }
+        },
+        {
+          "name": "RMA reasons",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/rma/reasons"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Admin dashboard query",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{integration_token}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ dashboard { type } }",
+                "variables": ""
+              }
+            },
+            "url": "{{base_url}}/api/v1/console/graphql"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Docs",
+      "item": [
+        {
+          "name": "OpenAPI JSON",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/console/docs"
+          }
+        }
+      ]
+    }
+  ]
+}

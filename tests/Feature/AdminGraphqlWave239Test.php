@@ -76,10 +76,7 @@ class AdminGraphqlWave239Test extends TestCase
 
         $landing = $this->getJson('/api/json');
         $landing->assertOk();
-        $highlights = $landing->json('highlights_wento') ?? [];
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, 'manage-storefront-keys')),
-            'landing should highlight manage-storefront-keys'
-        );
+        // The long feature highlight list was replaced by a short one; the landing still links storefront key management.
+        $this->assertStringEndsWith('/api/v1/console/settings/storefront-keys', (string) $landing->json('surfaces.console.storefront_keys'));
     }
 }

@@ -27,16 +27,16 @@ function defaultHeroLayoutColumns() {
         1: [{
             width_hint: 'full',
             slides: [
-                slide('layout-1/slide-1.png', 'Insulated bottles for desk and travel'),
-                slide('layout-1/slide-2.png', 'Smooth-writing pens in three colors'),
-                slide('layout-1/slide-3.png', 'Discover premium fragrance today'),
+                slide('layout-1/slide-1.webp', 'Insulated bottles for desk and travel'),
+                slide('layout-1/slide-2.webp', 'Smooth-writing pens in three colors'),
+                slide('layout-1/slide-3.webp', 'Discover premium fragrance today'),
             ],
         }],
         2: [
             {
                 width_hint: 'main',
                 slides: [
-                    slide('layout-2/a-1.png', 'Insulated bottles for desk and travel'),
+                    slide('layout-2/a-1.webp', 'Insulated bottles for desk and travel'),
                     slide('layout-2/a-2.jpg', 'Smooth-writing pens in three colors'),
                     slide('layout-2/a-3.jpg', 'Bleu Élégance eau de parfum'),
                 ],

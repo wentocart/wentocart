@@ -8,6 +8,7 @@ use App\Domain\Marketplace\Models\SellerOrder;
 use App\Domain\Marketplace\Models\SellerProduct;
 use App\Domain\Marketplace\Models\SellerReturn;
 use App\Domain\Marketplace\Models\SellerWithdrawal;
+use App\Domain\Order\InvoiceDocument;
 use App\Domain\Order\Models\Order;
 use App\Domain\Settings\Models\EmailEventSetting;
 use App\Domain\Settings\Models\EmailLog;
@@ -59,7 +60,8 @@ class ShopMailer
             : null;
         $localized = TemplateContentLocales::resolveEmail($template, $locale);
         $subject = EmailTemplate::replaceVars($localized['subject'], $vars);
-        $body = EmailTemplate::replaceVars($localized['body'], $vars);
+        // Security: values are customer/order data; escape them into the HTML body.
+        $body = EmailTemplate::replaceVarsHtml($localized['body'], $vars);
 
         $this->prepareMailer();
         $storeId = app(StoreContext::class)->id();
@@ -151,21 +153,21 @@ class ShopMailer
     public function orderCreated(Order $order): void
     {
         $vars = $this->orderVars($order);
-        if (\App\Domain\Settings\OrderSettings::emailCustomerConfirmation()) {
+        if (OrderSettings::emailCustomerConfirmation()) {
             $this->sendRecipient(MailEvents::ORDER_CREATED, 'customer', $vars, $order->email);
         }
-        if (\App\Domain\Settings\OrderSettings::emailAdminNewOrder()) {
-            foreach (\App\Domain\Settings\OrderSettings::adminNewOrderEmails() as $email) {
+        if (OrderSettings::emailAdminNewOrder()) {
+            foreach (OrderSettings::adminNewOrderEmails() as $email) {
                 $this->sendRecipient(MailEvents::ORDER_CREATED, 'admin', $vars, $email);
             }
         }
-        app(\App\Domain\Order\InvoiceDocument::class)->maybeEmail($order, $this);
+        app(InvoiceDocument::class)->maybeEmail($order, $this);
     }
 
     public function orderPaid(Order $order): void
     {
         $this->sendEvent(MailEvents::ORDER_PAID, $this->orderVars($order), $order->email);
-        app(\App\Domain\Order\InvoiceDocument::class)->maybeEmail($order, $this);
+        app(InvoiceDocument::class)->maybeEmail($order, $this);
     }
 
     public function cartAbandoned(string $email, string $name, string $cartUrl): void
@@ -572,6 +574,18 @@ class ShopMailer
             'sku' => $sku,
             'qty' => $qty,
             'threshold' => $threshold,
+            'admin_url' => $adminUrl,
+        ], $this->adminEmail());
+    }
+
+    public function storeHealthAlert(string $headline, int $score, string $previousScore, string $summary, string $adminUrl): void
+    {
+        MailEvents::ensure();
+        $this->sendRecipient(MailEvents::STORE_HEALTH_ALERT, 'admin', [
+            'headline' => $headline,
+            'score' => (string) $score,
+            'previous_score' => $previousScore,
+            'summary' => $summary,
             'admin_url' => $adminUrl,
         ], $this->adminEmail());
     }

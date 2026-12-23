@@ -140,8 +140,9 @@ final class ApacheHtaccess
 
         $existing = is_file($rootFile) ? (string) file_get_contents($rootFile) : '';
         $bridge = self::extractPhpCgiBridge($existing);
-        file_put_contents($rootFile, $bridge.self::rootContents($base));
+        file_put_contents($rootFile, self::appendDenyFiles($bridge.self::rootContents($base)));
         file_put_contents($storageFile, self::storageContents());
+        self::writeDirectoryDenies($root);
 
         if (is_file($publicFile)) {
             $publicBody = self::withRewriteBase((string) file_get_contents($publicFile), $publicBase);
@@ -188,6 +189,14 @@ final class ApacheHtaccess
                 file_put_contents($publicFile, self::injectPublicDeny($publicBody));
                 $changed = true;
             }
+        }
+
+        if (is_file($rootFile) && ! str_contains((string) file_get_contents($rootFile), 'WENTO-DENY-FILES')) {
+            file_put_contents($rootFile, self::appendDenyFiles((string) file_get_contents($rootFile)));
+            $changed = true;
+        }
+        if (self::writeDirectoryDenies($root)) {
+            $changed = true;
         }
 
         if (is_file($rootFile) && ! str_contains((string) file_get_contents($rootFile), 'WENTO-STATIC-CACHE')) {
@@ -315,6 +324,79 @@ HTACCESS
 HTACCESS;
     }
 
+    /**
+     * Folders that are never served when the shop is installed with the project root as the
+     * web root. Each gets a "deny all" .htaccess that works without mod_rewrite.
+     */
+    public const DENY_DIRS = [
+        'app', 'bootstrap', 'config', 'database', 'routes', 'resources', 'scripts', 'tests',
+        'docs', 'docker', 'extensions', 'plugin-packs', 'storefront', 'node_modules', 'vendor',
+        'storage/logs', 'storage/framework',
+    ];
+
+    /**
+     * Security: the rewrite rules that hide .env, logs and source only run when mod_rewrite
+     * is loaded. This block needs only mod_authz_core (always on in Apache 2.4).
+     */
+    public static function denyFilesBlock(): string
+    {
+        return <<<'HTACCESS'
+# WENTO-DENY-FILES: secrets and source stay private even without mod_rewrite.
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.|\.(env|sql|sqlite|log|map|lock|bak|dist|md|neon|yml|yaml)$|^(artisan|composer\.json|package\.json|phpunit\.xml|vite\.config\.js|install\.sh|Install\.vbs)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+
+HTACCESS;
+    }
+
+    public static function appendDenyFiles(string $htaccess): string
+    {
+        if (str_contains($htaccess, 'WENTO-DENY-FILES')) {
+            return $htaccess;
+        }
+
+        return self::denyFilesBlock().ltrim($htaccess);
+    }
+
+    public static function directoryDenyContents(): string
+    {
+        return <<<'HTACCESS'
+# WENTO-DENY-DIR: this folder is never served over HTTP (works without mod_rewrite).
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>
+
+HTACCESS;
+    }
+
+    /**
+     * Write the deny file into each private folder that exists and has no .htaccess of its own.
+     *
+     * @return bool True when a file was written.
+     */
+    public static function writeDirectoryDenies(string $root): bool
+    {
+        $written = false;
+        foreach (self::DENY_DIRS as $dir) {
+            $path = rtrim($root, '/\\').DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $dir);
+            $file = $path.DIRECTORY_SEPARATOR.'.htaccess';
+            if (! is_dir($path) || is_file($file)) {
+                continue;
+            }
+            if (@file_put_contents($file, self::directoryDenyContents()) !== false) {
+                $written = true;
+            }
+        }
+
+        return $written;
+    }
+
     public static function appendStaticCache(string $htaccess): string
     {
         if (str_contains($htaccess, 'WENTO-STATIC-CACHE')) {
@@ -335,6 +417,9 @@ HTACCESS;
         return <<<'HTACCESS'
 # WENTO-DENY-SENSITIVE
 # Published theme/plugin folders must never leak sourcemaps, dotfiles, or scripts.
+# Apple Pay domain file: served by the shop (Payments page) unless a real file exists.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^\.well-known/apple-developer-merchantid-domain-association$ index.php [L]
 RewriteRule ^\.well-known/ - [L]
 RewriteRule (^|/)\. - [F,L]
 RewriteRule \.map$ - [F,L]
@@ -347,6 +432,12 @@ HTACCESS;
     public static function injectPublicDeny(string $htaccess): string
     {
         if (str_contains($htaccess, 'WENTO-DENY-SENSITIVE')) {
+            // Older blocks predate the Apple Pay domain file rule: add it in front of the .well-known pass-through.
+            if (! str_contains($htaccess, 'apple-developer-merchantid-domain-association')) {
+                $rule = "RewriteCond %{REQUEST_FILENAME} !-f\nRewriteRule ^\\.well-known/apple-developer-merchantid-domain-association$ index.php [L]\n";
+                $htaccess = preg_replace('/^RewriteRule \^\\\\\.well-known\/ - \[L\]$/m', $rule.'$0', $htaccess, 1) ?? $htaccess;
+            }
+
             return $htaccess;
         }
 

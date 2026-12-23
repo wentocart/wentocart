@@ -33,6 +33,17 @@ final class CsvSafe
     }
 
     /**
+     * Drop-in for PHP's fputcsv() (same quoting rules) with every cell passed through cell().
+     *
+     * @param  resource  $handle
+     * @param  list<mixed>|array<string, mixed>  $row
+     */
+    public static function fputcsv($handle, array $row, string $separator = ',', string $enclosure = '"', string $escape = '\\', string $eol = "\n"): int|false
+    {
+        return \fputcsv($handle, self::row($row), $separator, $enclosure, $escape, $eol);
+    }
+
+    /**
      * @param  resource  $handle
      * @param  list<mixed>|array<string, mixed>  $row
      */

@@ -100,7 +100,8 @@ class InstallHelperTest extends TestCase
         $this->assertStringContainsString('setup_spawn_helper_listen($shopPort, 8)', $worker);
         $this->assertStringContainsString('setup_spawn_helper_listen($shopPort, 15)', $worker);
         $this->assertStringNotContainsString('opening the installer Port instead', $worker);
-        $this->assertStringContainsString('AdminPath::segment()', $worker);
+        // The status file is served without a session: it must not carry the admin address.
+        $this->assertStringNotContainsString("'admin_url'", $worker);
         $this->assertStringNotContainsString("'/console/login'", $worker);
     }
 

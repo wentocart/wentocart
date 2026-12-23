@@ -2,12 +2,16 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Domain\Api\Graphql\AdminGraphqlFieldPermissions;
 use App\Domain\Api\Graphql\AdminSchema;
 use App\Domain\Api\Graphql\GraphqlSecurityRules;
 use App\Domain\Api\Graphql\GraphqlTiming;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use GraphQL\Error\DebugFlag;
+use GraphQL\Error\SyntaxError;
 use GraphQL\GraphQL;
+use GraphQL\Language\Parser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
@@ -46,6 +50,10 @@ class AdminGraphqlController extends Controller
         if ($sizeError = GraphqlSecurityRules::assertQuerySize($query)) {
             return GraphqlTiming::withHeaders(response()->json(['errors' => [['message' => $sizeError]]], 400), $started);
         }
+        if ($methodError = GraphqlSecurityRules::assertNoMutationOverGet($request, $query)) {
+            return GraphqlTiming::withHeaders(response()->json(['errors' => [['message' => $methodError]]], 405)
+                ->header('Allow', 'POST'), $started);
+        }
 
         $variables = $request->input('variables', $request->json('variables'));
         if (! is_array($variables)) {
@@ -55,9 +63,29 @@ class AdminGraphqlController extends Controller
         $opName = is_string($operation) ? $operation : null;
 
         try {
+            // Security: every root field needs the same permission as its admin screen.
+            try {
+                $document = Parser::parse($query);
+            } catch (SyntaxError) {
+                // Let the executor report the syntax error in the usual GraphQL shape.
+                $document = $query;
+            }
+            $admin = Auth::guard('admin')->user();
+            if ($admin instanceof Admin && ! is_string($document)
+                && ($denied = AdminGraphqlFieldPermissions::firstDenied($admin, $document, $opName)) !== null) {
+                return GraphqlTiming::withHeaders(response()->json([
+                    'errors' => [[
+                        'message' => 'You do not have permission to perform this action.',
+                        'path' => [$denied],
+                        'extensions' => ['code' => 'FORBIDDEN'],
+                    ]],
+                    'data' => null,
+                ], 403), $started, $opName);
+            }
+
             $result = GraphQL::executeQuery(
                 AdminSchema::build(),
-                $query,
+                $document,
                 null,
                 null,
                 $variables,

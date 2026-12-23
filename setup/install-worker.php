@@ -66,6 +66,9 @@ if (! is_file($jobPath)) {
 
 /** @var array<string, mixed> $input */
 $input = json_decode((string) file_get_contents($jobPath), true);
+// The job holds the admin and database passwords. Keep them in memory only:
+// a retry posts the form again and writes a fresh job.
+@unlink($jobPath);
 if (! is_array($input)) {
     setup_write_install_status([
         'running' => false,
@@ -281,7 +284,6 @@ try {
         'ok' => true,
         'error' => null,
         'shop_url' => $open.'/',
-        'admin_url' => $open.'/'.App\Domain\Security\AdminPath::segment().'/login',
         'redirect' => $open.'/installed',
         'store_name' => $input['store_name'] ?? '',
     ]);

@@ -65,6 +65,93 @@ class TaxEngine
     }
 
     /**
+     * Resolve tax rate checking per-seller nexus/tax overrides first, then global TaxEngine rules.
+     *
+     * @return array{rate: float, rule_id: ?int, rate_id: ?int, zone_id: ?int, name: ?string, seller_rule_id?: int, vat_registration?: ?string}
+     */
+    public function resolveForSeller(
+        ?int $sellerId,
+        ?int $taxClassId,
+        ?string $countryCode = null,
+        ?string $regionCode = null,
+        ?Customer $customer = null,
+    ): array {
+        if ($sellerId && $sellerId > 0 && ! $this->customerIsExempt($customer) && $countryCode) {
+            if (\Illuminate\Support\Facades\Schema::hasTable('seller_tax_rules')) {
+                $cc = strtoupper(trim($countryCode));
+                $rc = $regionCode ? strtoupper(trim($regionCode)) : null;
+
+                $sellerRule = \App\Domain\Marketplace\Models\SellerTaxRule::query()
+                    ->where('seller_id', $sellerId)
+                    ->where('is_enabled', true)
+                    ->where('country_code', $cc)
+                    ->when($taxClassId, fn ($q) => $q->where(function ($inner) use ($taxClassId) {
+                        $inner->whereNull('tax_class_id')->orWhere('tax_class_id', $taxClassId);
+                    }))
+                    ->where(function ($q) use ($rc) {
+                        $q->whereNull('region_code');
+                        if ($rc !== null && $rc !== '') {
+                            $q->orWhere('region_code', $rc);
+                        }
+                    })
+                    ->orderByRaw('region_code IS NULL ASC')
+                    ->orderByDesc('priority')
+                    ->first();
+
+                if ($sellerRule) {
+                    return [
+                        'rate' => (float) $sellerRule->rate,
+                        'rule_id' => null,
+                        'rate_id' => null,
+                        'zone_id' => null,
+                        'name' => $sellerRule->name,
+                        'seller_rule_id' => (int) $sellerRule->id,
+                        'vat_registration' => $sellerRule->vat_registration,
+                    ];
+                }
+            }
+        }
+
+        return $this->resolve($taxClassId, $countryCode, $regionCode, $customer);
+    }
+
+    /**
+     * Resolve tax and pass through HookCatalog::FILTER_TAX_CALCULATE for Avalara / TaxJar / EU VAT extensions.
+     *
+     * @param  array<string, mixed>  $extraContext
+     * @return array{rate: float, rule_id: ?int, rate_id: ?int, zone_id: ?int, name: ?string}
+     */
+    public function resolveWithExternalProviders(
+        ?int $taxClassId,
+        ?string $countryCode = null,
+        ?string $regionCode = null,
+        ?Customer $customer = null,
+        ?int $sellerId = null,
+        array $extraContext = [],
+    ): array {
+        $resolved = $sellerId
+            ? $this->resolveForSeller($sellerId, $taxClassId, $countryCode, $regionCode, $customer)
+            : $this->resolve($taxClassId, $countryCode, $regionCode, $customer);
+
+        $filtered = \App\Support\Hooks\HookManager::fire(\App\Domain\Plugin\HookCatalog::FILTER_TAX_CALCULATE, array_merge($resolved, [
+            'tax_class_id' => $taxClassId,
+            'country_code' => $countryCode,
+            'region_code' => $regionCode,
+            'seller_id' => $sellerId,
+            'customer_id' => $customer?->id,
+        ], $extraContext));
+
+        if (isset($filtered['rate']) && is_numeric($filtered['rate'])) {
+            $resolved['rate'] = max(0.0, (float) $filtered['rate']);
+        }
+        if (! empty($filtered['name']) && is_string($filtered['name'])) {
+            $resolved['name'] = $filtered['name'];
+        }
+
+        return $resolved;
+    }
+
+    /**
      * Every matching rule for a class/geo, lowest priority first so compound layers stack.
      *
      * @return list<array{rate: float, rule_id: ?int, rate_id: ?int, zone_id: ?int, name: ?string, is_compound: bool}>

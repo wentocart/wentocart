@@ -224,7 +224,7 @@ class AheadOfIncumbentsTest extends TestCase
         $product = Product::query()->where('sku', 'DEMO-001')->firstOrFail();
         $start = (int) $product->stock_qty;
         $this->actingAs($customer, 'customer');
-        $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
+        $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 2])->assertOk();
         $payment = PaymentMethod::query()->where('code', '!=', 'invoice')->firstOrFail();
         $shipping = ShippingMethod::query()->firstOrFail();
         $this->postJson('/api/v1/checkout', [
@@ -239,11 +239,16 @@ class AheadOfIncumbentsTest extends TestCase
         app(LoyaltyService::class)->earn($customer, $order);
         $this->assertGreaterThan(0, app(LoyaltyService::class)->balance($customer));
 
+        // Refunds go by product lines since 1.1.0: refund and restock one of the two units.
+        $line = $order->items()->firstOrFail();
         $this->actingAs(Admin::query()->first(), 'admin')
-            ->post('/admin/orders/'.$order->id.'/refund', ['amount' => 10, 'restock' => 1])
+            ->post('/admin/orders/'.$order->id.'/refund', [
+                'items' => [['order_item_id' => $line->id, 'qty' => 1]],
+                'restock' => 1,
+            ])
             ->assertRedirect();
         $this->assertSame('partially_refunded', $order->fresh()->payment_status);
-        $this->assertSame($start, (int) $product->fresh()->stock_qty);
+        $this->assertSame($start - 1, (int) $product->fresh()->stock_qty);
 
         $this->post('/admin/orders/'.$order->id.'/comments', [
             'body' => 'Packed separately',

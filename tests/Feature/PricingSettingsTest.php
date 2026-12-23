@@ -40,6 +40,7 @@ class PricingSettingsTest extends TestCase
             'zero_price' => 'contact',
             'sale_enabled' => 0,
             'compare_at_enabled' => 0,
+            'omnibus_enabled' => 0,
             'shipping_tax' => 0,
         ])->assertRedirect();
 

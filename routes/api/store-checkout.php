@@ -27,6 +27,8 @@ use App\Http\Controllers\Api\V1\StorefrontAiController;
     Route::match(['get', 'post'], '/cart/recover', [CheckoutController::class, 'recover'])->middleware('throttle:30,1');
     Route::get('/wishlist/shared/{token}', [ShopController::class, 'sharedWishlist'])->middleware('throttle:30,1');
     Route::post('/checkout', [CheckoutController::class, 'place'])->middleware('throttle:30,1');
+    Route::post('/checkout/express-quote', [CheckoutController::class, 'expressQuote'])->middleware('throttle:60,1');
+    Route::post('/checkout/express', [CheckoutController::class, 'expressPlace'])->middleware('throttle:20,1');
     Route::post('/checkout/finalize', [CheckoutController::class, 'finalize'])->middleware('throttle:10,1');
     Route::get('/checkout/thanks/{number}', [CheckoutController::class, 'thanks'])->middleware('throttle:30,1');
     Route::post('/orders/lookup', [CheckoutController::class, 'lookup'])->middleware('throttle:8,10,guest-order-lookup');

@@ -14,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'label', 'first_name', 'last_name', 'phone', 'company', 'tax_id', 'line1', 'line2',
     'city', 'state', 'postal_code', 'country_code', 'is_default_billing', 'is_default_shipping',
 ])]
-#[ObservedBy([EntityObserver::class])]
+#[ObservedBy([\App\Domain\Plugin\ExtensionActionObserver::class, EntityObserver::class])]
 class CustomerAddress extends Model
 {
     use ShopLookupAssigned;

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Domain\Api\Graphql\ShopSchema;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\Services\CustomerAnonymizer;
+use App\Domain\Plugin\Support\ModuleBuses;
 use App\Domain\Security\CustomerPassword;
 use App\Domain\Settings\CustomerSettings;
 use App\Domain\Store\StoreContext;
@@ -12,7 +13,6 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 
 /**
@@ -22,13 +22,6 @@ class ShopCustomerAuthController extends Controller
 {
     public function login(Request $request): JsonResponse
     {
-        if (! CustomerSettings::loginEmailPassword()) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Email and password sign-in is turned off.',
-            ], 403);
-        }
-
         $email = strtolower(trim((string) $request->input('email', '')));
         $password = (string) $request->input('password', '');
         if ($email === '' || $password === '') {
@@ -38,45 +31,34 @@ class ShopCustomerAuthController extends Controller
             ], 400);
         }
 
-        $key = 'shop-login:'.$request->ip().'|'.$email;
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            return response()->json(['success' => false, 'message' => 'Too many login attempts.'], 429);
-        }
-
-        $customer = Customer::query()
-            ->inCurrentShop()
-            ->where('email', $email)
-            ->first();
-
-        if (! $customer || ! Hash::check($password, (string) $customer->password)) {
-            RateLimiter::hit($key, 60);
-
+        // Security: same checks as POST /api/v1/auth/login (shared limits, email
+        // verification, SMS and TOTP/passkey second steps). A token endpoint cannot run a
+        // second step, so accounts that owe one must sign in through /api/v1/auth/login.
+        try {
+            $result = \App\Domain\Auth\CustomerPasswordLogin::attempt($email, $password, $request->ip());
+        } catch (\App\Domain\Auth\CustomerLoginFailed $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'Invalid Email or Password',
-            ], 401);
+                'message' => $e->status === 422 ? 'Invalid Email or Password' : $e->getMessage(),
+            ], $e->status === 422 ? 401 : $e->status);
         }
+        $customer = $result['customer'];
 
-        if (! $customer->is_enabled) {
-            return response()->json(['success' => false, 'message' => 'Account disabled.'], 403);
-        }
-
-        if (CustomerSettings::emailVerification() === 'required' && ! $customer->email_verified_at) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Please verify your email before signing in.',
-            ], 403);
-        }
-
-        if ($customer->totp_confirmed_at || $customer->hasPasskeys()) {
+        if ($result['stage'] === \App\Domain\Auth\CustomerPasswordLogin::MFA) {
             return response()->json([
                 'success' => false,
                 'message' => 'Multi-factor authentication is required. Use /api/v1/auth/login.',
                 'mfa_required' => true,
             ], 403);
         }
+        if ($result['stage'] === \App\Domain\Auth\CustomerPasswordLogin::SMS) {
+            return response()->json([
+                'success' => false,
+                'message' => 'SMS verification is required. Use /api/v1/auth/login.',
+                'sms_required' => true,
+            ], 403);
+        }
 
-        RateLimiter::clear($key);
         $plain = $customer->createToken('shop')->plainTextToken;
 
         return response()->json([
@@ -99,6 +81,7 @@ class ShopCustomerAuthController extends Controller
             'idToken' => $request->input('idToken') ?? $request->input('id_token'),
             'accessToken' => $request->input('accessToken') ?? $request->input('access_token'),
             'deviceToken' => $request->input('deviceToken') ?? $request->input('device_token'),
+            'otp' => $request->input('otp') ?? $request->input('code'),
         ]);
 
         $status = ! empty($payload['success']) ? 201 : 400;
@@ -127,11 +110,9 @@ class ShopCustomerAuthController extends Controller
         $customer = null;
         $bearer = trim((string) $request->bearerToken());
         if ($bearer !== '') {
-            $token = \Laravel\Sanctum\PersonalAccessToken::findToken($bearer);
-            $tokenable = $token?->tokenable;
-            if ($tokenable instanceof Customer && $tokenable->is_enabled) {
-                $customer = $tokenable;
-            }
+            // Same expiry / enabled / shop checks as the Bearer binding.
+            $token = \App\Domain\Api\Graphql\GraphqlCustomerAuth::validToken($bearer);
+            $customer = $token !== null ? \App\Domain\Api\Graphql\GraphqlCustomerAuth::customerFor($token) : null;
         }
 
         if (! $customer instanceof Customer) {
@@ -229,8 +210,33 @@ class ShopCustomerAuthController extends Controller
         $first = trim((string) $data['first_name']);
         $last = trim((string) $data['last_name']);
         $full = trim($first.' '.$last);
-        $needsVerify = CustomerSettings::emailVerification() === 'required';
 
+        // Security: same account rules as POST /api/v1/auth/register — admin approval
+        // (account_activation), email verification and a proven phone for mobile login.
+        $phone = $data['phone'] ?? null;
+        if (CustomerSettings::mobileLoginEnabled() && filled($phone)) {
+            $canonical = CustomerSettings::canonicalPhone((string) $phone);
+            $proof = $canonical !== null
+                ? app(\App\Domain\Auth\SmsOtp::class)->consumeProof((string) $request->input('phone_token', $request->input('phoneToken', '')), 'register')
+                : null;
+            if ($proof === null || $proof !== $canonical) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Verify your mobile number with the SMS code first.',
+                    'errors' => ['phone' => ['Verify your mobile number with the SMS code first.']],
+                ], 400);
+            }
+            $phone = $canonical;
+        } elseif (CustomerSettings::phoneMode() === 'hidden') {
+            $phone = null;
+        }
+        $config = ModuleBuses::registerConfig();
+        $enabled = (bool) $config['is_enabled'] && CustomerSettings::accountActivation() === 'automatic';
+        $verification = CustomerSettings::emailVerification();
+        $needsVerify = $verification === 'required';
+        $group = CustomerSettings::resolveDefaultGroup();
+
+        \App\Domain\Auth\CustomerAuthEvents::beforeRegister((string) strtolower((string) $data['email']), 'api');
         $customer = Customer::createTrusted([
             'store_id' => $home,
             'name' => $full,
@@ -238,15 +244,20 @@ class ShopCustomerAuthController extends Controller
             'last_name' => $last,
             'email' => strtolower((string) $data['email']),
             'password' => (string) $data['password'],
-            'phone' => $data['phone'] ?? null,
+            'phone' => $phone,
             'gender' => $data['gender'] ?? null,
-            'date_of_birth' => $data['date_of_birth'] ?? null,
-            'newsletter' => (bool) ($data['newsletter'] ?? false),
-            'is_enabled' => true,
-            'email_verified_at' => $needsVerify ? null : now(),
+            'date_of_birth' => CustomerSettings::dateOfBirthMode() === 'hidden' ? null : ($data['date_of_birth'] ?? null),
+            'newsletter' => CustomerSettings::newsletterOptIn() ? (bool) ($data['newsletter'] ?? false) : false,
+            'is_enabled' => $enabled,
+            'customer_group' => $group?->code,
+            'customer_group_id' => $group?->id,
+            'email_verified_at' => $verification === 'disabled' ? now() : null,
         ]);
+        \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'api');
 
-        $plain = $customer->createToken('shop')->plainTextToken;
+        // No token until the account may sign in (approved and, if required, verified).
+        $canSignIn = $enabled && ! $needsVerify && $config['auto_login'];
+        $plain = $canSignIn ? $customer->createToken('shop')->plainTextToken : null;
         $storeId = (int) (app(StoreContext::class)->id() ?: $home);
 
         return response()->json([
@@ -257,18 +268,23 @@ class ShopCustomerAuthController extends Controller
             'phone' => $customer->phone,
             'gender' => $customer->gender,
             'dateOfBirth' => $customer->date_of_birth?->toDateString(),
-            'apiToken' => hash('sha256', $plain),
+            'apiToken' => $plain !== null ? hash('sha256', $plain) : null,
             'token' => $plain,
-            'status' => 1,
+            'status' => $enabled ? 1 : 0,
             'subscribedToNewsLetter' => (bool) $customer->newsletter,
-            'isVerified' => $needsVerify ? 0 : 1,
+            'isVerified' => $customer->email_verified_at ? 1 : 0,
             'isSuspended' => 0,
             'name' => $full,
             'customerGroupId' => $customer->customer_group_id ? (int) $customer->customer_group_id : null,
             'storeId' => $storeId,
             'rememberToken' => null,
             'success' => true,
-            'message' => 'Customer registered successfully.',
+            'pending' => ! $canSignIn,
+            'message' => ! $enabled
+                ? 'Your account was created and is waiting for admin approval.'
+                : ($needsVerify
+                    ? 'Your account was created. Please verify your email before signing in.'
+                    : 'Customer registered successfully.'),
         ], 201);
     }
 
@@ -344,7 +360,20 @@ class ShopCustomerAuthController extends Controller
             if (! Hash::check($current, (string) $customer->password)) {
                 return response()->json(['success' => false, 'message' => 'The current password is incorrect.'], 400);
             }
+            // Security: same strength rules and session revocation as /api/v1/account/profile.
+            $check = validator(
+                ['password' => $password, 'password_confirmation' => $confirm],
+                ['password' => CustomerPassword::rules()],
+                CustomerPassword::messages(),
+            );
+            if ($check->fails()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => (string) ($check->errors()->first('password') ?: 'Password change failed.'),
+                ], 400);
+            }
             $customer->password = $password;
+            $customer->remember_token = \Illuminate\Support\Str::random(60);
         }
 
         if (array_key_exists('firstName', $input) || array_key_exists('first_name', $input)) {
@@ -370,18 +399,48 @@ class ShopCustomerAuthController extends Controller
             if ($taken) {
                 return response()->json(['success' => false, 'message' => 'The email has already been taken.'], 400);
             }
+            // Security: changing the sign-in email needs the current password.
+            $current = (string) ($input['currentPassword'] ?? $input['current_password'] ?? '');
+            if ($email !== strtolower((string) $customer->email) && ! Hash::check($current, (string) $customer->password)) {
+                return response()->json(['success' => false, 'message' => 'Enter your current password to change your email.'], 400);
+            }
             $customer->email = $email;
         }
 
-        if (array_key_exists('phone', $input)) {
+        $phoneProofNeeded = null;
+        if (array_key_exists('phone', $input) && CustomerSettings::phoneMode() !== 'hidden') {
             $phone = trim((string) $input['phone']);
-            if ($phone !== '' && preg_match('/^\d+$/', $phone) !== 1) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Mobile number can only contain digits. Special characters are not allowed',
-                ], 400);
+            if (CustomerSettings::mobileLoginEnabled() && $phone !== '') {
+                // Security: with mobile sign-in on, the phone is a login identifier. Same rule
+                // as /api/v1/account/profile: canonical, unique, and proven by an SMS code.
+                $canonical = CustomerSettings::canonicalPhone($phone);
+                if ($canonical === null) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Enter a valid mobile number with country code (e.g. +15551234567).',
+                    ], 400);
+                }
+                if ($canonical !== (string) ($customer->getOriginal('phone') ?? '')) {
+                    $taken = Customer::query()
+                        ->where('store_id', $customer->store_id)
+                        ->where('phone', $canonical)
+                        ->where('id', '!=', $customer->id)
+                        ->exists();
+                    if ($taken) {
+                        return response()->json(['success' => false, 'message' => 'The phone has already been taken.'], 400);
+                    }
+                    $phoneProofNeeded = $canonical;
+                }
+                $customer->phone = $canonical;
+            } else {
+                if ($phone !== '' && preg_match('/^\d+$/', $phone) !== 1) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Mobile number can only contain digits. Special characters are not allowed',
+                    ], 400);
+                }
+                $customer->phone = $phone !== '' ? $phone : null;
             }
-            $customer->phone = $phone !== '' ? $phone : null;
         }
 
         if (array_key_exists('gender', $input)) {
@@ -410,7 +469,21 @@ class ShopCustomerAuthController extends Controller
                 ?? $input['newsletter']);
         }
 
+        if ($phoneProofNeeded !== null) {
+            $token = (string) ($input['phoneToken'] ?? $input['phone_token'] ?? '');
+            if (app(\App\Domain\Auth\SmsOtp::class)->consumeProof($token, 'profile') !== $phoneProofNeeded) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Verify your new mobile number with the SMS code first.',
+                ], 400);
+            }
+        }
+
+        $passwordChanged = $customer->isDirty('password');
         $customer->save();
+        if ($passwordChanged) {
+            \App\Domain\Security\SessionRevoker::revokeOthers('customer', $customer->id);
+        }
 
         $row = $this->profileRow($customer->fresh());
         $row['id'] = (string) $customer->id;
@@ -444,6 +517,13 @@ class ShopCustomerAuthController extends Controller
 
         if (! CustomerSettings::allowAccountDeletion()) {
             return response()->json(['success' => false, 'message' => 'Account deletion is disabled.'], 403);
+        }
+
+        // Security: same as DELETE /api/v1/account: a stolen token alone cannot erase the account.
+        $current = (string) ($request->input('password') ?? $request->input('currentPassword') ?? $request->input('current_password') ?? '');
+        $hashed = (string) ($customer->password ?? '');
+        if ($current === '' || $hashed === '' || ! Hash::check($current, $hashed)) {
+            return response()->json(['success' => false, 'message' => 'Current password is incorrect.'], 400);
         }
 
         // Revoke Sanctum tokens (Note: all access tokens revoked)

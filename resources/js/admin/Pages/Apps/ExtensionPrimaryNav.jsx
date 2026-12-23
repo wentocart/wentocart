@@ -1,5 +1,6 @@
 import { cx, ui } from '../../ui';
 import { moduleLabel } from './moduleLabel';
+import { t } from '../../ui';
 
 /**
  * Top-level extension screens (Configuration / Transactions / Payment links).
@@ -12,7 +13,7 @@ export default function ExtensionPrimaryNav({ items = [], className }) {
     }
 
     return (
-        <nav className={cx(ui.statusTabs, className || ui.formEditTabs, ui.extensionPrimaryNav)} aria-label="Extension pages">
+        <nav className={cx(ui.statusTabs, className || ui.formEditTabs, ui.extensionPrimaryNav)} aria-label={t('admin.apps.extension_pages', 'Extension pages')}>
             {tabs.map((item) => (
                 <a
                     key={item.id}

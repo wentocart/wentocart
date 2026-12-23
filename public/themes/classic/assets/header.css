@@ -1301,6 +1301,85 @@ body.cx-header-mobile-open { overflow: hidden; }
   }
 }
 
+/* Desktop category bar stays on one line. Items that do not fit move into "More"
+   (ClassicHeader.jsx useNavOverflow) instead of wrapping onto a centred second row. */
+@media (min-width: 1025px) {
+  #header .cx-cat-nav { flex-wrap: nowrap; }
+}
+#header .cx-cat-nav-more { display: flex; align-items: stretch; flex: 0 0 auto; }
+#header .cx-cat-nav-more-btn {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-family: inherit;
+}
+#header .cx-cat-nav-more.is-open > .cx-cat-nav-more-menu,
+#header .cx-cat-nav-more:focus-within > .cx-cat-nav-more-menu { display: block; }
+#header .cx-cat-nav-more-menu {
+  left: auto;
+  right: 0;
+  max-height: min(70vh, 480px);
+  overflow: auto;
+}
+
+/* Tablets (768-991px): the legacy theme hid the header search and left an empty gap; show the pill. */
+@media (min-width: 768px) and (max-width: 991px) {
+  #header .header-top .header-div .header-center #search_block_top { display: block; }
+}
+
+/* Phones: row 1 = menu, logo, icons; row 2 = full-width search. This replaces the older absolute
+   search placement in the first max-width: 767px block, which let the input slide under the icons. */
+@media (max-width: 767px) {
+  #header .header-top > .header-div > .container.cx-wood-header-row {
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 8px;
+    padding-inline: 0;
+  }
+  #header .cx-mobile-toggle { order: 0; flex: 0 0 auto; width: 36px; height: 40px; }
+  #header .cx-wood-col-left { order: 1; flex: 1 1 0; min-width: 0; max-width: none; }
+  #header .cx-wood-col-left .header_logo,
+  #header .cx-wood-col-left #_desktop_logo { max-width: 100%; }
+  #header .cx-wood-col-left .header_logo img.logo { width: auto; max-width: 100%; max-height: 36px; }
+  #header .cx-wood-col-right,
+  #header .cx-wood-actions,
+  #header .header-top .header-div .container .header-right.cx-wood-actions { order: 2; flex: 0 0 auto; gap: 6px; }
+  #header .cx-action-icon,
+  #header .cx-compare-btn,
+  #header .cx-wishlist-btn,
+  #header .cx-account-pill { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  #header .cx-cart-btn,
+  #header .cx-wood-cart.cx-cart-btn { width: 40px; height: 36px; padding: 0; justify-content: center; }
+  #header .cx-wood-col-center.header-center {
+    order: 3;
+    flex: 1 1 100%;
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: 100%;
+    height: auto;
+  }
+  #header #search_block_top { height: auto; }
+  #header #search_block_top .searchtoggle { height: auto; }
+  #header #search_block_top #searchbox {
+    display: flex !important;
+    height: 42px;
+    min-height: 42px;
+    padding: 0 14px;
+  }
+  #header #search_block_top .cpsearch-main { height: 40px; background: transparent; }
+  #header #search_block_top #search_query_top {
+    height: 40px;
+    padding: 0;
+    border-radius: 0;
+    font-size: 16px; /* 16px keeps iOS from zooming into the field */
+  }
+  /* Spacer = full two-row height while the header is fixed (8 + 40 + 8 + 42 + 8 + 1px border). */
+  #header.cx-header-wood.is-sticky::after { height: 107px; }
+}
+
 /* Theme settings (font, base size, card radius) apply on every shop.
    Loaded after the prebuilt storefront CSS. Child themes restyle in overrides.css. */
 html {

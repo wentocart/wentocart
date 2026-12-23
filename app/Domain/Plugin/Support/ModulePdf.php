@@ -59,7 +59,7 @@ class ModulePdf
         $mailer = app(ShopMailer::class);
         $vars = $this->scalarVars($vars);
         $subject = EmailTemplate::replaceVars($template->subject, $mailer->withShopVars($vars));
-        $body = EmailTemplate::replaceVars($template->body, $mailer->withShopVars($vars));
+        $body = EmailTemplate::replaceVarsHtml($template->body, $mailer->withShopVars($vars));
 
         MailRuntime::apply();
         Mail::to($to)->send(new ShopHtmlMail($body, $subject, [

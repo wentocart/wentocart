@@ -80,6 +80,7 @@ class PluginKernel
                 return;
             }
             $plugin->boot();
+            \App\Domain\Plugin\Support\ExtensionLifecycle::runPendingUpgrade($plugin, $manifest);
             $this->markHealth($row, 'ok', null);
         } catch (Throwable $e) {
             // One broken extension must not take the rest of the shop down.

@@ -101,7 +101,7 @@ final class SocialLogin
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     public static function exchange(string $provider, string $code): array
     {
@@ -117,7 +117,7 @@ final class SocialLogin
 
     /**
      *
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     public static function profileFromClientToken(string $provider, ?string $idToken, ?string $accessToken): array
     {
@@ -141,7 +141,7 @@ final class SocialLogin
                     : self::googleAccessTokenProfile($accessToken);
             }
             if ($provider === 'linkedin') {
-                return self::linkedinAccessTokenProfile($accessToken !== '' ? $accessToken : $idToken);
+                return self::linkedinAccessTokenProfile($accessToken !== '' ? $accessToken : $idToken, true);
             }
 
             return self::facebookAccessTokenProfile($accessToken !== '' ? $accessToken : $idToken);
@@ -153,7 +153,7 @@ final class SocialLogin
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function googleIdTokenProfile(string $idToken): array
     {
@@ -163,11 +163,13 @@ final class SocialLogin
         if (! $user->ok()) {
             throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
         }
-        $aud = (string) $user->json('aud');
-        $clientId = self::clientId('google');
-        if ($clientId !== '' && $aud !== '' && ! hash_equals($clientId, $aud)) {
-            throw new \RuntimeException('SOCIAL_TOKEN_AUDIENCE');
+        // Security: the token must be issued to this store's Google app (not any app the
+        // shopper ever signed in to) and carry a Google-verified email.
+        self::assertAudience('google', (string) $user->json('aud'));
+        if (! in_array((string) $user->json('iss'), ['accounts.google.com', 'https://accounts.google.com'], true)) {
+            throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
         }
+        self::assertEmailVerified($user->json('email_verified'));
 
         return self::profile(
             (string) ($user->json('sub') ?? ''),
@@ -175,18 +177,28 @@ final class SocialLogin
             (string) ($user->json('given_name') ?? ''),
             (string) ($user->json('family_name') ?? ''),
             (string) ($user->json('name') ?? ''),
+            true,
         );
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function googleAccessTokenProfile(string $accessToken): array
     {
+        // Security: an access token from another Google app reads the same userinfo, so
+        // check who it was issued to before trusting it.
+        $info = Http::timeout(15)->get('https://oauth2.googleapis.com/tokeninfo', ['access_token' => $accessToken]);
+        if (! $info->ok()) {
+            throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
+        }
+        self::assertAudience('google', (string) ($info->json('aud') ?: $info->json('azp')));
+
         $user = Http::withToken($accessToken)->timeout(15)->get('https://openidconnect.googleapis.com/v1/userinfo');
         if (! $user->ok()) {
             throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
         }
+        self::assertEmailVerified($user->json('email_verified'));
 
         return self::profile(
             (string) ($user->json('sub') ?? ''),
@@ -194,11 +206,12 @@ final class SocialLogin
             (string) ($user->json('given_name') ?? ''),
             (string) ($user->json('family_name') ?? ''),
             (string) ($user->json('name') ?? ''),
+            true,
         );
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function facebookAccessTokenProfile(string $accessToken): array
     {
@@ -216,18 +229,33 @@ final class SocialLogin
             (string) ($user->json('first_name') ?? ''),
             (string) ($user->json('last_name') ?? ''),
             (string) ($user->json('name') ?? ''),
+            false,
         );
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
-    protected static function linkedinAccessTokenProfile(string $accessToken): array
+    protected static function linkedinAccessTokenProfile(string $accessToken, bool $fromClient = false): array
     {
+        if ($fromClient) {
+            // Security: a token the shopper's app sends could be from any LinkedIn app;
+            // introspect it with this store's credentials and require our client id.
+            $info = Http::asForm()->timeout(15)->post('https://www.linkedin.com/oauth/v2/introspectToken', [
+                'client_id' => self::clientId('linkedin'),
+                'client_secret' => self::secret('linkedin'),
+                'token' => $accessToken,
+            ]);
+            if (! $info->ok() || $info->json('active') !== true) {
+                throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
+            }
+            self::assertAudience('linkedin', (string) $info->json('client_id'));
+        }
         $user = Http::withToken($accessToken)->timeout(15)->get('https://api.linkedin.com/v2/userinfo');
         if (! $user->ok()) {
             throw new \RuntimeException('SOCIAL_TOKEN_INVALID');
         }
+        self::assertEmailVerified($user->json('email_verified'));
 
         return self::profile(
             (string) ($user->json('sub') ?? ''),
@@ -235,6 +263,7 @@ final class SocialLogin
             (string) ($user->json('given_name') ?? ''),
             (string) ($user->json('family_name') ?? ''),
             (string) ($user->json('name') ?? ''),
+            true,
         );
     }
 
@@ -274,7 +303,7 @@ final class SocialLogin
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function googleProfile(string $code): array
     {
@@ -294,6 +323,7 @@ final class SocialLogin
         if (! $user->ok()) {
             throw new \RuntimeException('Google profile request failed.');
         }
+        self::assertEmailVerified($user->json('email_verified'));
 
         return self::profile(
             (string) $user->json('sub'),
@@ -301,11 +331,12 @@ final class SocialLogin
             (string) $user->json('given_name'),
             (string) $user->json('family_name'),
             (string) $user->json('name'),
+            true,
         );
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function facebookProfile(string $code): array
     {
@@ -334,11 +365,12 @@ final class SocialLogin
             (string) $user->json('first_name'),
             (string) $user->json('last_name'),
             (string) $user->json('name'),
+            false,
         );
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
      */
     protected static function linkedinProfile(string $code): array
     {
@@ -358,9 +390,32 @@ final class SocialLogin
     }
 
     /**
-     * @return array{id: string, email: string, first_name: string, last_name: string}
+     * @throws \RuntimeException SOCIAL_TOKEN_AUDIENCE
      */
-    protected static function profile(string $id, string $email, string $first, string $last, string $name): array
+    protected static function assertAudience(string $provider, string $audience): void
+    {
+        $clientId = self::clientId($provider);
+        if ($clientId === '' || $audience === '' || ! hash_equals($clientId, $audience)) {
+            throw new \RuntimeException('SOCIAL_TOKEN_AUDIENCE');
+        }
+    }
+
+    /**
+     * Accounts are linked by email, so only a provider-verified email may be used.
+     *
+     * @throws \RuntimeException SOCIAL_EMAIL_UNVERIFIED
+     */
+    protected static function assertEmailVerified(mixed $flag): void
+    {
+        if ($flag !== true && $flag !== 'true') {
+            throw new \RuntimeException('SOCIAL_EMAIL_UNVERIFIED');
+        }
+    }
+
+    /**
+     * @return array{id: string, email: string, first_name: string, last_name: string, email_verified: bool}
+     */
+    protected static function profile(string $id, string $email, string $first, string $last, string $name, bool $emailVerified): array
     {
         $email = strtolower(trim($email));
         $first = trim($first);
@@ -376,6 +431,10 @@ final class SocialLogin
             'email' => $email,
             'first_name' => $first !== '' ? $first : 'Customer',
             'last_name' => $last,
+            // Security: Google and LinkedIn assert email_verified (checked above). Facebook's
+            // Graph API has no such flag, so its email is never trusted to link to an
+            // existing account by address; callers must only link when this is true.
+            'email_verified' => $emailVerified,
         ];
     }
 

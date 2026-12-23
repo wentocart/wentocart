@@ -118,6 +118,7 @@ final class GraphqlWishlist
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
             $row = DB::table('wishlists')->where('id', $id)->first();
         } else {
             $row = $existing;
@@ -159,6 +160,7 @@ final class GraphqlWishlist
         $iri = '/api/v1/store/wishlists/'.$row->id;
         $pid = (string) $row->product_id;
         DB::table('wishlists')->where('id', $row->id)->delete();
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $row->product_id);
 
         return [
             'wishlist' => ['id' => $iri],
@@ -211,6 +213,7 @@ final class GraphqlWishlist
             throw new UserError($e->getMessage());
         }
         DB::table('wishlists')->where('id', $row->id)->delete();
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $row->product_id);
 
         return [
             'wishlistToCart' => ['message' => 'Item moved to cart.'],

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import PrefetchLink from './PrefetchLink.jsx';
 import api from '../api.js';
 import { applyLocaleDirection, switchStorefrontCurrency, switchStorefrontLocale } from '../lib/storefrontI18n.js';
@@ -105,7 +105,7 @@ function CategoryMobileAccordionList({ items, onNavigate, depth = 1 }) {
                                     type="button"
                                     className="cx-cat-acc-toggle"
                                     aria-expanded={isOpen}
-                                    aria-label={isOpen ? 'Collapse' : 'Expand'}
+                                    aria-label={`${isOpen ? t('storefront.shell.collapse', 'Collapse') : t('storefront.shell.expand', 'Expand')}: ${item.name}`}
                                     onClick={() => setExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
                                 >
                                     <i className="material-icons" aria-hidden="true">{isOpen ? 'expand_less' : 'expand_more'}</i>
@@ -224,6 +224,131 @@ function CategoryNavItem({ cat, onNavigate }) {
     );
 }
 
+const MORE_FALLBACK_WIDTH = 96;
+
+/**
+ * Desktop category bar: keep it on one line. Items that do not fit move into a "More" menu instead of
+ * wrapping onto a second, centred row. Widths are measured once with every item shown, then reused on resize.
+ */
+function useNavOverflow(navRef, moreRef, items) {
+    const [visible, setVisible] = useState(items.length);
+    const widthsRef = useRef(null);
+    const key = items.map((item) => `${item.id}:${item.name}`).join('|');
+    const showingAll = visible >= items.length;
+
+    useLayoutEffect(() => {
+        widthsRef.current = null;
+        setVisible(items.length);
+    }, [key, items.length]);
+
+    useEffect(() => {
+        // Web fonts change label widths: measure again once they have loaded.
+        let alive = true;
+        document.fonts?.ready?.then(() => {
+            if (alive) {
+                widthsRef.current = null;
+                setVisible(items.length);
+            }
+        });
+        return () => { alive = false; };
+    }, [key, items.length]);
+
+    useLayoutEffect(() => {
+        const nav = navRef.current;
+        if (!nav || !items.length) return undefined;
+        const fit = () => {
+            const available = nav.clientWidth;
+            if (!available) return; // hidden (tablet / phone use the drawer)
+            if (!widthsRef.current) {
+                if (!showingAll) {
+                    setVisible(items.length);
+                    return;
+                }
+                const nodes = Array.from(nav.children).filter((el) => !el.classList.contains('cx-cat-nav-more'));
+                if (nodes.length !== items.length) return;
+                widthsRef.current = nodes.map((el) => el.getBoundingClientRect().width);
+            }
+            const widths = widthsRef.current;
+            const gap = parseFloat(window.getComputedStyle(nav).columnGap) || 0;
+            const total = widths.reduce((sum, w) => sum + w, 0) + gap * Math.max(0, widths.length - 1);
+            if (total <= available) {
+                setVisible(widths.length);
+                return;
+            }
+            const moreWidth = moreRef.current?.getBoundingClientRect().width || MORE_FALLBACK_WIDTH;
+            let used = moreWidth;
+            let count = 0;
+            while (count < widths.length && used + gap + widths[count] <= available) {
+                used += gap + widths[count];
+                count += 1;
+            }
+            setVisible(Math.max(1, count));
+        };
+        fit();
+        if (typeof ResizeObserver === 'undefined') {
+            window.addEventListener('resize', fit);
+            return () => window.removeEventListener('resize', fit);
+        }
+        const observer = new ResizeObserver(fit);
+        observer.observe(nav);
+        return () => observer.disconnect();
+    }, [key, items.length, showingAll]);
+
+    return Math.min(visible, items.length);
+}
+
+function CategoryNavMore({ items, moreRef }) {
+    const [open, setOpen] = useState(false);
+    useEffect(() => {
+        if (!open) return undefined;
+        const onPointer = (event) => {
+            if (moreRef.current && !moreRef.current.contains(event.target)) setOpen(false);
+        };
+        const onKey = (event) => {
+            if (event.key === 'Escape') setOpen(false);
+        };
+        document.addEventListener('pointerdown', onPointer);
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('pointerdown', onPointer);
+            document.removeEventListener('keydown', onKey);
+        };
+    }, [open]);
+
+    return (
+        <div
+            className={`cx-cat-nav-more${open ? ' is-open' : ''}`}
+            ref={moreRef}
+            onMouseEnter={() => setOpen(true)}
+            onMouseLeave={() => setOpen(false)}
+        >
+            <button
+                type="button"
+                className="cx-cat-nav-link cx-cat-nav-more-btn"
+                aria-haspopup="true"
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+            >
+                <span className="cx-cat-nav-label">{t('storefront.shell.more', 'More')}</span>
+                <Icon name="chevron-down" className="cx-nav-chevron" aria-hidden="true" />
+            </button>
+            <div className="cx-cat-nav-more-menu">
+                {items.map((cat) => (
+                    <NavHref
+                        key={cat.id}
+                        to={cat.url}
+                        state={navLinkState(cat)}
+                        openInNewWindow={!!cat.openInNewWindow}
+                        onClick={() => setOpen(false)}
+                    >
+                        {cat.name}
+                    </NavHref>
+                ))}
+            </div>
+        </div>
+    );
+}
+
 export default function ClassicHeader() {
     const store = useStore();
     const navigate = useNavigate();
@@ -237,6 +362,8 @@ export default function ClassicHeader() {
     const [extensionMenuItems, setExtensionMenuItems] = useState(null);
     const [topBarDropdown, setTopBarDropdown] = useState(null); // null | 'language' | 'currency'
     const searchRef = useRef(null);
+    const navRef = useRef(null);
+    const moreRef = useRef(null);
     const languageRef = useRef(null);
     const currencyRef = useRef(null);
 
@@ -448,8 +575,9 @@ export default function ClassicHeader() {
         );
     };
 
-    const visibleCats = navItems;
-    const overflowCats = [];
+    const visibleCount = useNavOverflow(navRef, moreRef, navItems);
+    const visibleCats = navItems.slice(0, visibleCount);
+    const overflowCats = navItems.slice(visibleCount);
 
     return (
         <header id="header" className={`cx-header-wood${sticky ? ' is-sticky' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
@@ -492,6 +620,7 @@ export default function ClassicHeader() {
                                             className="cx-top-select"
                                             aria-haspopup="listbox"
                                             aria-expanded={topBarDropdown === 'language'}
+                                            aria-label={`${t('storefront.shell.language', 'Language')}: ${langCode}`}
                                             onClick={() => toggleTopBarDropdown('language')}
                                         >
                                             <span>{langCode}</span>
@@ -517,6 +646,7 @@ export default function ClassicHeader() {
                                             className="cx-top-select"
                                             aria-haspopup="listbox"
                                             aria-expanded={topBarDropdown === 'currency'}
+                                            aria-label={`${t('storefront.shell.currency', 'Currency')}: ${currencyCode}`}
                                             onClick={() => toggleTopBarDropdown('currency')}
                                         >
                                             <span>{currencyCode}</span>
@@ -565,7 +695,7 @@ export default function ClassicHeader() {
                             <div className="header-center cx-wood-col-center">
                                 <div id="search_block_top" className="cx-wood-search">
                                     <div className="searchtoggle" ref={searchRef}>
-                                        <form id="searchbox" className="searchform cx-search-pill" onSubmit={search} autoComplete="off">
+                                        <form id="searchbox" className="searchform cx-search-pill" onSubmit={search} autoComplete="off" role="search">
                                             <span className="cx-search-leading" aria-hidden="true">
                                                 <Icon name="search" className="cx-search-leading-icon" />
                                             </span>
@@ -671,20 +801,11 @@ export default function ClassicHeader() {
 
             <div className="header-top-main bg_main cx-wood-nav">
                 <div className="container cx-wood-nav-inner">
-                    <nav className="cx-cat-nav" aria-label={usingCmsNav ? t('storefront.shell.menu', 'Menu') : t('storefront.shell.categories', 'Categories')}>
+                    <nav className="cx-cat-nav" ref={navRef} aria-label={usingCmsNav ? t('storefront.shell.menu', 'Menu') : t('storefront.shell.categories', 'Categories')}>
                         {visibleCats.map((cat) => (
                             <CategoryNavItem key={cat.id} cat={cat} />
                         ))}
-                        {overflowCats.length ? (
-                            <div className="cx-cat-nav-more">
-                                <span className="cx-cat-nav-link">{t('storefront.shell.more', 'More')}</span>
-                                <div className="cx-cat-nav-more-menu">
-                                    {overflowCats.map((cat) => (
-                                        <Link key={cat.id} to={cat.url} state={navLinkState(cat)}>{cat.name}</Link>
-                                    ))}
-                                </div>
-                            </div>
-                        ) : null}
+                        {overflowCats.length ? <CategoryNavMore items={overflowCats} moreRef={moreRef} /> : null}
                     </nav>
                 </div>
             </div>

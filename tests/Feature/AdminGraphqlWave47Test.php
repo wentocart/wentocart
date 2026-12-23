@@ -60,7 +60,7 @@ class AdminGraphqlWave47Test extends TestCase
         $draft = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation ($cid: ID!) {
                 createAdminOrderComposerDraft(customerId: $cid) {
-                    cart_id customer_id item_count subtotal
+                    cart_id customer_id item_count adminOrderComposerDraft { subtotal }
                 }
             }',
             'variables' => ['cid' => $customerId],

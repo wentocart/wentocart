@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { ui, cx } from './classes';
 import { t } from './i18n';
+import { confirmDialog } from './ConfirmDialog';
 
 /**
  * Standard Catalog list bulk actions (always all four).
@@ -98,11 +99,15 @@ export default function BulkActions({
         };
     }, [open]);
 
-    const runItem = (item) => {
+    const runItem = async (item) => {
         if (item.disabled || busy) {
             return;
         }
-        if (item.confirm && !window.confirm(item.confirm)) {
+        if (item.confirm && !await confirmDialog({
+            message: item.confirm,
+            tone: item.tone === 'danger' ? 'danger' : 'warning',
+            confirmLabel: item.tone === 'danger' && item.key === 'delete' ? undefined : item.label,
+        })) {
             return;
         }
         setOpen(false);

@@ -80,8 +80,8 @@ class AdminGraphqlWave220Test extends TestCase
             'status' => 'delivered',
             'currency_code' => 'EUR',
             'payment_status' => 'paid',
-            'billing_address' => ['country_code' => 'FR'],
-            'shipping_address' => ['country_code' => 'FR'],
+            'billing_address' => ['country_code' => 'FR', 'postal_code' => '75001'],
+            'shipping_address' => ['country_code' => 'FR', 'postal_code' => '75001'],
             'created_at' => now()->subDays(1),
             'updated_at' => now()->subDays(1),
         ]);
@@ -97,6 +97,7 @@ class AdminGraphqlWave220Test extends TestCase
         $guest = $this->postJson('/api/v1/store/eu-withdrawals/guest', [
             'order_increment_id' => 'EU-W220-G',
             'email' => 'guest220@example.test',
+            'postal_code' => '75001',
             'reason_text' => 'Guest change of mind',
         ]);
         $guest->assertCreated();
@@ -106,6 +107,7 @@ class AdminGraphqlWave220Test extends TestCase
         $this->postJson('/api/v1/store/eu-withdrawals/guest', [
             'order_increment_id' => 'EU-W220-G',
             'email' => 'wrong@example.test',
+            'postal_code' => '75001',
         ])->assertNotFound();
     }
 }

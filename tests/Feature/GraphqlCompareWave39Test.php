@@ -20,7 +20,7 @@ class GraphqlCompareWave39Test extends TestCase
 
         $toggle = $this->postJson('/api/v1/graphql', [
             'query' => 'mutation ($id: ID!) {
-                compareToggle(productId: $id) { compared product_ids }
+                compareToggle(productId: $id) { compared product_id ids }
             }',
             'variables' => ['id' => (string) $product->id],
         ]);

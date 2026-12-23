@@ -115,9 +115,9 @@ class GdprRequestController extends Controller
 
         return response()->streamDownload(function () use ($rows) {
             $out = fopen('php://output', 'w');
-            fputcsv($out, ['Reference', 'Customer Name', 'Status', 'Type', 'Requested change', 'Message', 'Created At']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['Reference', 'Customer Name', 'Status', 'Type', 'Requested change', 'Message', 'Created At']);
             foreach ($rows as $row) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $row->reference,
                     $row->customer?->name,
                     ucfirst((string) $row->status),

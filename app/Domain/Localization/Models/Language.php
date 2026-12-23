@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
-#[Fillable(['code', 'name', 'is_enabled', 'is_default', 'position'])]
+#[Fillable(['code', 'name', 'is_enabled', 'is_default', 'is_rtl', 'position'])]
 class Language extends Model
 {
     protected static ?string $defaultCodeMemo = null;
@@ -23,6 +23,7 @@ class Language extends Model
         return [
             'is_enabled' => 'boolean',
             'is_default' => 'boolean',
+            'is_rtl' => 'boolean',
         ];
     }
 
@@ -90,6 +91,22 @@ class Language extends Model
         return $rows->firstWhere('language_code', $locale)
             ?? ($locale !== $default ? $rows->firstWhere('language_code', $default) : null)
             ?? $rows->first();
+    }
+
+    /**
+     * Whether the active storefront/app language is right-to-left.
+     */
+    public static function isCurrentRtl(?string $code = null): bool
+    {
+        $code ??= static::currentCode();
+        $row = static::enabledList()->firstWhere('code', $code);
+        if ($row && isset($row->is_rtl)) {
+            return (bool) $row->is_rtl;
+        }
+
+        $base = strtolower(explode('-', $code)[0]);
+
+        return in_array($base, ['ar', 'he', 'fa', 'ur', 'ps', 'dv', 'yi'], true);
     }
 
     /** @return Collection<int, Language> */

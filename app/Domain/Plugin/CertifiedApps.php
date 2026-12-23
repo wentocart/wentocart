@@ -26,6 +26,8 @@ final class CertifiedApps
             // Needed for on-checkout Stripe.js / Elements + CSP allowlist (e.g. weblytic/wtsstripe).
             Capabilities::CHECKOUT_PAYMENT_UI,
             Capabilities::SECURITY_CSP,
+            // Admin scripts for payment screens. The app already runs reviewed server code, which reaches further.
+            Capabilities::ADMIN_ASSETS_GLOBAL,
         ]);
 
         return array_diff($caps, $allowed) === [];

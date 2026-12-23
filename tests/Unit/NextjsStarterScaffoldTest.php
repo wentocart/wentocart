@@ -8,10 +8,10 @@ class NextjsStarterScaffoldTest extends TestCase
 {
     public function test_next_starter_covers_wishlist_reviews_and_auth_helper(): void
     {
-        $root = dirname(__DIR__, 2).'/headless/nextjs-starter';
-        if (! is_dir($root)) {
-            $this->markTestSkipped('The Next.js starter is not part of this source tree.');
+        if (! is_dir(dirname(__DIR__, 2).'/headless')) {
+            $this->markTestSkipped('headless/ is not part of this source tree.');
         }
+        $root = dirname(__DIR__, 2).'/headless/nextjs-starter';
         $this->assertFileExists($root.'/lib/wento.ts');
         $this->assertFileExists($root.'/app/wishlist/page.tsx');
         $this->assertFileExists($root.'/app/product/[slug]/page.tsx');

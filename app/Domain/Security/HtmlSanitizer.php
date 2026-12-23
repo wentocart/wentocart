@@ -21,6 +21,24 @@ final class HtmlSanitizer
         'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col',
     ];
 
+    /**
+     * Security: strict allowlist for untrusted seller copy shown on public pages (shop
+     * description, policies, vacation message, seller brand description). No style,
+     * class, id, data-* or event attributes, no images/tables/divs, so sellers cannot
+     * build positioned overlays or fake UI on top of the storefront.
+     *
+     * @var list<string>
+     */
+    public const BASIC_TAGS = [
+        'p', 'br', 'hr',
+        'strong', 'em', 'b', 'i', 'u', 's', 'strike', 'del',
+        'sub', 'sup', 'mark', 'code', 'pre',
+        'ul', 'ol', 'li',
+        'a',
+        'h2', 'h3', 'h4', 'h5', 'h6',
+        'blockquote', 'span',
+    ];
+
     /** Safe inline style properties emitted by the admin TipTap editor. */
     private const ALLOWED_STYLE_PROPS = [
         'color',
@@ -48,6 +66,23 @@ final class HtmlSanitizer
 
     public static function clean(?string $html): string
     {
+        return self::run($html, self::ALLOWED_TAGS, false);
+    }
+
+    /**
+     * Basic formatting only: see BASIC_TAGS. Links keep only href (http/https/mailto/
+     * site-relative), title, target and rel.
+     */
+    public static function cleanBasic(?string $html): string
+    {
+        return self::run($html, self::BASIC_TAGS, true);
+    }
+
+    /**
+     * @param  list<string>  $tags
+     */
+    private static function run(?string $html, array $tags, bool $basic): string
+    {
         $html = trim((string) $html);
         if ($html === '') {
             return '';
@@ -59,7 +94,7 @@ final class HtmlSanitizer
         $html = preg_replace('#<(script|iframe|object|embed|form|link|meta|svg|style|video|audio)\b[^>]*>.*?</\1>#is', '', $html) ?? $html;
         $html = preg_replace('#<(script|iframe|object|embed|form|link|meta|svg|style)[^>]*>#is', '', $html) ?? $html;
 
-        $allowed = '<'.implode('><', self::ALLOWED_TAGS).'>';
+        $allowed = '<'.implode('><', $tags).'>';
         $html = strip_tags($html, $allowed);
 
         $previous = libxml_use_internal_errors(true);
@@ -69,7 +104,7 @@ final class HtmlSanitizer
         libxml_clear_errors();
         libxml_use_internal_errors($previous);
 
-        self::scrub($dom->documentElement);
+        self::scrub($dom->documentElement, $tags, $basic);
 
         $out = '';
         $root = $dom->getElementsByTagName('div')->item(0);
@@ -82,7 +117,10 @@ final class HtmlSanitizer
         return trim($out);
     }
 
-    protected static function scrub(?\DOMNode $node): void
+    /**
+     * @param  list<string>  $tags
+     */
+    protected static function scrub(?\DOMNode $node, array $tags = self::ALLOWED_TAGS, bool $basic = false): void
     {
         if (! $node) {
             return;
@@ -91,12 +129,16 @@ final class HtmlSanitizer
         foreach (iterator_to_array($node->childNodes) as $child) {
             if ($child instanceof \DOMElement) {
                 $tag = strtolower($child->tagName);
-                if (! in_array($tag, self::ALLOWED_TAGS, true)) {
+                if (! in_array($tag, $tags, true)) {
                     $remove[] = $child;
                     continue;
                 }
                 foreach (iterator_to_array($child->attributes ?? []) as $attr) {
                     $name = strtolower($attr->name);
+                    if ($basic && ! ($tag === 'a' && in_array($name, ['href', 'title', 'target', 'rel'], true))) {
+                        $child->removeAttribute($attr->name);
+                        continue;
+                    }
                     if (str_starts_with($name, 'on') || in_array($name, ['srcset', 'srcdoc', 'formaction', 'xlink:href'], true)) {
                         $child->removeAttribute($attr->name);
                         continue;
@@ -154,7 +196,7 @@ final class HtmlSanitizer
                     $remove[] = $child;
                     continue;
                 }
-                self::scrub($child);
+                self::scrub($child, $tags, $basic);
             }
         }
         foreach ($remove as $el) {

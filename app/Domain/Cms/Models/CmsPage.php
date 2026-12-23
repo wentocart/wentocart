@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'is_enabled', 'status', 'is_visible', 'is_default', 'template',
-    'cms_category_id', 'menu_id', 'canonical_url', 'robots', 'store_id',
+    'cms_category_id', 'menu_id', 'canonical_url', 'robots', 'store_id', 'blocks',
 ])]
 #[ObservedBy([EntityObserver::class, StaffActivityObserver::class])]
 class CmsPage extends Model
@@ -49,6 +49,7 @@ class CmsPage extends Model
             'is_enabled' => 'boolean',
             'is_visible' => 'boolean',
             'is_default' => 'boolean',
+            'blocks' => 'array',
         ];
     }
 

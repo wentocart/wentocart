@@ -60,8 +60,8 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -747,7 +747,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'iso-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->getJson('/api/v1/account/seller/products?name='.urlencode('Seller A'))
             ->assertOk()
@@ -755,7 +755,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'iso-b@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->postJson('/api/v1/account/seller/products/bulk-status', [
             'ids' => [$productA->id],
@@ -768,7 +768,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'iso-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->postJson('/api/v1/account/seller/products/bulk-status', [
             'ids' => [$productA->id],
@@ -810,7 +810,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'exp-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $response = $this->get('/api/v1/account/seller/exports/products?sku=EXP-A');
         $response->assertOk();
@@ -841,7 +841,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'imp-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
 
         $ok = UploadedFile::fake()->createWithContent(
@@ -1398,7 +1398,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'cat-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
 
         $this->getJson("/api/v1/account/seller/categories/{$categoryId}")->assertNotFound();
@@ -1461,7 +1461,7 @@ class MarketplaceCatalogTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'tax-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->patchJson("/api/v1/account/seller/brands/{$brandId}", [
             'name' => 'Hijacked',

@@ -15,7 +15,7 @@ class ApiLandingController extends Controller
 {
     public function __invoke(Request $request): JsonResponse|Response
     {
-        $base = rtrim((string) $request->getSchemeAndHttpHost(), '/');
+        $base = rtrim(url('/'), '/'); // keeps the shop folder (subfolder installs)
         $payload = [
             'name' => (string) config('wento.name', 'WentoCart'),
             'version' => WentoApiIdentity::VERSION,

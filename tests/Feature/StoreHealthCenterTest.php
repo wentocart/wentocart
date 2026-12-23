@@ -6,6 +6,7 @@ use App\Domain\Health\Models\HealthScan;
 use App\Domain\Health\ScanEngine;
 use App\Models\Admin;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
@@ -17,6 +18,8 @@ class StoreHealthCenterTest extends TestCase
     {
         parent::setUp();
         $this->seed();
+        // Live checks load the shop over HTTP; keep tests off the network.
+        Http::fake();
         $this->actingAs(Admin::query()->first(), 'admin');
     }
 
@@ -36,6 +39,8 @@ class StoreHealthCenterTest extends TestCase
         $this->get('/admin/health/ai')->assertOk();
         $this->get('/admin/health/inspector')->assertOk();
         $this->get('/admin/health/history')->assertOk();
+        $this->get('/admin/health/not-found')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Health/NotFound', false));
         $this->get('/admin/health/settings')->assertOk();
     }
 

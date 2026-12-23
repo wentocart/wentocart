@@ -72,10 +72,23 @@ class SellerProductCatalogService
         protected PreorderService $preorders,
     ) {}
 
-    /** Same list the admin product form offers. @return list<string> */
+    /**
+     * Every product type a seller listing may have (admin-created listings included).
+     *
+     * @var list<string>
+     */
+    public const ALL_TYPES = ['simple', 'combination', 'group', 'virtual', 'bundle', 'gift_card', 'service', 'rental'];
+
+    /**
+     * Types a seller may pick. Security: gift cards are store-wide stored value, redeemable at
+     * every seller, so a seller must not mint them (a 0-price card of any value, or earning on a
+     * card that is later spent at other shops). Only the store issues gift cards.
+     *
+     * @return list<string>
+     */
     public function selectableTypes(): array
     {
-        return ['simple', 'combination', 'group', 'virtual', 'bundle', 'gift_card', 'service', 'rental'];
+        return array_values(array_diff(self::ALL_TYPES, ['gift_card']));
     }
 
     /**
@@ -182,7 +195,6 @@ class SellerProductCatalogService
                 ['value' => 'group', 'label' => 'Grouped'],
                 ['value' => 'virtual', 'label' => 'Virtual'],
                 ['value' => 'bundle', 'label' => 'Bundle'],
-                ['value' => 'gift_card', 'label' => 'Gift Card'],
                 ['value' => 'service', 'label' => 'Service'],
                 ['value' => 'rental', 'label' => 'Rental'],
             ],
@@ -289,7 +301,7 @@ class SellerProductCatalogService
 
         // Type is chosen once, on create. An edit never migrates an existing product.
         $type = $product?->exists ? (string) $product->type : (string) ($validated['type'] ?? 'simple');
-        if (! in_array($type, $this->selectableTypes(), true)) {
+        if (! in_array($type, self::ALL_TYPES, true)) {
             $type = 'simple';
         }
 

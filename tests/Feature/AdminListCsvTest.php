@@ -44,7 +44,7 @@ class AdminListCsvTest extends TestCase
             ['/admin/order-stages/import/sample', '/admin/order-stages/import', null, null],
             ['/admin/payments/import/sample', '/admin/payments/import', null, null],
             ['/admin/tax/import/sample', '/admin/tax/import', null, null],
-            ['/admin/shipping/zones/import/sample', '/admin/shipping/zones/import', ShippingZone::class, 'CSV EU'],
+            ['/admin/localization/zones/import/sample', '/admin/localization/zones/import', ShippingZone::class, 'CSV EU'],
             ['/admin/cms/categories/import/sample', '/admin/cms/categories/import', CmsCategory::class, 'Policies'],
         ];
 

@@ -12,10 +12,8 @@ class PdoPgsqlExtensionTest extends TestCase
 {
     public function test_project_local_pdo_pgsql_extension_files_exist(): void
     {
+        $this->requireRepoPath('tools/php-ext');
         $dir = base_path('tools/php-ext');
-        if (! is_dir($dir)) {
-            $this->markTestSkipped('Local PostgreSQL PHP tooling is not part of this source tree.');
-        }
         $this->assertFileExists($dir.'/pdo_pgsql.so');
         $this->assertFileExists($dir.'/pgsql.so');
         $this->assertFileExists(base_path('tools/php-with-pgsql'));
@@ -23,10 +21,10 @@ class PdoPgsqlExtensionTest extends TestCase
 
     public function test_wrapper_loads_pdo_pgsql(): void
     {
-        $wrapper = base_path('tools/php-with-pgsql');
-        if (! is_file($wrapper)) {
-            $this->markTestSkipped('Local PostgreSQL PHP tooling is not part of this source tree.');
+        if (PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('tools/php-with-pgsql is a bash wrapper for Linux builds.');
         }
+        $wrapper = base_path('tools/php-with-pgsql');
         $cmd = escapeshellarg($wrapper).' -r '.escapeshellarg(
             'echo extension_loaded("pdo_pgsql") ? "yes" : "no";'
         );

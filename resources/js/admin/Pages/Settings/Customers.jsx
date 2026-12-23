@@ -17,7 +17,7 @@ import {
     ui,
     t,
 } from '../../ui';
-import { CUSTOMER_CLUB_TABS } from './clubTabs';
+import { CUSTOMER_CLUB_TABS, allowedClubTabs } from './clubTabs';
 import ReviewSettingsPage from './ReviewSettings';
 import { useSaveOnChange } from './useSaveOnChange';
 
@@ -45,6 +45,7 @@ export default function Customers({
     groupOptions = [],
     social = {},
     tab = 'accounts',
+    allowed_tabs: allowedTabs = null,
     reviewSettings = {},
 }) {
     const form = useForm({
@@ -59,7 +60,7 @@ export default function Customers({
         dob_mode: accounts.dob_mode || 'hidden',
         newsletter_opt_in: accounts.newsletter_opt_in !== false,
         groups_enabled: groups.groups_enabled !== false,
-        group_pricing: !!groups.group_pricing,
+        group_pricing: groups.group_pricing !== false,
         group_discounts: groups.group_discounts !== false,
         require_billing: addresses.require_billing !== false,
         require_shipping: addresses.require_shipping !== false,
@@ -107,7 +108,7 @@ export default function Customers({
 
             <StatusTabs
                 className="mb-4 bg-white rounded-xl border border-neutral-200 px-2"
-                tabs={CUSTOMER_CLUB_TABS}
+                tabs={allowedClubTabs(CUSTOMER_CLUB_TABS, allowedTabs)}
                 value={tab}
                 onChange={goTab}
             />

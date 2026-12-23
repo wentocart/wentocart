@@ -26,6 +26,9 @@ use App\Http\Controllers\Api\V1\ModuleFrontController;
     Route::get('/catalog/resolve/{path}', [CatalogController::class, 'resolve'])->middleware([...$storefrontKey, 'throttle:120,1'])->where('path', '.*');
     Route::match(['get', 'post'], '/modules/{vendor}/{name}/{page}', [ModuleFrontController::class, 'show'])
         ->middleware('throttle:30,1');
+    Route::match(['get', 'post', 'put'], '/extensions/{vendor}/{name}/webhooks/{key}', \App\Http\Controllers\Api\V1\ExtensionWebhookController::class)
+        ->middleware('throttle:120,1')
+        ->where(['vendor' => '[A-Za-z0-9_-]+', 'name' => '[A-Za-z0-9_-]+', 'key' => '[A-Za-z0-9_-]+']);
     Route::get('/cms/blocks', [CmsController::class, 'blocks']);
     Route::get('/cms/menu/{code}', [CmsController::class, 'menu']);
     Route::get('/i18n/{locale}', [I18nController::class, 'show']);

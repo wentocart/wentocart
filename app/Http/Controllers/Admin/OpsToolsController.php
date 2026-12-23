@@ -13,6 +13,7 @@ use App\Domain\Ops\WebhookDispatcher;
 use App\Domain\Ops\WebhookFlags;
 use App\Domain\Security\SafeUrl;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,7 @@ class OpsToolsController extends Controller
 {
     public function index(Request $request): Response
     {
+        $admin = $request->user('admin');
         $tab = (string) $request->query('tab', 'webhooks');
         $tabs = ['webhooks', 'deliveries', 'keys', 'docs'];
         if (! in_array($tab, $tabs, true)) {
@@ -65,7 +67,9 @@ class OpsToolsController extends Controller
                     'event' => $row->event,
                     'status' => $row->status,
                     'attempts' => $row->attempts,
-                    'payload' => $row->payload,
+                    // Security: order/customer payloads only for admins who may see that data.
+                    'payload' => $this->mayReceiveEvents($admin, [(string) $row->event]) ? $row->payload : null,
+                    'payload_hidden' => ! $this->mayReceiveEvents($admin, [(string) $row->event]),
                     'response_code' => $row->response_code,
                     'response_body' => $row->response_body,
                     'last_error' => $row->last_error,
@@ -91,6 +95,12 @@ class OpsToolsController extends Controller
                 'expires_at' => optional($row->expires_at)?->toDateTimeString(),
                 'last_used_at' => optional($row->last_used_at)?->toDateTimeString(),
                 'last_ip' => $row->last_ip,
+                'created_by' => $row->created_by,
+                // Keys from before creators were checked: still work, but have no owner whose
+                // rights limit them. A super admin (or an admin holding every scope) should take
+                // ownership with "Take ownership", or replace the key.
+                'needs_owner' => $row->isLegacyOwnerless(),
+                'owner_problem' => $row->ownerProblem(),
             ]),
             'shopUrl' => rtrim((string) config('app.url'), '/'),
             'revealed' => [
@@ -100,10 +110,15 @@ class OpsToolsController extends Controller
         ]);
     }
 
-    public function createKey(): Response
+    public function createKey(Request $request): Response
     {
+        $admin = $request->user('admin');
+
         return Inertia::render('Ops/KeyCreate', [
-            'scopes' => WebhookCatalog::scopes(),
+            'scopes' => collect(WebhookCatalog::scopes())->map(fn (array $row) => [
+                ...$row,
+                'allowed' => WebhookCatalog::adminMayUseScope($admin, $row['id']),
+            ])->values()->all(),
         ]);
     }
 
@@ -138,6 +153,11 @@ class OpsToolsController extends Controller
         $events = WebhookEndpoint::normalizeEvents($data['events']);
         if ($events === []) {
             throw ValidationException::withMessages(['events' => 'Choose at least one event.']);
+        }
+        // Security: a webhook sends its payloads to any URL, so order and customer events
+        // need the permission to see orders / customers.
+        if (! $this->mayReceiveEvents($request->user('admin'), $events)) {
+            throw ValidationException::withMessages(['events' => 'Order and customer events need the Orders or Customers permission.']);
         }
         $plain = WebhookEndpoint::generateSecret();
         $endpoint = new WebhookEndpoint;
@@ -233,6 +253,8 @@ class OpsToolsController extends Controller
             'allowed_ips' => ['nullable', 'string', 'max:2000'],
             'expires_at' => ['nullable', 'date'],
         ]);
+        $admin = $request->user('admin');
+        $this->assertMayGrantScopes($admin, $data['scopes']);
         $plain = WebserviceKey::generatePlain();
         WebserviceKey::issue([
             'name' => $data['name'],
@@ -256,11 +278,61 @@ class OpsToolsController extends Controller
         return back()->with('success', 'API key revoked.');
     }
 
-    public function toggleKey(WebserviceKey $key): RedirectResponse
+    public function toggleKey(Request $request, WebserviceKey $key): RedirectResponse
     {
+        if (! $key->is_enabled) {
+            // Turning a key back on vouches for it again: only for admins who hold its scopes.
+            $this->assertMayGrantScopes($request->user('admin'), $key->scopes ?? []);
+        }
         $key->update(['is_enabled' => ! $key->is_enabled]);
 
         return back()->with('success', $key->is_enabled ? 'API key enabled.' : 'API key disabled.');
+    }
+
+    /**
+     * Make the current admin the key's owner, so the key is limited by their rights.
+     * Used for keys created before owners were recorded.
+     */
+    public function claimKey(Request $request, WebserviceKey $key): RedirectResponse
+    {
+        $admin = $request->user('admin');
+        $this->assertMayGrantScopes($admin, $key->scopes ?? []);
+        $key->forceFill(['created_by' => $admin->id])->save();
+
+        return back()->with('success', 'You now own this API key. It stops working if you lose access to its scopes.');
+    }
+
+    /**
+     * @param  list<string>  $scopes
+     */
+    protected function assertMayGrantScopes(?Admin $admin, array $scopes): void
+    {
+        $denied = array_values(array_filter(
+            array_map('strval', $scopes),
+            fn (string $scope) => ! WebhookCatalog::adminMayUseScope($admin, $scope),
+        ));
+        if ($denied !== []) {
+            throw ValidationException::withMessages([
+                'scopes' => 'You cannot give a key access you do not have yourself: '.implode(', ', $denied).'.',
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<string>  $events
+     */
+    protected function mayReceiveEvents(?Admin $admin, array $events): bool
+    {
+        if (! $admin instanceof Admin) {
+            return false;
+        }
+        foreach (WebhookCatalog::permissionsForEvents($events) as $permission) {
+            if (! $admin->hasPermission($permission)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public function tryWebservice(Request $request): RedirectResponse

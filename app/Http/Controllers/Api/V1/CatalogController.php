@@ -318,7 +318,7 @@ class CatalogController extends Controller
             $category,
             $this->descendantIds($category)->all(),
             $category->children,
-            $this->present->category($category, $locale),
+            $this->categoryWithBreadcrumbLd($category, $locale),
             $this->breadcrumbs($category, $locale),
             (int) $category->id,
         );
@@ -383,6 +383,27 @@ class CatalogController extends Controller
      * @param  array<string, mixed>  $categoryPayload
      * @param  list<array{name: string, url: ?string}>  $breadcrumbs
      */
+    /**
+     * Category payload whose JSON-LD also carries the BreadcrumbList, matching the server-rendered head.
+     *
+     * @return array<string, mixed>
+     */
+    protected function categoryWithBreadcrumbLd(Category $category, string $locale): array
+    {
+        $row = $this->present->category($category, $locale);
+        if (isset($row['seo']) && is_array($row['seo'])) {
+            $row['seo']['json_ld'] = StorefrontStructuredData::categoryGraph(
+                $category,
+                (string) ($row['name'] ?? ''),
+                (string) ($row['seo']['canonical'] ?? ''),
+                (string) ($row['seo']['description'] ?? ''),
+                $locale,
+            );
+        }
+
+        return $row;
+    }
+
     protected function categoryListingResponse(
         Request $request,
         string $locale,
@@ -624,14 +645,19 @@ class CatalogController extends Controller
         }
         $crumbs[] = ['name' => $product->translation($locale)?->name, 'url' => null];
 
+        $presented = $this->present->product($product, $locale, true);
         $slotContext = [
+            'page' => 'product',
             'id' => $product->id,
             'name' => (string) ($product->translation($locale)?->name ?? ''),
             'category_ids' => $product->categories->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
+            'price' => isset($presented['price']) ? (float) $presented['price'] : null,
+            'price_formatted' => $presented['price_formatted'] ?? null,
+            'currency' => \App\Domain\Localization\Money::currentCode(),
         ];
 
         return response()->json([
-            'product' => $this->present->product($product, $locale, true),
+            'product' => $presented,
             'breadcrumbs' => $crumbs,
             'related' => $related->map(fn (Product $p) => $this->present->product($p, $locale))->values(),
             'upsell' => $upsell->map(fn (Product $p) => $this->present->product($p, $locale))->values(),
@@ -639,6 +665,7 @@ class CatalogController extends Controller
             'also_like' => $also->map(fn (Product $p) => $this->present->product($p, $locale))->values(),
             'same_category' => $sameCategory->map(fn (Product $p) => $this->present->product($p, $locale))->values(),
             'modules' => [
+                'head' => ModuleBuses::collectSlots('storefront.head', $slotContext),
                 'actions' => ModuleBuses::collectSlots('storefront.product.actions', $slotContext),
                 'after' => ModuleBuses::collectSlots('storefront.product.after', $slotContext),
                 'tabs' => ModuleBuses::collectSlots('storefront.product.tabs', $slotContext),
@@ -827,8 +854,14 @@ class CatalogController extends Controller
         $brand = $rewrite?->entity_type === 'brand'
             ? Brand::query()->with('translations')->findOrFail($rewrite->entity_id)
             : Brand::query()->whereHas('translations', fn ($t) => $t->where('slug', $slug))->with('translations')->firstOrFail();
+        // Security: disabled brands (admin- or seller-disabled) are not public.
+        abort_unless((bool) $brand->is_enabled, 404);
 
         $t = $brand->translation($locale);
+        // Security: seller-owned brand copy is untrusted and rendered as HTML; strict allowlist.
+        $richText = $brand->seller_id
+            ? fn (?string $html) => HtmlSanitizer::cleanBasic($html)
+            : fn (?string $html) => HtmlSanitizer::clean($html);
         $slugPath = $t?->slug;
         $url = '/brand/'.ltrim((string) ($slugPath ?: $brand->id), '/');
         $rewritePath = app(UrlRewriteService::class)->pathFor('brand', (int) $brand->id, $locale);
@@ -848,8 +881,8 @@ class CatalogController extends Controller
                 'url' => $url,
                 'logo' => CatalogMediaUrl::url($brand->logo_path, DefaultImage::SM),
                 'banner' => CatalogMediaUrl::url($brand->banner_path, DefaultImage::LG),
-                'short_description' => $t?->short_description,
-                'description' => $t?->description,
+                'short_description' => $richText($t?->short_description),
+                'description' => $richText($t?->description),
                 'website' => $this->publicWebsite($brand->website),
                 'email' => $brand->email,
                 'phone' => $this->cleanPhone($brand->phone),

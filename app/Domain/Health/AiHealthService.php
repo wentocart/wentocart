@@ -26,7 +26,6 @@ final class AiHealthService
         $task = match ($finding->rule_code) {
             'seo.missing_title', 'seo.title_too_short' => 'meta_title',
             'seo.missing_description', 'seo.description_too_short', 'seo.duplicate_description' => 'meta_description',
-            'content.missing_keywords' => 'meta_keywords',
             'content.missing_focus' => 'focus_keyword',
             'images.missing_alt' => 'image_alt',
             'content.missing_description', 'content.thin_description' => 'product_description',
@@ -81,6 +80,7 @@ final class AiHealthService
                 ]);
             } catch (Throwable $e) {
                 $created[] = ['error' => $e->getMessage(), 'product_id' => $product->id];
+
                 continue;
             }
 

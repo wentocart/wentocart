@@ -44,7 +44,7 @@ class HomeCategoryShelvesTest extends TestCase
         );
         $this->assertStringContainsString("show_view_all', 'Show View All button'", $source);
         $this->assertMatchesRegularExpression(
-            "/<PageHeader[\s\S]{0,500}back_layout', 'Back to layout'/",
+            "/<PageHeader(?:(?!\/>)[\s\S])*?actions=\{\([\s\S]{0,250}back_layout', 'Back to layout'/",
             $source,
             'Back to layout must sit in the page header actions.'
         );
@@ -130,7 +130,7 @@ class HomeCategoryShelvesTest extends TestCase
         $this->assertStringContainsString("from '../../lib/catalogMedia'", $source);
         $this->assertStringContainsString('catalogImageUrl(value)', $source);
         $this->assertStringContainsString("adminUrl('/admin/themes/modules/'", $source);
-        $this->assertFileExists(public_path('themes/classic/assets/merchant/banners/15.png'));
+        $this->assertFileExists(public_path('themes/classic/assets/merchant/banners/15.webp'));
 
         // Catalog banner ThemeImageField: upload control, preview below, trash icon — no URL text input.
         $themeImageField = null;
@@ -169,7 +169,7 @@ class HomeCategoryShelvesTest extends TestCase
         $admin = Admin::query()->first();
         $this->actingAs($admin, 'admin');
 
-        $banner = '/themes/classic/assets/merchant/banners/15.png';
+        $banner = '/themes/classic/assets/merchant/banners/15.webp';
         $this->assertFileExists(public_path(ltrim($banner, '/')));
 
         $this->put('/admin/themes/modules/category_shelves', [
@@ -202,7 +202,7 @@ class HomeCategoryShelvesTest extends TestCase
         $admin = Admin::query()->first();
         $this->actingAs($admin, 'admin');
 
-        $banner = '/themes/classic/assets/merchant/banners/15.png';
+        $banner = '/themes/classic/assets/merchant/banners/15.webp';
         $this->assertFileExists(public_path(ltrim($banner, '/')));
 
         $this->put('/admin/themes/modules/category_shelves', [

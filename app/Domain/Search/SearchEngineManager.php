@@ -3,6 +3,7 @@
 namespace App\Domain\Search;
 
 use App\Domain\Search\Contracts\SearchEngine;
+use App\Domain\Search\Engines\AlgoliaSearchEngine;
 use App\Domain\Search\Engines\DatabaseSearchEngine;
 use App\Domain\Search\Engines\ElasticsearchSearchEngine;
 use App\Domain\Search\Engines\MeilisearchSearchEngine;
@@ -16,12 +17,15 @@ use App\Domain\Settings\ShopSetting;
 final class SearchEngineManager
 {
     /** @var list<string> */
-    public const ENGINES = ['meilisearch', 'elasticsearch', 'mysql_fulltext', 'database'];
+    public const ENGINES = ['meilisearch', 'elasticsearch', 'algolia', 'mysql_fulltext', 'database'];
 
     public function __construct(
         private MeilisearchIndex $meilisearch,
         private ElasticsearchIndex $elasticsearch,
-    ) {}
+        private ?AlgoliaIndex $algolia = null,
+    ) {
+        $this->algolia ??= new AlgoliaIndex;
+    }
 
     public function preferred(): string
     {
@@ -34,6 +38,9 @@ final class SearchEngineManager
         }
         if ($this->elasticsearch->enabled()) {
             return 'elasticsearch';
+        }
+        if ($this->algolia?->enabled()) {
+            return 'algolia';
         }
         if ((new MysqlFulltextSearchEngine)->available()) {
             return 'mysql_fulltext';
@@ -49,6 +56,7 @@ final class SearchEngineManager
         return match ($name) {
             'meilisearch' => new MeilisearchSearchEngine($this->meilisearch),
             'elasticsearch' => new ElasticsearchSearchEngine($this->elasticsearch),
+            'algolia' => new AlgoliaSearchEngine($this->algolia ?? new AlgoliaIndex),
             'mysql_fulltext' => new MysqlFulltextSearchEngine,
             default => new DatabaseSearchEngine,
         };

@@ -109,6 +109,53 @@ class CompositionService
             }
         }
 
+        $selected = $this->selectGroupComponents($group, $byId);
+
+        if ($selected === []) {
+            throw ValidationException::withMessages([
+                'components' => 'Select at least one product from this group.',
+            ]);
+        }
+
+        if ($forceAll && count($selected) < $group->components->count()) {
+            throw ValidationException::withMessages([
+                'components' => 'This group requires every listed product.',
+            ]);
+        }
+
+        foreach ($selected as $row) {
+            /** @var Product $child */
+            $child = $row['child'];
+            if (! $child->is_enabled) {
+                throw ValidationException::withMessages([
+                    'components' => 'One of the selected products is no longer available.',
+                ]);
+            }
+            $validateStock = \App\Domain\Settings\InventorySettings::enabled()
+                && ! \App\Domain\Settings\InventorySettings::allowNegative()
+                && \App\Domain\Settings\CartCheckoutSettings::stockValidation();
+            if ($validateStock && ! $this->childInStockFor($child, (float) $row['qty'])) {
+                throw ValidationException::withMessages([
+                    'stock' => 'Not enough stock for '.($child->sku ?: 'product #'.$child->id).'.',
+                ]);
+            }
+        }
+
+        return $this->priceGroupSelection($group, $selected);
+    }
+
+    /**
+     * Group components chosen for posted child quantities (child id => qty), with the
+     * group's required / min / max / qty-editable rules applied.
+     *
+     * @param  array<int, int>  $byId
+     * @return list<array{product_id: int, qty: int, child: Product}>
+     */
+    protected function selectGroupComponents(Product $group, array $byId): array
+    {
+        $group->loadMissing(['components.child']);
+        $forceAll = ($group->selection_mode ?: 'all') === 'all';
+
         $selected = [];
         foreach ($group->components as $component) {
             $child = $component->child;
@@ -165,37 +212,79 @@ class CompositionService
             }
         }
 
-        if ($selected === []) {
-            throw ValidationException::withMessages([
-                'components' => 'Select at least one product from this group.',
-            ]);
-        }
+        return $selected;
+    }
 
-        if ($forceAll && count($selected) < $group->components->count()) {
-            throw ValidationException::withMessages([
-                'components' => 'This group requires every listed product.',
-            ]);
+    /**
+     * Security: re-validate a grouped-product pack already in the cart. The child lines
+     * (child id => qty) must be a whole number of packs of one valid selection, with
+     * every required component present in its required quantity; then each child gets
+     * its pack unit price. Returns null when the lines no longer form a valid pack, so
+     * the caller charges normal prices instead (e.g. tripod removed, camera qty raised).
+     *
+     * @param  array<int, float|int>  $lineQtys
+     * @return array<int, float>|null child product id => pack unit price
+     */
+    public function packUnitPricesForCartLines(Product $group, array $lineQtys): ?array
+    {
+        if ($group->type !== 'group' || ! $group->is_enabled || $lineQtys === []) {
+            return null;
         }
+        $group->loadMissing(['components.child']);
+        $forceAll = ($group->selection_mode ?: 'all') === 'all';
 
-        foreach ($selected as $row) {
-            /** @var Product $child */
-            $child = $row['child'];
-            if (! $child->is_enabled) {
-                throw ValidationException::withMessages([
-                    'components' => 'One of the selected products is no longer available.',
-                ]);
+        $qtys = [];
+        foreach ($lineQtys as $id => $qty) {
+            $qty = (float) $qty;
+            if ($qty < 1 || abs($qty - round($qty)) > 0.0001) {
+                return null;
             }
-            $validateStock = \App\Domain\Settings\InventorySettings::enabled()
-                && ! \App\Domain\Settings\InventorySettings::allowNegative()
-                && \App\Domain\Settings\CartCheckoutSettings::stockValidation();
-            if ($validateStock && ! $this->childInStockFor($child, (float) $row['qty'])) {
-                throw ValidationException::withMessages([
-                    'stock' => 'Not enough stock for '.($child->sku ?: 'product #'.$child->id).'.',
-                ]);
-            }
+            $qtys[(int) $id] = (int) round($qty);
         }
 
-        return $this->priceGroupSelection($group, $selected);
+        $gcd = 0;
+        foreach ($qtys as $qty) {
+            $a = $gcd;
+            $b = $qty;
+            while ($b !== 0) {
+                [$a, $b] = [$b, $a % $b];
+            }
+            $gcd = $a;
+        }
+
+        // Most packs first: N identical packs merge into one line per child.
+        for ($packs = $gcd; $packs >= 1; $packs--) {
+            if ($gcd % $packs !== 0) {
+                continue;
+            }
+            $perPack = array_map(fn (int $qty) => intdiv($qty, $packs), $qtys);
+            $selected = $this->selectGroupComponents($group, $perPack);
+            if ($selected === [] || ($forceAll && count($selected) < $group->components->count())) {
+                continue;
+            }
+            $chosen = [];
+            foreach ($selected as $row) {
+                if (! $row['child']->is_enabled) {
+                    continue 2;
+                }
+                $chosen[(int) $row['product_id']] = (int) $row['qty'];
+            }
+            ksort($chosen);
+            $want = $perPack;
+            ksort($want);
+            if ($chosen !== $want) {
+                continue;
+            }
+
+            $prices = [];
+            foreach ($this->priceGroupSelection($group, $selected) as $row) {
+                $prices[(int) $row['product_id']] = (float) $row['unit_price'];
+            }
+
+            return $prices;
+        }
+
+        return null;
     }
 
     /**

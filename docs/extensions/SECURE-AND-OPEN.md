@@ -35,7 +35,7 @@ You build openly **inside** the platform:
 | Send activation / custom email | `mail()->sendTemplate(...)` + `mail.send` | Raw `Mail::` / SMTP |
 | Take payment / call remote APIs | Certified capabilities | Unsigned “certified” zip |
 
-Use `settings()` for the extension’s own data. Use published write helpers for catalog, customers, and mail.
+Full CRUD map: [CRUD.md](CRUD.md).
 
 ---
 
@@ -45,9 +45,9 @@ Use `settings()` for the extension’s own data. Use published write helpers for
 | --- | --- | --- |
 | Install | After scan | Marketplace / signed |
 | UI | Menus, pages, slots, list columns | Same |
-| Own data | Settings (+ later prefixed tables) | `schema.tables` |
+| Own data | Settings, meta, own tables (`tables.own`) | + raw prefixed tables (`schema.tables`) |
 | Core reads | `catalog.read`, `customers.read` | + `orders.read` |
-| Core writes | Allowlisted helpers such as `catalog()->createProduct(...)` | Payments, shipping, outbound HTTP, full order dump |
+| Core writes | Allowlisted APIs: see [SECURE-DOOR-CATALOG.md](SECURE-DOOR-CATALOG.md) | Payments, shipping, outbound HTTP, full order dump |
 | Blocked | `eval`, shell, `Illuminate\`, `DB::`, `$_GET` | Same, plus review |
 
 **Admin always sees the capability labels before Enable.** Choice is informed; the platform still refuses undeclared or unsafe power.
@@ -69,6 +69,7 @@ If any answer is no, we do not ship that door.
 
 ## Related
 
-- [EXTENSION-POINTS.md](EXTENSION-POINTS.md) — published ids
-- [CODING-STANDARD.md](CODING-STANDARD.md) — BasePlugin helpers
-- [STRUCTURE.md](STRUCTURE.md) — zip layout
+- [CRUD.md](CRUD.md) — Create / Read / Update / Delete for developers  
+- [EXTENSION-POINTS.md](EXTENSION-POINTS.md) — published ids  
+- [CODING-STANDARD.md](CODING-STANDARD.md) — BasePlugin helpers  
+- [STRUCTURE.md](STRUCTURE.md) — zip layout  

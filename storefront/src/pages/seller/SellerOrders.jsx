@@ -664,8 +664,8 @@ export function SellerOrderDetail() {
                 <div className="grid gap-2">
                     <p>{t('storefront.seller.subtotal', 'Subtotal')}: {formatMoney(order.subtotal, order.currency_code)}</p>
                     <p>{t('storefront.seller.shipping', 'Shipping')}: {formatMoney(order.shipping_total || 0, order.currency_code)}</p>
-                    <p>{t('storefront.seller.commission_total', 'Commission')}: {formatMoney(order.commission_total, order.currency_code)}</p>
-                    <p>{t('storefront.seller.earning_total', 'Your earning')}: {formatMoney(order.earning_total, order.currency_code)}</p>
+                    <p>{t('storefront.seller.commission_total', 'Commission')}: {formatMoney(order.commission_total, order.earning_currency_code || order.currency_code)}</p>
+                    <p>{t('storefront.seller.earning_total', 'Your earning')}: {formatMoney(order.earning_total, order.earning_currency_code || order.currency_code)}</p>
                     <p className="font-semibold">{t('storefront.seller.grand', 'Line total')}: {formatMoney(order.grand_total, order.currency_code)}</p>
                 </div>
             </div>

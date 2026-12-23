@@ -53,8 +53,8 @@ class MarketplaceSellerTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -616,7 +616,7 @@ class MarketplaceSellerTest extends MarketplaceTestCase
         $order = Order::query()->latest('id')->firstOrFail();
         $this->assertSame(SellerEarning::STATUS_PENDING, SellerEarning::query()->where('order_id', $order->id)->value('status'));
 
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
 
         $this->assertSame(SellerEarning::STATUS_AVAILABLE, SellerEarning::query()->where('order_id', $order->id)->value('status'));
         $this->assertSame('paid', SellerOrder::query()->where('order_id', $order->id)->value('payment_status'));
@@ -654,10 +654,10 @@ class MarketplaceSellerTest extends MarketplaceTestCase
         ])->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         $this->assertSame(SellerEarning::STATUS_AVAILABLE, SellerEarning::query()->where('order_id', $order->id)->value('status'));
 
-        $order->update(['status' => 'refunded', 'payment_status' => 'refunded']);
+        $order->updateTrusted(['status' => 'refunded', 'payment_status' => 'refunded']);
 
         $this->assertSame(SellerEarning::STATUS_REFUNDED, SellerEarning::query()->where('order_id', $order->id)->value('status'));
         $this->assertSame('refunded', SellerOrder::query()->where('order_id', $order->id)->value('payment_status'));

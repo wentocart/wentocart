@@ -5,6 +5,7 @@ namespace App\Domain\Seo;
 use App\Domain\Catalog\Models\Brand;
 use App\Domain\Catalog\Models\Category;
 use App\Domain\Catalog\Models\Product;
+use App\Domain\Catalog\Services\UrlRewriteService;
 use App\Domain\Catalog\Support\CatalogMediaUrl;
 use App\Domain\Cms\Models\CmsPage;
 use App\Domain\Localization\Money;
@@ -69,6 +70,12 @@ final class StorefrontStructuredData
             return $path;
         }
 
+        if (! str_starts_with($path, '/')) {
+            try {
+                $path = app(\App\Domain\Catalog\Services\ResponsiveImages::class)->shareablePath($path, $size);
+            } catch (\Throwable) {
+            }
+        }
         $url = CatalogMediaUrl::urlForType($path, $size);
 
         return self::absoluteUrl($url);
@@ -313,6 +320,46 @@ final class StorefrontStructuredData
         }
 
         return $row;
+    }
+
+    /**
+     * CollectionPage plus BreadcrumbList (Home > parent categories > this category).
+     *
+     * @return array<string, mixed>
+     */
+    public static function categoryGraph(Category $category, string $name, string $canonical, string $description, string $locale): array
+    {
+        $page = self::collectionPage($name, $canonical, $description);
+        unset($page['@context']);
+
+        $urls = app(UrlRewriteService::class);
+        $trail = [];
+        $cursor = $category->parent;
+        $guard = 0;
+        while ($cursor instanceof Category && $guard < 8) {
+            $cursor->loadMissing('translations');
+            if ($cursor->is_enabled) {
+                $path = $urls->pathFor('category', (int) $cursor->id, $locale) ?: $cursor->translation($locale)?->slug;
+                $trail[] = [
+                    'name' => $cursor->translation($locale)?->name,
+                    'url' => $path ? '/'.ltrim((string) $path, '/') : null,
+                ];
+            }
+            $cursor->loadMissing('parent');
+            $cursor = $cursor->parent;
+            $guard++;
+        }
+
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                $page,
+                [
+                    '@type' => 'BreadcrumbList',
+                    'itemListElement' => self::breadcrumbItems(array_reverse($trail), $name, $canonical),
+                ],
+            ],
+        ];
     }
 
     /**

@@ -41,6 +41,10 @@ class ImageOptimizer
         if ($image === false) {
             return 0;
         }
+        if (str_starts_with($source, "\xFF\xD8")) {
+            // Camera JPEGs: honour EXIF rotation before resizing (GD drops the metadata).
+            $image = ResponsiveImages::orient($image, $source);
+        }
 
         $srcW = imagesx($image);
         $srcH = imagesy($image);
@@ -54,6 +58,9 @@ class ImageOptimizer
         }
 
         imagedestroy($image);
+
+        // srcset widths (320/640/1280/1920 WebP) for the storefront; idempotent.
+        app(ResponsiveImages::class)->generate($path);
 
         return $count;
     }
@@ -100,6 +107,12 @@ class ImageOptimizer
         });
 
         return $n;
+    }
+
+    /** True when this image is missing one of its sized/WebP files (what missingCount counts). */
+    public function needsDerivatives(string $path): bool
+    {
+        return $this->gdReady() && ! $this->hasAllDerivatives($path);
     }
 
     public function gdAvailable(): bool

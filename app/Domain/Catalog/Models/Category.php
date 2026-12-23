@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['seller_id', 'parent_id', 'image_path', 'thumbnail_path', 'banner_path', 'cover_path', 'icon_path', 'customer_group_ids', 'is_enabled', 'position'])]
-#[ObservedBy([CategoryObserver::class, EntityObserver::class, StaffActivityObserver::class])]
+#[ObservedBy([\App\Domain\Plugin\ExtensionActionObserver::class, CategoryObserver::class, EntityObserver::class, StaffActivityObserver::class])]
 class Category extends Model
 {
     use ShopAssigned;

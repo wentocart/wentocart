@@ -62,10 +62,11 @@ class AdminGraphqlWave247Test extends TestCase
         $this->assertSame('approved', (string) $rows[0]['status']);
         $this->assertSame('1', (string) $list->headers->get('X-Total-Count'));
 
+        // Security: the public list ignores ?status and never exposes pending reviews.
         $pending = $this->getJson('/api/v1/store/products/'.$product->id.'/reviews?status=pending');
         $pending->assertOk();
         $this->assertCount(1, $pending->json());
-        $this->assertSame('pending', (string) $pending->json('0.status'));
+        $this->assertSame('approved', (string) $pending->json('0.status'));
 
         $five = $this->getJson('/api/v1/store/products/'.$product->id.'/reviews?rating=5');
         $five->assertOk();

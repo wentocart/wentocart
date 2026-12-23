@@ -8,6 +8,7 @@ use App\Domain\Catalog\Services\UrlRewriteService;
 use App\Domain\Catalog\Support\CatalogMediaUrl;
 use App\Domain\Localization\Money;
 use App\Domain\Settings\PricingSettings;
+use App\Domain\Settings\ProductSettings;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Store\StoreContext;
 
@@ -35,8 +36,16 @@ final class GoogleMerchantFeed
         $currency = Money::defaultCode();
         $page = max(1, $page);
 
+        // Security: the feed is public. List only what an anonymous shopper may see: products
+        // visible in the catalog or search, and none at all when prices are hidden from guests
+        // (or by catalog mode). Products that hide their own price are left out (GMC needs a price).
+        $pricesHidden = ProductSettings::hidePricesGuests()
+            || (ProductSettings::catalogMode() && ! ProductSettings::showPrice());
         $query = Product::query()
             ->enabled()
+            ->where(fn ($q) => $q->whereNull('visibility')->orWhereIn('visibility', ['both', 'catalog', 'search']))
+            ->where(fn ($q) => $q->whereNull('show_price')->orWhere('show_price', true))
+            ->when($pricesHidden, fn ($q) => $q->whereRaw('1 = 0'))
             ->with([
                 'translations',
                 'brand.translations',

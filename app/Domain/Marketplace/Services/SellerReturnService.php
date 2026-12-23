@@ -49,7 +49,15 @@ class SellerReturnService
             abort(422, 'Seller order does not belong to this parent order.');
         }
 
-        return DB::transaction(function () use ($customer, $order, $sellerOrder, $lines, $meta) {
+        wento_action('seller.return', 'before', ['order_id' => (int) $order->id, 'seller_order_id' => (int) $sellerOrder->id, 'customer_id' => (int) $customer->id]);
+
+        // Security: one row per seller order item, so duplicate lines cannot each claim the full qty.
+        $lines = $this->mergeLines($lines);
+
+        $return = DB::transaction(function () use ($customer, $order, $sellerOrder, $lines, $meta) {
+            // Security: lock the parent order too, the same row the core return flow locks, so a
+            // core return and a seller return on the same order are serialised.
+            Order::query()->whereKey($order->id)->lockForUpdate()->first();
             $sellerOrder = SellerOrder::query()->whereKey($sellerOrder->id)->lockForUpdate()->firstOrFail();
             $this->assertReturnEligible($order, $sellerOrder);
 
@@ -92,6 +100,14 @@ class SellerReturnService
 
             return $fresh;
         });
+        wento_action('seller.return', 'after', [
+            'id' => (int) $return->id,
+            'order_id' => (int) $order->id,
+            'seller_order_id' => (int) $sellerOrder->id,
+            'customer_id' => (int) $customer->id,
+        ]);
+
+        return $return;
     }
 
     public function approve(SellerReturn $return, ?Seller $seller = null, ?int $adminId = null, ?string $note = null): SellerReturn
@@ -166,6 +182,7 @@ class SellerReturnService
 
             $locked->loadMissing(['items', 'sellerOrder.items', 'order']);
             $this->includeShippingIfFullyReturning($locked);
+            $this->capRefundToSlice($locked);
             $this->applyFinancialReversal($locked);
             $this->applyInventoryRestock($locked);
             $this->syncSellerOrderAfterRefund($locked);
@@ -260,7 +277,7 @@ class SellerReturnService
                     ->whereIn('status', [SellerEarning::STATUS_PENDING, SellerEarning::STATUS_AVAILABLE])
                     ->update(['status' => SellerEarning::STATUS_REFUNDED]);
 
-                $locked->update(['status' => 'cancelled']);
+                $locked->updateTrusted(['status' => 'cancelled']);
 
                 $core = $locked->order;
                 if ($core) {
@@ -425,6 +442,7 @@ class SellerReturnService
     protected function buildReturnLines(SellerOrder $sellerOrder, array $lines): array
     {
         $sellerOrder->loadMissing('items');
+        $lines = $this->mergeLines($lines);
         $openRequests = SellerReturnItem::query()
             ->whereHas('sellerReturn', function ($q) use ($sellerOrder) {
                 $q->where('seller_order_id', $sellerOrder->id)
@@ -437,6 +455,10 @@ class SellerReturnService
             ->get()
             ->groupBy('seller_order_item_id')
             ->map(fn ($rows) => (int) $rows->sum('qty'));
+        // Security: units returned or held on either return flow (core or marketplace).
+        $claimed = \App\Domain\Order\Support\ReturnedQuantities::claimedByOrderItem((int) $sellerOrder->order_id);
+        /** @var array<int, int> $taken units already put on this request, per seller order item */
+        $taken = [];
 
         $earningsByOrderItem = SellerEarning::query()
             ->where('seller_order_id', $sellerOrder->id)
@@ -463,13 +485,20 @@ class SellerReturnService
                 ]);
             }
 
-            $pending = (int) ($openRequests[$itemId] ?? 0);
-            $available = max(0, $item->returnableQty() - $pending);
+            if ($item->order_item_id) {
+                $available = (int) floor((float) $item->qty - (float) $item->cancelled_qty
+                    - (float) ($claimed[(int) $item->order_item_id] ?? 0));
+            } else {
+                $available = $item->returnableQty() - (int) ($openRequests[$itemId] ?? 0);
+            }
+            $available = max(0, $available - (int) ($taken[$itemId] ?? 0));
             if ($qty > $available) {
                 throw ValidationException::withMessages([
                     'items' => 'Only '.$available.' unit(s) of '.$item->name.' can be returned.',
                 ]);
             }
+
+            $taken[$itemId] = (int) ($taken[$itemId] ?? 0) + $qty;
 
             $ratio = ((int) $item->qty) > 0 ? ($qty / (int) $item->qty) : 0;
             $lineTotal = round((float) $item->total * $ratio, 2);
@@ -745,6 +774,66 @@ class SellerReturnService
             $reference
         );
         $inventory->restock($product, $qty, InventoryMovement::ACTION_RESTOCK, $reference, $warehouse);
+    }
+
+    /**
+     * Security: a seller return refunds at most what the shopper paid for this seller's slice,
+     * minus what was already refunded for it (earlier seller returns, and core returns of this
+     * slice's lines). Without this a return could refund up to the whole multi-seller order.
+     */
+    protected function capRefundToSlice(SellerReturn $return): void
+    {
+        $sellerOrder = SellerOrder::query()->with('items')->whereKey($return->seller_order_id)->first();
+        if (! $sellerOrder) {
+            return;
+        }
+
+        $earlierSeller = (float) SellerReturn::query()
+            ->where('seller_order_id', $sellerOrder->id)
+            ->where('status', SellerReturn::STATUS_REFUNDED)
+            ->whereKeyNot($return->id)
+            ->sum('refund_total');
+
+        $orderItemIds = $sellerOrder->items->pluck('order_item_id')->filter()->map(fn ($id) => (int) $id)->values()->all();
+        $earlierCore = 0.0;
+        if ($orderItemIds !== []) {
+            $earlierCore = (float) \App\Domain\Order\Models\ShopReturnItem::query()
+                ->whereIn('order_item_id', $orderItemIds)
+                ->whereHas('shopReturn', fn ($q) => $q->where('order_id', $sellerOrder->order_id)
+                    ->where('status', \App\Domain\Order\Models\ShopReturn::STATUS_REFUNDED))
+                ->get(['line_total', 'tax_amount'])
+                ->sum(fn ($row) => (float) $row->line_total + (float) $row->tax_amount);
+        }
+
+        $cap = round(max(0, (float) $sellerOrder->grand_total - $earlierSeller - $earlierCore), 2);
+        if ((float) $return->refund_total > $cap + 0.004) {
+            $return->forceFill(['refund_total' => $cap])->save();
+            $return->refresh();
+        }
+    }
+
+    /**
+     * @param  list<array{seller_order_item_id?: int, qty?: int}>  $lines
+     * @return list<array{seller_order_item_id: int, qty: int}>
+     */
+    protected function mergeLines(array $lines): array
+    {
+        $merged = [];
+        foreach ($lines as $line) {
+            $id = (int) ($line['seller_order_item_id'] ?? 0);
+            $qty = (int) ($line['qty'] ?? 0);
+            if ($id < 1 || $qty < 1) {
+                continue;
+            }
+            $merged[$id] = ($merged[$id] ?? 0) + $qty;
+        }
+
+        $out = [];
+        foreach ($merged as $id => $qty) {
+            $out[] = ['seller_order_item_id' => (int) $id, 'qty' => (int) $qty];
+        }
+
+        return $out;
     }
 
     protected function nextNumber(): string

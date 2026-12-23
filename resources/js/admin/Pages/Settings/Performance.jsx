@@ -412,7 +412,7 @@ export default function Performance({
                         </div>
                         {cacheDriver === 'file' || cacheDriver === 'database' ? (
                             <p className={cx(ui.muted, 'pt-3')}>
-                                {t('admin.performance.redis_note', 'For production scale use CACHE_STORE=redis, SESSION_DRIVER=redis, QUEUE_CONNECTION=redis, and WENTO_SERVER=octane.')}
+                                {t('admin.performance.redis_note', 'For production scale use CACHE_STORE=redis, SESSION_DRIVER=redis, QUEUE_CONNECTION=redis, and WENTO_SERVER=octane. See docker/README.md.')}
                             </p>
                         ) : null}
                     </Card>

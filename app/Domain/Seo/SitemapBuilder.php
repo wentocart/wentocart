@@ -4,8 +4,10 @@ namespace App\Domain\Seo;
 
 use App\Domain\Catalog\Models\UrlRewrite;
 use App\Domain\Localization\Models\Language;
+use App\Domain\Plugin\HookCatalog;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Store\StoreContext;
+use App\Support\Hooks\HookManager;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Schema;
 
@@ -135,6 +137,26 @@ class SitemapBuilder
                 $rows = array_merge($rows, $chunk);
                 $page++;
             } while (count($chunk) === self::CHUNK);
+        }
+
+        $extra = HookManager::fire(HookCatalog::STOREFRONT_SITEMAP_URLS, [
+            'root' => $root,
+            'urls' => [],
+        ]);
+        foreach (is_array($extra['urls'] ?? null) ? $extra['urls'] : [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $loc = trim((string) ($item['loc'] ?? ''));
+            if ($loc === '' || ! filter_var($loc, FILTER_VALIDATE_URL)) {
+                continue;
+            }
+            $rows[] = [
+                'loc' => $loc,
+                'lastmod' => isset($item['lastmod']) && is_string($item['lastmod']) ? $item['lastmod'] : now()->toDateString(),
+                'changefreq' => isset($item['changefreq']) && is_string($item['changefreq']) ? $item['changefreq'] : 'weekly',
+                'priority' => isset($item['priority']) && is_string($item['priority']) ? $item['priority'] : '0.6',
+            ];
         }
 
         return $rows;

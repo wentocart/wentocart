@@ -94,12 +94,12 @@ class AdminTransactionsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'transaction_id', 'order_number', 'invoice_number',
                 'amount', 'status', 'payment_method', 'created_at',
             ]);
             foreach ($rows as $row) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $row['id'],
                     $row['transaction_id'],
                     $row['order_number'],

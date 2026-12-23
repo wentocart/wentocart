@@ -20,6 +20,7 @@ import {
     t,
     ModuleSlots,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 function formatDate(iso) {
     if (!iso) {
@@ -126,7 +127,91 @@ function formatDeskWhen(iso) {
     }
 }
 
-export default function CustomerForm({ customer, groups, default_group_code = 'retailer', moduleSlots = [], desk = null }) {
+function SavedPaymentMethodsCard({ customerId, methods }) {
+    const [busyId, setBusyId] = useState(null);
+    const remove = async (row) => {
+        const warn = row.subscriptions > 0
+            ? t('admin.customers.remove_payment_method_subs', 'This method renews active subscriptions. After removing it, renewals email the customer a payment link instead. Remove it?')
+            : t('admin.customers.remove_payment_method_confirm', 'Remove this saved payment method? Renewals will stop using it.');
+        if (!await confirmDialog({ message: warn, confirmLabel: t('admin.common.remove', 'Remove') })) {
+            return;
+        }
+        setBusyId(row.id);
+        router.delete(`/admin/customers/${customerId}/payment-methods/${row.id}`, {
+            preserveScroll: true,
+            onFinish: () => setBusyId(null),
+        });
+    };
+
+    return (
+        <section className={ui.sectionCard}>
+            <h2 className={ui.sectionTitle}>{t('admin.customers.saved_payment_methods', 'Saved payment methods')}</h2>
+            {methods.length === 0 ? (
+                <p className={ui.muted}>
+                    {t('admin.customers.no_saved_payment_methods', 'No saved payment methods. Subscription renewals for this customer are paid by link.')}
+                </p>
+            ) : (
+                <div className={ui.tableWrap}>
+                    <table className={ui.table}>
+                        <thead className={ui.thead}>
+                            <tr>
+                                <th className={ui.th}>{t('admin.customers.payment_method', 'Method')}</th>
+                                <th className={ui.th}>{t('admin.customers.payment_provider', 'Provider')}</th>
+                                <th className={ui.th}>{t('admin.customers.expiry', 'Expiry')}</th>
+                                <th className={ui.th}>{t('admin.customers.status', 'Status')}</th>
+                                <th className={ui.th}>{t('admin.customers.subscriptions', 'Subscriptions')}</th>
+                                <th className={ui.th} />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {methods.map((row) => (
+                                <tr key={row.id} className={ui.tr}>
+                                    <td className={ui.td}>{row.label}</td>
+                                    <td className={ui.td}>{row.driver}</td>
+                                    <td className={ui.td}>{row.expiry || '—'}</td>
+                                    <td className={ui.td}>
+                                        <div className="flex flex-wrap gap-1">
+                                            {row.is_revoked ? (
+                                                <Badge tone="neutral">{t('admin.customers.revoked', 'Removed')}</Badge>
+                                            ) : null}
+                                            {row.is_default ? (
+                                                <Badge tone="primary">{t('admin.customers.default', 'Default')}</Badge>
+                                            ) : null}
+                                            {!row.is_revoked && row.is_expired ? (
+                                                <Badge tone="warning">{t('admin.customers.expired', 'Expired')}</Badge>
+                                            ) : null}
+                                            {!row.is_revoked && row.pending_action_url ? (
+                                                <Badge tone="warning">{t('admin.customers.action_needed', 'Customer action needed')}</Badge>
+                                            ) : null}
+                                            {!row.is_revoked && !row.is_default && !row.is_expired && !row.pending_action_url ? (
+                                                <Badge tone="success">{t('admin.customers.active', 'Active')}</Badge>
+                                            ) : null}
+                                        </div>
+                                    </td>
+                                    <td className={ui.td}>{row.subscriptions || 0}</td>
+                                    <td className={cx(ui.td, 'text-right')}>
+                                        {!row.is_revoked ? (
+                                            <Button
+                                                type="button"
+                                                variant="secondary"
+                                                busy={busyId === row.id}
+                                                onClick={() => remove(row)}
+                                            >
+                                                {t('admin.common.remove', 'Remove')}
+                                            </Button>
+                                        ) : null}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </section>
+    );
+}
+
+export default function CustomerForm({ customer, groups, default_group_code = 'retailer', moduleSlots = [], desk = null, saved_payment_methods = null }) {
     const editing = Boolean(customer?.id);
     const { shop, errors: pageErrors } = usePage().props;
     const currency = shop?.currency || 'USD';
@@ -279,8 +364,8 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
     );
 
     const title = editing
-        ? (customer.name || t('admin.customers.edit_customer', 'Edit Customer'))
-        : t('admin.customers.add_new_customer', 'Add New Customer');
+        ? (customer.name || t('admin.customers.edit_customer', 'Edit customer'))
+        : t('admin.customers.add_new_customer', 'Add new customer');
 
     return (
         <Layout mainClassName={ui.mainFlushTop}>
@@ -302,14 +387,14 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                         crumbs={[
                             { href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') },
                             { href: '/admin/customers', label: t('admin.customers.customers', 'Customers') },
-                            { label: editing ? t('admin.customers.edit_customer', 'Edit Customer') : t('admin.customers.add_new_customer', 'Add New Customer') },
+                            { label: editing ? t('admin.customers.edit_customer', 'Edit customer') : t('admin.customers.add_new_customer', 'Add new customer') },
                         ]}
                         actions={(
                             <>
                                 <Button type="submit" icon="check" busy={form.processing}>
                                     {editing
-                                        ? t('admin.customers.save_changes', 'Save Changes')
-                                        : t('admin.customers.save_customer', 'Save Customer')}
+                                        ? t('admin.customers.save_changes', 'Save changes')
+                                        : t('admin.customers.save_customer', 'Save customer')}
                                 </Button>
                                 <RowActions
                                     canView={false}
@@ -328,12 +413,34 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                             key: 'impersonate',
                                             label: t('admin.customers.impersonate', 'Login as customer'),
                                             icon: 'users',
-                                            onClick: () => {
-                                                if (window.confirm(t('admin.customers.impersonate_confirm', 'Open the storefront as this customer?'))) {
+                                            onClick: async () => {
+                                                if (await confirmDialog({
+                                                    tone: 'info',
+                                                    message: t('admin.customers.impersonate_confirm', 'Open the storefront as this customer?'),
+                                                    confirmLabel: t('admin.customers.open_storefront', 'Open storefront'),
+                                                })) {
                                                     router.post(`/admin/customers/${customer.id}/impersonate`);
                                                 }
                                             },
-                                        }] : [{
+                                        }, ...(!customer?.email_verified_at ? [{
+                                            key: 'send-verification',
+                                            label: t('admin.customers.send_verification', 'Send verification email'),
+                                            icon: 'mail',
+                                            onClick: () => router.post(`/admin/customers/${customer.id}/verification-email`, {}, { preserveScroll: true }),
+                                        }, {
+                                            key: 'mark-verified',
+                                            label: t('admin.customers.mark_verified', 'Mark email as verified'),
+                                            icon: 'check',
+                                            onClick: async () => {
+                                                if (await confirmDialog({
+                                                    tone: 'info',
+                                                    message: t('admin.customers.mark_verified_confirm', 'Mark this email as verified without the customer opening the link?'),
+                                                    confirmLabel: t('admin.customers.mark_verified', 'Mark email as verified'),
+                                                })) {
+                                                    router.post(`/admin/customers/${customer.id}/email-verified`, {}, { preserveScroll: true });
+                                                }
+                                            },
+                                        }] : [])] : [{
                                             key: 'another',
                                             label: t('admin.customers.save_create_another', 'Save & Create Another'),
                                             icon: 'plus',
@@ -348,7 +455,7 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                     <FormErrors className="mb-2" errors={{ ...form.errors, ...pageErrors }} />
                     <StatusTabs
                         tabs={[
-                            { key: 'general', label: t('admin.customers.general_information', 'General Information') },
+                            { key: 'general', label: t('admin.customers.general_information', 'General information') },
                             ...(editing ? [{
                                 key: 'desk',
                                 label: t('admin.customers.desk', 'Desk'),
@@ -413,13 +520,13 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                             })}
                                         </div>
                                     </Field>
-                                    <Field label={t('admin.customers.first_name', 'First Name')} error={form.errors.first_name} required>
+                                    <Field label={t('admin.customers.first_name', 'First name')} error={form.errors.first_name} required>
                                         <Input wide invalid={!!form.errors.first_name} placeholder={t('admin.customers.enter_first_name', 'Enter first name')} value={form.data.first_name} onChange={(e) => form.setData('first_name', e.target.value)} />
                                     </Field>
-                                    <Field label={t('admin.customers.last_name', 'Last Name')} error={form.errors.last_name} required>
+                                    <Field label={t('admin.customers.last_name', 'Last name')} error={form.errors.last_name} required>
                                         <Input wide invalid={!!form.errors.last_name} placeholder={t('admin.customers.enter_last_name', 'Enter last name')} value={form.data.last_name} onChange={(e) => form.setData('last_name', e.target.value)} />
                                     </Field>
-                                    <Field label={t('admin.customers.email_address', 'Email Address')} error={form.errors.email} required>
+                                    <Field label={t('admin.customers.email_address', 'Email address')} error={form.errors.email} required>
                                         <Input wide type="email" invalid={!!form.errors.email} placeholder={t('admin.customers.enter_email_address', 'Enter email address')} value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />
                                     </Field>
                                     <Field
@@ -445,7 +552,7 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                             <Button type="button" variant="ghost" onClick={() => setShowPassword((v) => !v)}>{showPassword ? t('admin.customers.hide', 'Hide') : t('admin.customers.show', 'Show')}</Button>
                                         </div>
                                     </Field>
-                                     <Field label={t('admin.customers.phone_number', 'Phone Number')} error={form.errors.phone}>
+                                     <Field label={t('admin.customers.phone_number', 'Phone number')} error={form.errors.phone}>
                                          <Input
                                              wide
                                              invalid={!!form.errors.phone}
@@ -455,7 +562,7 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                          />
                                      </Field>
                                     <Field
-                                        label={t('admin.customers.confirm_password', 'Confirm Password')}
+                                        label={t('admin.customers.confirm_password', 'Confirm password')}
                                         error={form.errors.password_confirmation}
                                         required={!editing}
                                     >
@@ -482,10 +589,10 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                             ))}
                             {section('Company Information (Optional)', (
                                 <div className={ui.fieldGrid}>
-                                    <Field label={t('admin.customers.company_name', 'Company Name')}>
+                                    <Field label={t('admin.customers.company_name', 'Company name')}>
                                         <Input wide placeholder={t('admin.customers.enter_company_name', 'Enter company name')} value={form.data.company_name} onChange={(e) => form.setData('company_name', e.target.value)} />
                                     </Field>
-                                    <Field label={t('admin.customers.business_type', 'Business Type')}>
+                                    <Field label={t('admin.customers.business_type', 'Business type')}>
                                         <Select wide value={form.data.business_type} onChange={(e) => form.setData('business_type', e.target.value)}>
                                             <option value="">{t('admin.customers.select_business_type', 'Select business type')}</option>
                                             <option value="retail">{t('admin.customers.retail', 'Retail')}</option>
@@ -493,7 +600,7 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                             <option value="other">{t('admin.customers.other', 'Other')}</option>
                                         </Select>
                                     </Field>
-                                    <Field label={t('admin.customers.company_website', 'Company Website')}>
+                                    <Field label={t('admin.customers.company_website', 'Company website')}>
                                         <Input wide placeholder={t('admin.customers.enter_website_url', 'Enter website URL')} value={form.data.company_website} onChange={(e) => form.setData('company_website', e.target.value)} />
                                     </Field>
                                     <Field label={t('admin.customers.gst_tax_id', 'GST / Tax ID')}>
@@ -515,12 +622,15 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                     </Field>
                                 </div>
                             ))}
+                            {editing && Array.isArray(saved_payment_methods) ? (
+                                <SavedPaymentMethodsCard customerId={customer.id} methods={saved_payment_methods} />
+                            ) : null}
                         </>
                     )}
 
                     {tab === 'desk' && editing && (
                         <>
-                            {section(t('admin.customers.desk_activity', 'Customer Desk'), (
+                            {section(t('admin.customers.desk_activity', 'Customer desk'), (
                                 <>
                                     <p className={ui.metaK}>
                                         {t(
@@ -530,7 +640,7 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                     </p>
                                     <div className={cx(ui.row, 'flex-wrap gap-2 mt-3')}>
                                         {[
-                                            ['orders', t('admin.customers.total_orders', 'Total Orders')],
+                                            ['orders', t('admin.customers.total_orders', 'Total orders')],
                                             ['notes', t('admin.customers.desk_notes', 'Staff notes')],
                                             ['reviews', t('admin.customers.desk_reviews', 'Reviews')],
                                             ['gdpr', t('admin.customers.desk_gdpr', 'GDPR')],
@@ -634,16 +744,23 @@ export default function CustomerForm({ customer, groups, default_group_code = 'r
                                     src={preview}
                                     className={ui.avatarLg}
                                 />
-                                <Button type="button" variant="secondary" icon="upload" onClick={() => photoRef.current?.click()}>{t('admin.customers.add_photo', 'Add Photo')}</Button>
+                                <Button type="button" variant="secondary" icon="upload" onClick={() => photoRef.current?.click()}>{t('admin.customers.add_photo', 'Add photo')}</Button>
                                 <input ref={photoRef} type="file" accept="image/*" className={ui.srOnly} onChange={onPhoto} />
                             </div>
-                            <div className={ui.summaryRow}><span>{t('admin.customers.total_orders', 'Total Orders')}</span><strong>{customer?.orders_count ?? 0}</strong></div>
-                            <div className={ui.summaryRow}><span>{t('admin.customers.total_spent', 'Total Spent')}</span><strong>{money(customer?.total_spent || 0, currency)}</strong></div>
-                            <div className={ui.summaryRow}><span>{t('admin.customers.average_order_value', 'Average Order Value')}</span><strong>{money(customer?.aov || 0, currency)}</strong></div>
-                            <div className={ui.summaryRow}><span>{t('admin.customers.customer_since', 'Customer Since')}</span><strong>{formatDate(customer?.created_at)}</strong></div>
-                            <div className={ui.summaryRow}><span>{t('admin.customers.last_order', 'Last Order')}</span><strong>{formatDate(customer?.last_order_at)}</strong></div>
+                            <div className={ui.summaryRow}><span>{t('admin.customers.total_orders', 'Total orders')}</span><strong>{customer?.orders_count ?? 0}</strong></div>
+                            <div className={ui.summaryRow}><span>{t('admin.customers.total_spent', 'Total spent')}</span><strong>{money(customer?.total_spent || 0, currency)}</strong></div>
+                            <div className={ui.summaryRow}><span>{t('admin.customers.average_order_value', 'Average order value')}</span><strong>{money(customer?.aov || 0, currency)}</strong></div>
+                            <div className={ui.summaryRow}><span>{t('admin.customers.customer_since', 'Customer since')}</span><strong>{formatDate(customer?.created_at)}</strong></div>
+                            <div className={ui.summaryRow}><span>{t('admin.customers.last_order', 'Last order')}</span><strong>{formatDate(customer?.last_order_at)}</strong></div>
                             <div className={cx(ui.row, ui.blockGap, 'flex-wrap')}>
                                 <Badge tone={form.data.is_enabled ? 'success' : 'danger'}>{form.data.is_enabled ? t('admin.common.active', 'Active') : t('admin.common.inactive', 'Inactive')}</Badge>
+                                {editing ? (
+                                    <Badge tone={customer?.email_verified_at ? 'success' : 'warning'}>
+                                        {customer?.email_verified_at
+                                            ? t('admin.customers.email_verified', 'Email verified')
+                                            : t('admin.customers.email_not_verified', 'Email not verified')}
+                                    </Badge>
+                                ) : null}
                                 {assignedGroup ? (
                                     <Badge tone={assignedGroup.color || 'primary'}>{assignedGroup.name}</Badge>
                                 ) : null}

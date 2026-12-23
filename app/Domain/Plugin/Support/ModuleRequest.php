@@ -4,12 +4,21 @@ namespace App\Domain\Plugin\Support;
 
 class ModuleRequest
 {
+    /** Set by capture(): read the customer, cart and locale from the live request when first asked. */
+    protected bool $fromLiveRequest = false;
+
+    /** @var array{customer: ?int, cart: ?int, locale: string}|null */
+    protected ?array $visitor = null;
+
     /**
      * @param  array<string, mixed>  $input
      */
     public function __construct(
         public readonly string $method,
         protected array $input,
+        protected ?int $customerId = null,
+        protected ?int $cartId = null,
+        protected string $locale = '',
     ) {}
 
     /**
@@ -17,7 +26,49 @@ class ModuleRequest
      */
     public static function capture(string $method, array $input): self
     {
-        return new self(strtoupper($method), self::scalarTree($input, 0));
+        $request = new self(strtoupper($method), self::scalarTree($input, 0));
+        $request->fromLiveRequest = true;
+
+        return $request;
+    }
+
+    /** Signed-in storefront customer making this request, or null for a guest or an admin page. */
+    public function customerId(): ?int
+    {
+        return $this->visitor()['customer'];
+    }
+
+    /** The visitor's current cart, or null when they have none. */
+    public function cartId(): ?int
+    {
+        return $this->visitor()['cart'];
+    }
+
+    public function locale(): string
+    {
+        return $this->visitor()['locale'];
+    }
+
+    /** @return array{customer: ?int, cart: ?int, locale: string} */
+    protected function visitor(): array
+    {
+        if ($this->visitor === null) {
+            if ($this->fromLiveRequest) {
+                $shop = new ModuleShop;
+                $this->visitor = ['customer' => $shop->customerId(), 'cart' => $shop->cartId(), 'locale' => $shop->locale()];
+            } else {
+                $this->visitor = ['customer' => $this->customerId, 'cart' => $this->cartId, 'locale' => $this->locale];
+            }
+        }
+
+        return $this->visitor;
+    }
+
+    public function integer(string $key, int $default = 0): int
+    {
+        $value = $this->input[$key] ?? $default;
+
+        return is_numeric($value) ? (int) $value : $default;
     }
 
     public function string(string $key, string $default = ''): string

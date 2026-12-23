@@ -109,7 +109,7 @@ export default function Edit({ account }) {
                         <div className="grid gap-3">
                             <Field
                                 label={t('admin.account.current_password', 'Password')}
-                                hint={t('admin.account.current_password_hint', 'Required only when changing your password.')}
+                                hint={t('admin.account.current_password_hint', 'Required only when changing your email or password.')}
                                 error={form.errors.current_password}
                             >
                                 <Input

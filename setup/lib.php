@@ -64,7 +64,6 @@ function setup_read_install_status(): array
             'ok' => null,
             'error' => null,
             'shop_url' => null,
-            'admin_url' => null,
             'redirect' => null,
         ];
     }
@@ -89,7 +88,6 @@ function setup_read_install_status_defaults(): array
         'ok' => null,
         'error' => null,
         'shop_url' => null,
-        'admin_url' => null,
         'redirect' => null,
     ];
 }
@@ -129,8 +127,17 @@ function setup_cli_php_binary(?string $binary = null): string
         }
         $name = strtolower(basename($path));
         $sibling = dirname($path).DIRECTORY_SEPARATOR.$cliName;
-        if ((str_contains($name, 'cgi') || str_contains($name, 'fpm')) && is_file($sibling)) {
-            return $sibling;
+        if (str_contains($name, 'cgi') || str_contains($name, 'fpm')) {
+            // Linux packages: /usr/sbin/php-fpm8.3 -> /usr/bin/php8.3. Plain `php` on PATH may be
+            // another version without the extensions the web server has (e.g. no pdo_mysql).
+            foreach (setup_versioned_cli_siblings($path, $cliName) as $versioned) {
+                if (is_file($versioned)) {
+                    return $versioned;
+                }
+            }
+            if (is_file($sibling)) {
+                return $sibling;
+            }
         }
         if (is_file($path) && ! str_contains($name, 'cgi') && ! str_contains($name, 'fpm')) {
             return $path;
@@ -140,7 +147,43 @@ function setup_cli_php_binary(?string $binary = null): string
         }
     }
 
+    if ($fallback === $cliName && ! setup_is_windows()) {
+        // mod_php / unknown SAPI: prefer the CLI of the same PHP version as this page.
+        $same = PHP_BINDIR.DIRECTORY_SEPARATOR.'php'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION;
+        if (is_file($same)) {
+            return $same;
+        }
+    }
+
     return $fallback;
+}
+
+/**
+ * CLI binaries matching a php-fpm/php-cgi binary's version, most specific first:
+ * same folder and the sibling bin/ folder (sbin -> bin).
+ *
+ * @return list<string>
+ */
+function setup_versioned_cli_siblings(string $path, string $cliName): array
+{
+    $dir = dirname($path);
+    $dirs = [$dir];
+    if (strtolower(basename($dir)) === 'sbin') {
+        $dirs[] = dirname($dir).DIRECTORY_SEPARATOR.'bin';
+    }
+    $names = [];
+    if (preg_match('/(\d+\.\d+)/', basename($path), $m) === 1) {
+        $names[] = 'php'.$m[1].(setup_is_windows() ? '.exe' : '');
+    }
+    $names[] = $cliName;
+    $out = [];
+    foreach ($names as $n) {
+        foreach ($dirs as $d) {
+            $out[] = $d.DIRECTORY_SEPARATOR.$n;
+        }
+    }
+
+    return $out;
 }
 
 /** Windowless CLI for background workers. php.exe always opens a console on Windows. */
@@ -1434,6 +1477,11 @@ function setup_write_draft(array $input): void
     @file_put_contents(setup_draft_path(), json_encode($input, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 }
 
+/** Saved passwords let "Try again" work after a failed run; drop them after this long. */
+const SETUP_DRAFT_SECRET_TTL = 7200;
+
+const SETUP_DRAFT_SECRET_KEYS = ['db_password', 'admin_password', 'stripe_secret_key', 'paypal_secret'];
+
 /**
  * @return array<string, mixed>
  */
@@ -1443,9 +1491,63 @@ function setup_read_draft(): array
     if (! is_file($path)) {
         return [];
     }
-    $json = json_decode((string) file_get_contents($path), true);
+    if (is_file(setup_root().'/storage/app/installed.lock')) {
+        // The shop is installed: the draft (and its passwords) is no longer needed.
+        @unlink($path);
 
-    return is_array($json) ? $json : [];
+        return [];
+    }
+    $json = json_decode((string) file_get_contents($path), true);
+    if (! is_array($json)) {
+        return [];
+    }
+
+    return setup_expire_draft_secrets($path, $json);
+}
+
+/**
+ * An abandoned wizard must not keep the admin and database passwords on disk
+ * forever. Every save refreshes the file time, so an active install keeps them.
+ *
+ * @param  array<string, mixed>  $draft
+ * @return array<string, mixed>
+ */
+function setup_expire_draft_secrets(string $path, array $draft, ?int $now = null): array
+{
+    $age = ($now ?? time()) - (int) @filemtime($path);
+    if ($age <= SETUP_DRAFT_SECRET_TTL) {
+        return $draft;
+    }
+    $had = false;
+    foreach (SETUP_DRAFT_SECRET_KEYS as $key) {
+        if (array_key_exists($key, $draft)) {
+            unset($draft[$key]);
+            $had = true;
+        }
+    }
+    if ($had) {
+        @file_put_contents($path, json_encode($draft, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    return $draft;
+}
+
+/**
+ * install-status is answered without a session. Never include the admin
+ * address, and once the shop is installed return only what the wizard needs
+ * to open /installed.
+ *
+ * @param  array<string, mixed>  $status
+ * @return array<string, mixed>
+ */
+function setup_public_install_status(array $status): array
+{
+    unset($status['admin_url']);
+    if (! is_file(setup_root().'/storage/app/installed.lock')) {
+        return $status;
+    }
+
+    return array_intersect_key($status, array_flip(['running', 'phase', 'percent', 'detail', 'detail_pct', 'ok', 'error', 'redirect']));
 }
 
 /**
@@ -1456,7 +1558,7 @@ function setup_read_draft(): array
 function setup_draft_for_page(): array
 {
     $draft = setup_read_draft();
-    unset($draft['db_password'], $draft['admin_password'], $draft['use_saved_secrets']);
+    unset($draft['db_password'], $draft['admin_password'], $draft['stripe_secret_key'], $draft['paypal_secret'], $draft['use_saved_secrets']);
 
     return $draft;
 }
@@ -1478,6 +1580,11 @@ function setup_apply_saved_secrets(array $input): array
     }
     if ((string) ($input['admin_password'] ?? '') === '' && array_key_exists('admin_password', $draft)) {
         $input['admin_password'] = (string) $draft['admin_password'];
+    }
+    foreach (['stripe_secret_key', 'paypal_secret'] as $key) {
+        if ((string) ($input[$key] ?? '') === '' && array_key_exists($key, $draft)) {
+            $input[$key] = (string) $draft[$key];
+        }
     }
 
     return $input;

@@ -18,6 +18,7 @@ use App\Domain\Payment\PaymentCheckoutStatus;
 use App\Domain\Payment\PaymentGatewayRegistry;
 use App\Domain\Payment\PaymentVerificationResult;
 use App\Domain\Store\StoreContext;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -41,7 +42,7 @@ class PaymentCheckoutService
      */
     public function settle(Cart $cart, array $payload, ?Customer $customer = null): array
     {
-        return DB::transaction(function () use ($cart, $payload, $customer) {
+        return $this->committed(function () use ($cart, $payload, $customer) {
             $snapshot = $this->snapshots->build($cart, $payload, $customer);
             $gateway = $this->gateways->get($snapshot->paymentDriver());
 
@@ -53,7 +54,9 @@ class PaymentCheckoutService
 
             $paymentProof = is_array($payload['payment_proof'] ?? null) ? $payload['payment_proof'] : [];
             $sessionToken = trim((string) ($payload['session_token'] ?? ''));
-            $session = $this->resolveSession($snapshot, $sessionToken);
+            // Only a fresh "start payment" call may re-bind a session to a changed cart;
+            // a payment proof is always checked against the cart it was started for.
+            $session = $this->resolveSession($snapshot, $sessionToken, $paymentProof === []);
 
             if ($session?->isFulfilled()) {
                 return $this->fulfilledResponse($session);
@@ -73,27 +76,54 @@ class PaymentCheckoutService
      */
     public function finalize(string $sessionToken, array $paymentProof): array
     {
-        $session = PaymentCheckout::query()
-            ->where('token', $sessionToken)
-            ->lockForUpdate()
-            ->firstOrFail();
+        // Security (R7): the session is locked and its status re-read inside the same
+        // transaction that creates the order, so two concurrent finalize calls for one
+        // payment are serialised and the second one only replays the first order.
+        // Locks are taken cart first, then session (same order as settle()).
+        return $this->committed(function () use ($sessionToken, $paymentProof) {
+            $cartId = PaymentCheckout::query()->where('token', $sessionToken)->value('cart_id');
+            if ($cartId !== null) {
+                Cart::query()->whereKey($cartId)->lockForUpdate()->first();
+            }
 
-        if ($session->isFulfilled()) {
-            return $this->fulfilledResponse($session);
-        }
+            $session = PaymentCheckout::query()
+                ->where('token', $sessionToken)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $snapshot = $this->snapshotFromSession($session);
-        $gateway = $this->gateways->get($snapshot->paymentDriver());
+            if ($session->isFulfilled()) {
+                return $this->fulfilledResponse($session);
+            }
 
-        if (! $gateway instanceof VerifiesCheckoutPayment) {
-            throw ValidationException::withMessages([
-                'payment' => 'This payment session cannot be finalized.',
-            ]);
-        }
+            $snapshot = $this->snapshotFromSession($session);
+            $gateway = $this->gateways->get($snapshot->paymentDriver());
 
-        return DB::transaction(function () use ($snapshot, $session, $paymentProof, $gateway) {
+            if (! $gateway instanceof VerifiesCheckoutPayment) {
+                throw ValidationException::withMessages([
+                    'payment' => 'This payment session cannot be finalized.',
+                ]);
+            }
+
             return $this->verifyAndFulfill($snapshot, $session, $paymentProof, $gateway);
         });
+    }
+
+    /**
+     * Run $work in a transaction. A failed fulfilment after a verified payment is
+     * returned (not thrown) by verifyAndFulfill() so the PaidUnfulfilled state and the
+     * provider reference are committed; it is rethrown here, after the commit.
+     *
+     * @param  callable(): (array<string, mixed>|PaidButUnfulfilled)  $work
+     * @return array<string, mixed>
+     */
+    protected function committed(callable $work): array
+    {
+        $result = DB::transaction($work);
+        if ($result instanceof PaidButUnfulfilled) {
+            throw $result->cause;
+        }
+
+        return $result;
     }
 
     /**
@@ -105,7 +135,7 @@ class PaymentCheckoutService
         ?PaymentCheckout $session,
         PreparesCheckoutPayment $gateway,
     ): array {
-        $session = $this->ensureSession($snapshot, $session);
+        $session = $this->ensureSession($snapshot, $session, true);
         $result = $gateway->prepareCheckoutPayment($snapshot, $session);
 
         $session->update([
@@ -138,7 +168,7 @@ class PaymentCheckoutService
         ?PaymentCheckout $session,
         array $paymentProof,
         PreparesCheckoutPayment $gateway,
-    ): array {
+    ): array|PaidButUnfulfilled {
         $session = $this->ensureSession($snapshot, $session);
 
         if ($session->checkoutStatus() === PaymentCheckoutStatus::PaidUnfulfilled) {
@@ -173,30 +203,49 @@ class PaymentCheckoutService
             ]);
         }
 
+        // Security: the provider must have charged exactly what this cart costs.
+        $this->assertVerifiedAmount($verification, $session, $snapshot);
+
+        // Security (R7): one provider payment belongs to one checkout session. Any other
+        // session already holding this reference (fulfilled, or paid but not yet
+        // fulfilled) owns it; the unique index on provider_reference backs this up when
+        // two requests race past this check.
+        $reference = trim((string) $verification->providerReference);
+        if ($reference === '') {
+            throw ValidationException::withMessages([
+                'payment' => 'Payment verification failed.',
+            ]);
+        }
         $consumed = PaymentCheckout::query()
-            ->where('provider_reference', $verification->providerReference)
-            ->whereNotNull('order_id')
+            ->where('provider_reference', $reference)
             ->where('id', '!=', $session->id)
             ->exists();
 
         if ($consumed) {
-            throw ValidationException::withMessages([
-                'payment' => 'This payment has already been used for an order.',
-            ]);
+            throw $this->paymentAlreadyUsed();
         }
 
-        $session->update([
-            'status' => PaymentCheckoutStatus::Paid->value,
-            'provider_reference' => $verification->providerReference,
-            'payment_proof' => $verification->paymentProof,
-            'meta' => array_merge(is_array($session->meta) ? $session->meta : [], $verification->meta),
-        ]);
+        try {
+            $session->update([
+                'status' => PaymentCheckoutStatus::Paid->value,
+                'provider_reference' => $reference,
+                'payment_proof' => $verification->paymentProof,
+                'meta' => array_merge(is_array($session->meta) ? $session->meta : [], $verification->meta),
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            throw $this->paymentAlreadyUsed();
+        }
 
         try {
-            $fulfilled = $this->checkout->fulfillFromSnapshot($snapshot, $verification);
+            // Savepoint: a failed fulfilment undoes its own partial writes only.
+            $fulfilled = DB::transaction(fn () => $this->checkout->fulfillFromSnapshot($snapshot, $verification));
         } catch (\Throwable $e) {
+            // The provider has the money: keep the session (status, reference, proof)
+            // so it can be recovered. Returning instead of throwing lets the outer
+            // transaction commit this state; committed() rethrows $e afterwards.
             $session->update(['status' => PaymentCheckoutStatus::PaidUnfulfilled->value]);
-            throw $e;
+
+            return new PaidButUnfulfilled($e);
         }
 
         $session->update([
@@ -254,10 +303,17 @@ class PaymentCheckoutService
         ];
     }
 
-    protected function ensureSession(CheckoutSnapshot $snapshot, ?PaymentCheckout $session): PaymentCheckout
+    protected function paymentAlreadyUsed(): ValidationException
+    {
+        return ValidationException::withMessages([
+            'payment' => 'This payment has already been used for an order.',
+        ]);
+    }
+
+    protected function ensureSession(CheckoutSnapshot $snapshot, ?PaymentCheckout $session, bool $allowRebind = false): PaymentCheckout
     {
         if ($session) {
-            $this->assertSessionMatches($session, $snapshot);
+            $this->assertSessionMatches($session, $snapshot, $allowRebind);
 
             return $session;
         }
@@ -270,7 +326,7 @@ class PaymentCheckoutService
                 ->first();
 
             if ($existing) {
-                $this->assertSessionMatches($existing, $snapshot);
+                $this->assertSessionMatches($existing, $snapshot, $allowRebind);
 
                 return $existing;
             }
@@ -288,17 +344,17 @@ class PaymentCheckoutService
             'amount' => $snapshot->captureAmount,
             'currency_code' => $snapshot->currencyCode(),
             'idempotency_key' => $snapshot->idempotencyKey,
-            'checkout_snapshot' => $snapshot->toSessionPayload(),
+            'checkout_snapshot' => $this->boundPayload($snapshot),
             'expires_at' => now()->addHours(24),
         ]);
     }
 
-    protected function resolveSession(CheckoutSnapshot $snapshot, string $sessionToken): ?PaymentCheckout
+    protected function resolveSession(CheckoutSnapshot $snapshot, string $sessionToken, bool $allowRebind = false): ?PaymentCheckout
     {
         if ($sessionToken !== '') {
             $session = PaymentCheckout::query()->where('token', $sessionToken)->lockForUpdate()->first();
             if ($session) {
-                $this->assertSessionMatches($session, $snapshot);
+                $this->assertSessionMatches($session, $snapshot, $allowRebind);
 
                 return $session;
             }
@@ -315,7 +371,7 @@ class PaymentCheckoutService
         return null;
     }
 
-    protected function assertSessionMatches(PaymentCheckout $session, CheckoutSnapshot $snapshot): void
+    protected function assertSessionMatches(PaymentCheckout $session, CheckoutSnapshot $snapshot, bool $allowRebind = false): void
     {
         if ((int) $session->cart_id !== (int) $snapshot->cart->id) {
             throw ValidationException::withMessages([
@@ -329,16 +385,74 @@ class PaymentCheckoutService
             ]);
         }
 
-        $fingerprint = $snapshot->totalsFingerprint();
-        $stored = hash('sha256', json_encode([
-            'grand' => data_get($session->checkout_snapshot, 'totals.grand_total'),
-            'capture' => data_get($session->checkout_snapshot, 'totals.capture_amount'),
-            'currency' => data_get($session->checkout_snapshot, 'totals.currency'),
-            'cart' => (int) $session->cart_id,
-        ]));
+        // A fulfilled session only ever replays its own order.
+        if ($session->isFulfilled()) {
+            return;
+        }
 
-        if ($stored !== '' && $fingerprint !== $stored && ! $session->isFulfilled()) {
-            $session->update(['checkout_snapshot' => $snapshot->toSessionPayload()]);
+        // Security: a session is bound to the cart contents, amount and currency it was
+        // created for. If the cart changed, a payment already started for the old cart must
+        // never fulfil the new one: only an unpaid session may re-bind (new amount, new
+        // gateway preparation); otherwise the shopper has to start checkout again.
+        if ($this->bindingMatches($session, $snapshot)) {
+            return;
+        }
+
+        $rebindable = in_array($session->checkoutStatus(), [
+            PaymentCheckoutStatus::RequiresPayment,
+            PaymentCheckoutStatus::RequiresAction,
+            PaymentCheckoutStatus::Failed,
+            PaymentCheckoutStatus::Canceled,
+        ], true);
+        if (! $allowRebind || ! $rebindable) {
+            throw ValidationException::withMessages([
+                'payment' => 'Your cart changed after payment was started. Please review your cart and pay again.',
+            ]);
+        }
+
+        $session->update([
+            'amount' => $snapshot->captureAmount,
+            'currency_code' => $snapshot->currencyCode(),
+            'checkout_snapshot' => $this->boundPayload($snapshot),
+        ]);
+    }
+
+    protected function bindingMatches(PaymentCheckout $session, CheckoutSnapshot $snapshot): bool
+    {
+        if (abs((float) $session->amount - (float) $snapshot->captureAmount) > 0.004) {
+            return false;
+        }
+        if (strtoupper((string) $session->currency_code) !== strtoupper($snapshot->currencyCode())) {
+            return false;
+        }
+        $bound = (string) data_get($session->checkout_snapshot, 'binding', '');
+
+        // Sessions created before binding existed fall back to the amount/currency check.
+        return $bound === '' || hash_equals($bound, $snapshot->totalsFingerprint());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function boundPayload(CheckoutSnapshot $snapshot): array
+    {
+        return array_merge($snapshot->toSessionPayload(), ['binding' => $snapshot->totalsFingerprint()]);
+    }
+
+    protected function assertVerifiedAmount(PaymentVerificationResult $verification, PaymentCheckout $session, CheckoutSnapshot $snapshot): void
+    {
+        $expected = round((float) $snapshot->captureAmount, 2);
+        $currency = strtoupper($snapshot->currencyCode());
+        $mismatch = abs((float) $session->amount - $expected) > 0.004
+            || strtoupper((string) $session->currency_code) !== $currency;
+        // The gateway must report what the provider actually charged.
+        if ($expected > 0 && (abs($verification->amount - $expected) > 0.004 || strtoupper($verification->currency) !== $currency)) {
+            $mismatch = true;
+        }
+        if ($mismatch) {
+            throw ValidationException::withMessages([
+                'payment' => 'The payment amount does not match this order.',
+            ]);
         }
     }
 

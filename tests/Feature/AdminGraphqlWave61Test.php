@@ -23,7 +23,7 @@ class AdminGraphqlWave61Test extends TestCase
         $page = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation ($slug: String!) {
                 createAdminCmsPage(title: "Wave61 About", slug: $slug, body: "Hello", status: "published") {
-                    id title pageTitle slug slug status
+                    id title pageTitle slug status
                 }
             }',
             'variables' => ['slug' => $slug],
@@ -58,7 +58,7 @@ class AdminGraphqlWave61Test extends TestCase
         $rate = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation {
                 createAdminSettingsTaxRate(identifier: "W61-VAT", taxRate: 8.5, enabled: true) {
-                    identifier taxRate rate status
+                    id identifier taxRate rate status
                 }
             }',
         ]);
@@ -91,7 +91,7 @@ class AdminGraphqlWave61Test extends TestCase
 
         $taxLists = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'query ($rq: String!, $cq: String!) {
-                adminSettingsTaxRates(q: $rq, limit: 10) { identifier }
+                adminSettingsTaxRates(q: $rq, limit: 10) { id identifier }
                 adminSettingsTaxCategories(q: $cq, limit: 10) { id name rate_ids }
                 adminSettingsTaxRate(id: "'.$rateId.'") { id taxRate }
                 adminSettingsTaxCategory(id: "'.$catId.'") { id code }

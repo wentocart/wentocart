@@ -371,7 +371,7 @@ class DemoCatalogInstaller
     {
         $root = base_path(MerchantStoreBuilder::ASSET_ROOT.'/products');
 
-        return is_dir($root) && count(glob($root.'/*.png') ?: []) >= 30;
+        return is_dir($root) && count(glob($root.'/*.{png,webp}', GLOB_BRACE) ?: []) >= 30;
     }
 
     protected function merchantMenu(): void

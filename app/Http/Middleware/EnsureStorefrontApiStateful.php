@@ -15,7 +15,12 @@ class EnsureStorefrontApiStateful
 {
     public function handle(Request $request, Closure $next): Response
     {
-        if (! $request->headers->has('Origin') && ! $request->headers->has('Referer')) {
+        // Security: only for a same-origin request. Browsers send Sec-Fetch-Site on every
+        // request; a cross-site link or image (which carries no Origin and can drop the
+        // Referer) must not be promoted to a first-party cookie session.
+        $fetchSite = strtolower((string) $request->headers->get('Sec-Fetch-Site', ''));
+        $sameOriginOrLegacy = $fetchSite === '' || $fetchSite === 'same-origin';
+        if ($sameOriginOrLegacy && ! $request->headers->has('Origin') && ! $request->headers->has('Referer')) {
             $sessionCookie = (string) config('session.storefront_cookie', config('session.cookie'));
             $hasShopSession = false;
             if ($sessionCookie !== '') {

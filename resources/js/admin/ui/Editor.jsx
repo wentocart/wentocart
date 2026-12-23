@@ -22,6 +22,8 @@ import './editor.css';
 import { t } from './i18n';
 import AiAssist from './AiAssist';
 import { usePage } from '@inertiajs/react';
+import { notify } from './Growl';
+import { promptDialog } from './ConfirmDialog';
 
 function plainTextLength(value) {
     const text = String(value || '')
@@ -168,12 +170,12 @@ export default function Editor({
                 });
                 const json = await res.json().catch(() => ({}));
                 if (!res.ok || !json.url) {
-                    window.alert(json.message || t('admin.editor.image_upload_failed', 'Image upload failed.'));
+                    notify('error', json.message || t('admin.editor.image_upload_failed', 'Image upload failed.'));
                     return;
                 }
                 editor.chain().focus().setImage({ src: json.url, alt: file.name }).run();
             } catch {
-                window.alert(t('admin.editor.image_upload_failed', 'Image upload failed.'));
+                notify('error', t('admin.editor.image_upload_failed', 'Image upload failed.'));
             } finally {
                 uploading.current = false;
                 if (fileRef.current) {
@@ -301,9 +303,9 @@ export default function Editor({
                     <Btn
                         title={t('admin.editor.link', 'Link')}
                         active={editor.isActive('link')}
-                        onClick={() => {
+                        onClick={async () => {
                             const prev = editor.getAttributes('link').href || 'https://';
-                            const url = window.prompt('Link URL', prev);
+                            const url = await promptDialog({ title: t('admin.editor.link', 'Link'), label: t('admin.editor.link_url', 'Link URL'), value: prev });
                             if (url === null) {
                                 return;
                             }

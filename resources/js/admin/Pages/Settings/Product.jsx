@@ -18,7 +18,7 @@ import {
     t,
     cx,
 } from '../../ui';
-import { PRODUCT_CLUB_TABS, SettingsClubTabs } from './clubTabs';
+import { PRODUCT_CLUB_TABS, SettingsClubTabs, allowedClubTabs } from './clubTabs';
 import InventoryEngine from './InventoryEngine';
 import SearchCatalog from './SearchCatalog';
 import Pricing from './Pricing';
@@ -26,7 +26,7 @@ import Pricing from './Pricing';
 const crumbs = [
     { href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') },
     { label: t('admin.nav.configure', 'Configure') },
-    { label: t('admin.nav.product_settings', 'Product Settings') },
+    { label: t('admin.nav.product_settings', 'Product settings') },
 ];
 
 const TYPE_LABELS = {
@@ -35,7 +35,7 @@ const TYPE_LABELS = {
     group: t('admin.product_settings.type_group', 'Grouped'),
     virtual: t('admin.product_settings.type_virtual', 'Virtual'),
     bundle: t('admin.product_settings.type_bundle', 'Bundle'),
-    gift_card: t('admin.product_settings.type_gift_card', 'Gift Card'),
+    gift_card: t('admin.product_settings.type_gift_card', 'Gift card'),
     service: t('admin.product_settings.type_service', 'Service'),
     rental: t('admin.product_settings.type_rental', 'Rental'),
 };
@@ -82,12 +82,12 @@ const COMPARE_FIELD_DEFS = [
     { key: 'color', label: t('admin.product_settings.compare_field_color', 'Color') },
     { key: 'condition', label: t('admin.product_settings.compare_field_condition', 'Condition') },
     { key: 'availability', label: t('admin.product_settings.compare_field_availability', 'Availability / Stock Status') },
-    { key: 'shipping', label: t('admin.product_settings.compare_field_shipping', 'Shipping Availability') },
-    { key: 'type', label: t('admin.product_settings.compare_field_type', 'Product Type') },
-    { key: 'subscription', label: t('admin.product_settings.compare_field_subscription', 'Subscription Availability') },
+    { key: 'shipping', label: t('admin.product_settings.compare_field_shipping', 'Shipping availability') },
+    { key: 'type', label: t('admin.product_settings.compare_field_type', 'Product type') },
+    { key: 'subscription', label: t('admin.product_settings.compare_field_subscription', 'Subscription availability') },
     { key: 'preorder', label: t('admin.product_settings.compare_field_preorder', 'Pre-order Availability') },
     { key: 'weight', label: t('admin.product_settings.compare_field_weight', 'Weight') },
-    { key: 'description', label: t('admin.product_settings.compare_field_description', 'Product Description') },
+    { key: 'description', label: t('admin.product_settings.compare_field_description', 'Product description') },
 ];
 
 const DEFAULT_COMPARE_ENABLED = new Set(['price', 'brand', 'availability']);
@@ -125,6 +125,7 @@ export default function Product({
     content = {},
     typeOptions = [],
     tab = 'defaults',
+    allowed_tabs: allowedTabs = null,
     inventory = {},
     search = {},
     pricing = {},
@@ -274,12 +275,12 @@ export default function Product({
     return (
         <Layout>
             <PageHeader
-                title={t('admin.product_settings.title', 'Product Settings')}
+                title={t('admin.product_settings.title', 'Product settings')}
                 crumbs={crumbs}
                 crumbsFirst
                 meta={t('admin.product_settings.subtitle', 'Global product behavior for the whole store.')}
             />
-            <SettingsClubTabs tabs={PRODUCT_CLUB_TABS} value={tab} base="/admin/product-settings" />
+            <SettingsClubTabs tabs={allowedClubTabs(PRODUCT_CLUB_TABS, allowedTabs)} value={tab} base="/admin/product-settings" />
             {tab === 'inventory' ? <InventoryEngine embedded {...inventory} /> : null}
             {tab === 'search' ? <SearchCatalog embedded {...search} /> : null}
             {tab === 'pricing' ? <Pricing embedded {...pricing} /> : null}
@@ -436,7 +437,7 @@ export default function Product({
                     <Card>
                         <SettingsSectionHead
                             icon="package"
-                            title={t('admin.product_settings.panel_defaults', 'Product Defaults')}
+                            title={t('admin.product_settings.panel_defaults', 'Product defaults')}
                             hint={t('admin.product_settings.panel_defaults_hint', 'Status, type, SKU, and barcode for new products.')}
                             extra={<SettingsCount>{t('admin.customer_settings.setting_count', '{count} settings', { count: 5 })}</SettingsCount>}
                         />
@@ -516,7 +517,7 @@ export default function Product({
                     <Card>
                         <SettingsSectionHead
                             icon="layers"
-                            title={t('admin.product_settings.panel_inventory', 'Inventory Defaults')}
+                            title={t('admin.product_settings.panel_inventory', 'Inventory defaults')}
                             hint={t('admin.product_settings.panel_inventory_hint', 'Stock tracking and out-of-stock behavior for new products.')}
                             extra={<SettingsCount>{t('admin.customer_settings.setting_count', '{count} settings', { count: 3 })}</SettingsCount>}
                         />
@@ -624,7 +625,7 @@ export default function Product({
                     <Card>
                         <SettingsSectionHead
                             icon="star"
-                            title={t('admin.product_settings.panel_features', 'Product Features')}
+                            title={t('admin.product_settings.panel_features', 'Product features')}
                             hint={t('admin.product_settings.panel_features_hint', 'Compare, publish rules, and availability defaults.')}
                             extra={<SettingsCount>{t('admin.customer_settings.setting_count', '{count} settings', { count: 6 })}</SettingsCount>}
                         />
@@ -669,7 +670,7 @@ export default function Product({
                                                 <table className="min-w-full text-sm">
                                                     <thead>
                                                         <tr className="border-b border-neutral-200 bg-neutral-50 text-left text-xs font-semibold uppercase tracking-wide text-neutral-500">
-                                                            <th className="px-3 py-2.5">{t('admin.product_settings.compare_col_field', 'Product Field')}</th>
+                                                            <th className="px-3 py-2.5">{t('admin.product_settings.compare_col_field', 'Product field')}</th>
                                                             <th className="px-3 py-2.5 text-right whitespace-nowrap">
                                                                 <div className="inline-flex items-center justify-end gap-2">
                                                                     <span>{t('admin.product_settings.compare_col_show', 'Show in Comparison')}</span>
@@ -735,7 +736,7 @@ export default function Product({
                             <FeatureTile
                                 icon="play"
                                 tone="bg-rose-100 text-rose-600"
-                                title={t('admin.store.product_video', 'Product Video')}
+                                title={t('admin.store.product_video', 'Product video')}
                                 hint={t('admin.store.product_video_hint', 'Add a YouTube or Vimeo video to a product. Shoppers can watch it under the photos on the product page.')}
                                 value={shop?.community?.product_video !== false}
                                 onChange={(on) => router.post('/admin/store/community', { key: 'product_video', enabled: on ? 1 : 0 }, { preserveScroll: true })}

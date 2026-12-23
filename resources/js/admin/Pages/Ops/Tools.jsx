@@ -1,4 +1,4 @@
-import { Link, router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 import Layout from '../Layout';
 import {
@@ -25,7 +25,9 @@ import {
     t,
 } from '../../ui';
 import ConnectGuide from './ConnectGuide';
+import { opsTabsFor, CopyBlock, EXAMPLE_BASE } from '../Settings/Integrations';
 import WebhookLogs from './WebhookLogs';
+import { confirmDialog } from '../../ui';
 
 function copyText(value) {
     const text = value == null ? '' : String(value);
@@ -201,7 +203,10 @@ export default function Tools({
         setOpenGroups(names);
     }, [eventQ, eventList]);
 
-    const goTab = (next) => router.get('/admin/ops-tools', { tab: next }, { preserveState: true, preserveScroll: true, replace: true });
+    const { props: pageProps } = usePage();
+    const goTab = (next) => (next === 'admin_api'
+        ? router.visit('/admin/settings/integrations')
+        : router.get('/admin/ops-tools', { tab: next }, { preserveState: true, preserveScroll: true, replace: true }));
 
     const toggleEvent = (id) => {
         const current = hook.data.events || [];
@@ -292,12 +297,8 @@ export default function Tools({
                 className="mb-4"
                 value={tab}
                 onChange={goTab}
-                tabs={[
-                    { key: 'webhooks', label: t('admin.ops_tools.webhooks', 'Webhook Events') },
-                    { key: 'keys', label: t('admin.ops_tools.keys', 'Web Services') },
-                    { key: 'deliveries', label: t('admin.ops_tools.deliveries', 'Webhook Logs') },
-                    { key: 'docs', label: t('admin.ops_tools.docs', 'Helps') },
-                ]}
+                tabs={opsTabsFor(pageProps.auth)}
+
             />
 
             {revealed?.webhook_secret ? (
@@ -537,10 +538,30 @@ export default function Tools({
                                                     <Button variant="secondary" type="button" onClick={() => router.post(`/admin/ops-tools/webhooks/${row.id}/ping`)}>
                                                         {t('admin.ops_tools.ping', 'Send test')}
                                                     </Button>
-                                                    <Button variant="secondary" type="button" onClick={() => router.post(`/admin/ops-tools/webhooks/${row.id}/rotate`)}>
+                                                    <Button
+                                                        variant="secondary"
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            if (await confirmDialog({
+                                                                tone: 'warning',
+                                                                message: t('admin.ops_tools.rotate_confirm', 'Create a new signing secret? The receiver must be updated, or it will reject the next deliveries.'),
+                                                                confirmLabel: t('admin.ops_tools.rotate', 'New secret'),
+                                                            })) {
+                                                                router.post(`/admin/ops-tools/webhooks/${row.id}/rotate`);
+                                                            }
+                                                        }}
+                                                    >
                                                         {t('admin.ops_tools.rotate', 'New secret')}
                                                     </Button>
-                                                    <Button variant="danger" type="button" onClick={() => router.delete(`/admin/ops-tools/webhooks/${row.id}`)}>
+                                                    <Button
+                                                        variant="danger"
+                                                        type="button"
+                                                        onClick={async () => {
+                                                            if (await confirmDialog(t('admin.ops_tools.delete_webhook_confirm', 'Delete this webhook? Events will no longer be sent to it.'))) {
+                                                                router.delete(`/admin/ops-tools/webhooks/${row.id}`);
+                                                            }
+                                                        }}
+                                                    >
                                                         {t('admin.common.delete', 'Delete')}
                                                     </Button>
                                                 </div>
@@ -614,8 +635,39 @@ export default function Tools({
             ) : null}
 
             {tab === 'keys' ? (
+                <div className="mb-4 grid gap-4 lg:grid-cols-2">
+                    <Card className="space-y-3">
+                        <h3 className={ui.sectionTitle}>{t('admin.ops_tools.ws_dev_title', 'How a partner app calls it')}</h3>
+                        <dl className="grid grid-cols-[auto,1fr] gap-x-3 gap-y-1 text-sm">
+                            <dt className="text-neutral-500">{t('admin.ops_tools.ws_dev_address', 'Address')}</dt>
+                            <dd className="break-all font-mono text-xs leading-5">{EXAMPLE_BASE}/api/v1/ws/…</dd>
+                            <dt className="text-neutral-500">{t('admin.integrations.dev_header', 'Header')}</dt>
+                            <dd className="font-mono text-xs leading-5">Authorization: Bearer &lt;key&gt;</dd>
+                            <dt className="text-neutral-500">{t('admin.integrations.dev_limits', 'Limits')}</dt>
+                            <dd className="text-xs leading-5">{t('admin.ops_tools.ws_dev_limits', '60 requests a minute per key. Over the limit the answer is HTTP 429 with a Retry-After header.')}</dd>
+                        </dl>
+                        <p className={ui.muted}>{t('admin.ops_tools.ws_dev_rules', 'The key goes in the header only: a key in the address (?key=…) is refused. Each key reaches only the data you ticked for it; anything else answers 403. Replace https://your-shop.com with your shop address, including its folder if the shop is installed in one.')}</p>
+                        <CopyBlock
+                            label={t('admin.ops_tools.ws_dev_example', 'Test request (needs Catalog read access)')}
+                            value={[`curl "${EXAMPLE_BASE}/api/v1/ws/products" \\`, '  -H "Authorization: Bearer <key>" \\', '  -H "Accept: application/json"'].join('\n')}
+                            copyKey="ws-curl"
+                            copied={copied}
+                            onCopy={copy}
+                        />
+                    </Card>
+                    <Card className="space-y-2">
+                        <h3 className={ui.sectionTitle}>{t('admin.ops_tools.ws_which_title', 'Web service key or Admin API token?')}</h3>
+                        <p className="text-sm">{t('admin.ops_tools.ws_which_key', 'Web service key (this tab): for a partner app or connector, such as a PrestaShop migration, an ERP or a marketplace sync. You tick exactly which data it may read or change, and it does not depend on any staff account.')}</p>
+                        <p className="text-sm">{t('admin.ops_tools.ws_which_token', 'Admin API token: for your own scripts and tools that should act as you, with your role\'s permissions, through GraphQL or the admin REST API.')}</p>
+                        {opsTabsFor(pageProps.auth).some((tab) => tab.key === 'admin_api') ? (
+                            <Link href="/admin/settings/integrations" className="text-sm text-violet-700 hover:underline">{t('admin.ops_tools.ws_which_link', 'Go to Admin API')}</Link>
+                        ) : null}
+                    </Card>
+                </div>
+            ) : null}
+            {tab === 'keys' ? (
                 <Card>
-                    <h2 className={ui.sectionTitle}>{t('admin.ops_tools.keys', 'Access keys')}</h2>
+                    <h2 className={ui.sectionTitle}>{t('admin.ops_tools.keys_heading', 'Access keys')}</h2>
                     <Table>
                         <THead>
                             <Th>{t('admin.common.name', 'Name')}</Th>
@@ -636,13 +688,35 @@ export default function Tools({
                                             {row.is_enabled ? t('admin.common.on', 'On') : t('admin.common.off', 'Off')}
                                         </Badge>
                                         <div className={ui.muted}>{(row.scopes || []).map(scopeLabel).join(', ')}</div>
+                                        {row.owner_problem ? <div className="text-xs text-red-700">{row.owner_problem}</div> : null}
+                                        {row.needs_owner ? (
+                                            <div className="text-xs text-amber-700">
+                                                {t('admin.ops_tools.key_needs_owner', 'Created before key owners were recorded. It still works with all its access. Take ownership (you need every access it has) or replace it.')}
+                                            </div>
+                                        ) : null}
                                     </Td>
                                     <Td>
                                         <div className="flex flex-wrap gap-2">
                                             <Button variant="secondary" type="button" onClick={() => router.post(`/admin/ops-tools/keys/${row.id}/toggle`)}>
                                                 {row.is_enabled ? t('admin.common.disable', 'Disable') : t('admin.common.enable', 'Enable')}
                                             </Button>
-                                            <Button variant="danger" type="button" onClick={() => router.delete(`/admin/ops-tools/keys/${row.id}`)}>
+                                            {row.needs_owner || row.owner_problem ? (
+                                                <Button variant="secondary" type="button" onClick={() => router.post(`/admin/ops-tools/keys/${row.id}/claim`)}>
+                                                    {t('admin.ops_tools.take_ownership', 'Take ownership')}
+                                                </Button>
+                                            ) : null}
+                                            <Button
+                                                variant="danger"
+                                                type="button"
+                                                onClick={async () => {
+                                                    if (await confirmDialog({
+                                                        message: t('admin.ops_tools.revoke_confirm', 'Revoke this key? Apps using it stop working right away. This cannot be undone.'),
+                                                        confirmLabel: t('admin.ops_tools.revoke', 'Revoke'),
+                                                    })) {
+                                                        router.delete(`/admin/ops-tools/keys/${row.id}`);
+                                                    }
+                                                }}
+                                            >
                                                 {t('admin.ops_tools.revoke', 'Revoke')}
                                             </Button>
                                         </div>

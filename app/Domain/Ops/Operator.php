@@ -38,10 +38,25 @@ final class Operator
         return $this->run($ability, $input, $context, false);
     }
 
-    public function rollback(Operation $operation): Operation
+    /**
+     * @param  bool  $asSignedInAdmin  false only for callers that already restrict which
+     *                                 operations may be undone (SeoFixJournal: SEO fixes only)
+     */
+    public function rollback(Operation $operation, bool $asSignedInAdmin = true): Operation
     {
         if (! $operation->canRollback()) {
             throw new RuntimeException('This operation cannot be rolled back.');
+        }
+        if ($asSignedInAdmin) {
+            // Security: the same checks as running the ability (AbilityGuard), so Activity
+            // cannot undo MFA/security settings, re-enable banned customers or flip payment
+            // status for staff who could not make those changes themselves.
+            AbilityGuard::assertAdminMayRollback(
+                Auth::guard('admin')->user(),
+                $this->abilities->get($operation->ability),
+                is_array($operation->input) ? $operation->input : [],
+                $operation->items()->get(),
+            );
         }
 
         $journal = app(StaffChangeJournal::class);
@@ -139,7 +154,7 @@ final class Operator
     protected function runSilenced(string $code, array $input, array $context, bool $dryRun): Operation
     {
         $ability = $this->abilities->get($code);
-        $this->assertPermission($ability, $context);
+        $this->assertPermission($ability, $input, $context);
 
         $planned = $ability->plan($input);
         $reversible = $planned !== [] && collect($planned)->every(fn (array $row) => $row['reversible'] ?? true);
@@ -220,11 +235,26 @@ final class Operator
     }
 
     /**
+     * @param  array<string, mixed>  $input
      * @param  array<string, mixed>  $context
      */
-    protected function assertPermission(Ability $ability, array $context): void
+    protected function assertPermission(Ability $ability, array $input, array $context): void
     {
         $source = (string) ($context['source'] ?? 'admin');
+        if ($source === 'automation') {
+            // Security: an automation runs with the rights its author still holds,
+            // never as an unrestricted system actor.
+            $author = $context['author'] ?? null;
+            if (! $author instanceof Admin) {
+                throw new InvalidArgumentException('This automation has no author. An admin allowed to run '.$ability->code().' must save it again.');
+            }
+            if (! $author->is_enabled) {
+                throw new InvalidArgumentException('The admin who saved this automation is disabled.');
+            }
+            AbilityGuard::assertAdminMay($author, $ability, $input);
+
+            return;
+        }
         if ($source !== 'admin' && $source !== 'ai') {
             return;
         }
@@ -235,9 +265,7 @@ final class Operator
             }
             throw new InvalidArgumentException('An admin session is required for this ability.');
         }
-        if (! $admin->hasPermission($ability->permission()) && ! $admin->hasPermission('*')) {
-            throw new InvalidArgumentException('You do not have permission for '.$ability->code().'.');
-        }
+        AbilityGuard::assertAdminMay($admin, $ability, $input);
     }
 
     protected function actorType(): ?string

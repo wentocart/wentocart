@@ -16,6 +16,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 const TRANSLATABLE_FIELDS = ['name', 'description'];
 
@@ -264,8 +265,8 @@ export default function Form({ file, uploadLimits = DEFAULT_UPLOAD_LIMITS }) {
                                 type="button"
                                 className={cx(ui.rowActionsBtn, 'text-red-600 hover:bg-red-50 hover:text-red-700')}
                                 aria-label={t('admin.common.delete', 'Delete')}
-                                onClick={() => {
-                                    if (window.confirm(t('admin.files.delete_confirm', 'Delete this file? Product links will be removed.'))) {
+                                onClick={async () => {
+                                    if (await confirmDialog(t('admin.files.delete_confirm', 'Delete this file? Product links will be removed.'))) {
                                         router.delete(`/admin/files/${file.id}`);
                                     }
                                 }}

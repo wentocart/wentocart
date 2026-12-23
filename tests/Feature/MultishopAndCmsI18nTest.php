@@ -41,8 +41,8 @@ class MultishopAndCmsI18nTest extends TestCase
 
         $this->postJson('/api/v1/auth/register', [
             'email' => 'shopper@example.com',
-            'password' => 'password',
-            'password_confirmation' => 'password',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
             'name' => 'Shop Per',
         ])->assertOk();
 

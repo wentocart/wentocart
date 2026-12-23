@@ -18,6 +18,7 @@ final class HealthSettings
         'health.images_keep_original' => true,
         'health.images_max_edge' => 2048,
         'health.retention_days' => 90,
+        'health.pagespeed_enabled' => false,
     ];
 
     /**

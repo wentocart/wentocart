@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { ui, cx, t } from '../../ui';
+import { adminPathname } from '../../webPath';
 
 const LINKS = [
     { href: '/admin/health', label: 'Overview', key: 'admin.health.nav_overview' },
@@ -9,6 +10,7 @@ const LINKS = [
     { href: '/admin/health/images', label: 'Images', key: 'admin.health.nav_images' },
     { href: '/admin/health/performance', label: 'Performance', key: 'admin.health.nav_performance' },
     { href: '/admin/health/technical', label: 'Technical', key: 'admin.health.nav_technical' },
+    { href: '/admin/health/not-found', label: 'Not found (404)', key: 'admin.health.nav_not_found' },
     { href: '/admin/health/cleanup', label: 'Cleanup', key: 'admin.health.nav_cleanup' },
     { href: '/admin/health/fix-center', label: 'Fix Center', key: 'admin.health.nav_fix' },
     { href: '/admin/health/ai', label: 'AI', key: 'admin.health.nav_ai' },
@@ -34,7 +36,8 @@ export function healthScoreDisk(score) {
 
 export default function HealthShell({ children }) {
     const url = usePage().url || '';
-    const path = url.split('?')[0];
+    // Shops in a folder (/shop/admin/...) or with a renamed admin path: compare from /admin.
+    const path = adminPathname(typeof window !== 'undefined' ? window.location.pathname : url);
 
     return (
         <div>
@@ -48,9 +51,10 @@ export default function HealthShell({ children }) {
                         <Link
                             key={link.href}
                             href={link.href}
+                            aria-current={active ? 'page' : undefined}
                             className={cx(
                                 'rounded-lg px-3 py-1.5 text-sm cursor-pointer',
-                                active ? 'bg-violet-100 font-semibold text-violet-800' : 'text-neutral-600 hover:bg-neutral-100',
+                                active ? 'bg-violet-600 font-semibold text-white shadow-sm' : 'text-neutral-600 hover:bg-violet-50 hover:text-violet-700',
                             )}
                         >
                             {t(link.key, link.label)}

@@ -121,7 +121,8 @@ class ProductService
                 $this->serviceProducts->syncProduct($product, $data['service'] ?? []);
             }
 
-            if (in_array($product->type, ['virtual', 'gift_card', 'service'], true)) {
+            if (in_array($product->type, ['gift_card', 'service'], true)
+                || ($product->type === 'virtual' && ! array_key_exists('manage_stock', $data['product'] ?? []))) {
                 $product->update(['manage_stock' => false]);
             }
 
@@ -342,6 +343,7 @@ class ProductService
 
         $disk = ObjectStorageSettings::disk();
         $disk->delete($path);
+        app(ResponsiveImages::class)->deleteVariants($path);
         foreach (ShopTools::imageTypes() as $type) {
             $derived = $this->images->derivativePath($path, (string) $type['id']);
             if ($derived !== $path) {

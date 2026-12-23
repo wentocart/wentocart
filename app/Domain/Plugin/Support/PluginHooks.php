@@ -19,6 +19,15 @@ class PluginHooks
         if (! HookCatalog::allows($hook) || ! in_array($hook, $this->manifest->hooks, true)) {
             throw new InvalidArgumentException('This app cannot listen to '.$hook.'.');
         }
-        HookManager::listen($hook, $callback);
+        if ($this->manifest->type !== 'certified' && HookCatalog::changesMoney($hook)) {
+            throw new InvalidArgumentException('Only certified apps can listen to '.$hook.'.');
+        }
+        // Extensions receive plain arrays, never live models: a model would give full database access through its
+        // relations and save(), around the capabilities this app declared.
+        HookManager::listen($hook, static function (array $payload) use ($callback) {
+            $result = $callback(HookCatalog::forExtension($payload));
+
+            return is_array($result) ? HookCatalog::restoreModels($payload, $result) : $result;
+        });
     }
 }

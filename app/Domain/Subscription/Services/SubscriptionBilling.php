@@ -3,6 +3,7 @@
 namespace App\Domain\Subscription\Services;
 
 use App\Domain\Order\Models\Order;
+use App\Domain\Order\Models\OrderItem;
 use App\Domain\Order\Services\OrderNumberService;
 use App\Domain\Payment\SavedChargeResult;
 use App\Domain\Payment\Services\SavedMethodCharger;
@@ -348,19 +349,16 @@ class SubscriptionBilling
 
         $row->loadMissing(['orderItem', 'product']);
         $price = $this->subscriptions->assignmentPrice($row->product, $plan);
-        $qty = max(1, (float) ($row->orderItem?->qty ?: 1));
 
-        return DB::transaction(function () use ($row, $plan, $price, $qty) {
+        // Security (R27): the signup order line is a paid record (refunds, invoices and
+        // seller earnings read it) and is never edited. The new plan and its price live
+        // on the subscription; renewals bill renewal_unit_price (createRenewalOrder).
+        return DB::transaction(function () use ($row, $plan, $price) {
             $locked = CustomerSubscription::query()->lockForUpdate()->findOrFail($row->id);
-            $locked->update(['subscription_plan_id' => $plan->id]);
-
-            if ($locked->orderItem) {
-                $locked->orderItem->update([
-                    'subscription_plan_id' => $plan->id,
-                    'unit_price' => $price,
-                    'total' => round($price * $qty, 2),
-                ]);
-            }
+            $locked->update([
+                'subscription_plan_id' => $plan->id,
+                'renewal_unit_price' => round((float) $price, 2),
+            ]);
 
             return $locked->fresh(['plan', 'orderItem']);
         });
@@ -495,6 +493,34 @@ class SubscriptionBilling
                 return true;
             }
 
+            // The provider is reviewing the charge. Keep the subscription in good standing and move on to the
+            // next period; no "payment failed" email. The renewal order stays pending: the provider's webhook
+            // marks it paid, or failed, in which case renewalPaymentFailed() puts this period back into dunning.
+            if ($charge->isPending() && $renewal) {
+                $renewal->forceFill(['payment_details' => array_merge(
+                    is_array($renewal->payment_details) ? $renewal->payment_details : [],
+                    ['subscription_period_due_at' => $dueAt->toIso8601String(), 'subscription_charge' => 'pending'],
+                )])->save();
+                $renewal->statusHistories()->create([
+                    'status' => (string) $renewal->status,
+                    'comment' => $charge->message ?: 'Renewal payment is being reviewed by the payment provider.',
+                ]);
+                $row->update([
+                    'status' => $shouldEnd ? CustomerSubscription::STATUS_CANCELLED : CustomerSubscription::STATUS_ACTIVE,
+                    'cancelled_at' => $shouldEnd ? now() : $row->cancelled_at,
+                    'ended_at' => $shouldEnd ? now() : $row->ended_at,
+                    'last_renewal_order_id' => $renewal->id,
+                    'cycles_completed' => $cyclesAfter,
+                    'next_renewal_at' => $shouldEnd ? null : $this->nextAt($row->plan, $dueAt),
+                    'renewal_attempts' => 0,
+                    'last_renewal_error' => null,
+                    'last_pending_action_url' => null,
+                    'trial_ends_at' => null,
+                ]);
+
+                return true;
+            }
+
             // Charge did not complete. The customer still owes this period, so the
             // renewal date stays put until dunning succeeds or gives up.
             $failed = $attempt >= CustomerSubscription::MAX_DUNNING_ATTEMPTS;
@@ -621,6 +647,11 @@ class SubscriptionBilling
             if (! $row) {
                 continue;
             }
+            // The customer may already have paid the failed renewal (e.g. finished 3-D Secure
+            // or used the pay link). Then the period is settled: never charge it again.
+            if ($this->settlePaidRenewal($row)) {
+                continue;
+            }
             $row->forceFill([
                 'status' => CustomerSubscription::STATUS_ACTIVE,
                 'next_renewal_at' => now()->subMinute(),
@@ -632,6 +663,87 @@ class SubscriptionBilling
         }
 
         return $n;
+    }
+
+    /**
+     * A renewal charge the provider held for review was declined after all (order payment_status → failed).
+     * Put that period back: the subscription goes past due on the original date and dunning starts.
+     */
+    public function renewalPaymentFailed(Order $order): void
+    {
+        $details = is_array($order->payment_details) ? $order->payment_details : [];
+        if (($details['subscription_charge'] ?? null) !== 'pending' || empty($details['subscription_period_due_at'])) {
+            return;
+        }
+        DB::transaction(function () use ($order, $details) {
+            $row = CustomerSubscription::query()
+                ->where('last_renewal_order_id', $order->id)
+                ->lockForUpdate()
+                ->first();
+            if (! $row || in_array($row->status, [CustomerSubscription::STATUS_PAST_DUE], true)) {
+                return;
+            }
+            $order->forceFill(['payment_details' => array_merge($details, ['subscription_charge' => 'failed'])])->saveQuietly();
+            $message = 'The payment provider declined the renewal payment after reviewing it.';
+            $row->update([
+                'status' => CustomerSubscription::STATUS_PAST_DUE,
+                'cancelled_at' => null,
+                'ended_at' => null,
+                'cycles_completed' => max(0, (int) $row->cycles_completed - 1),
+                'next_renewal_at' => \Illuminate\Support\Carbon::parse($details['subscription_period_due_at']),
+                'renewal_attempts' => 1,
+                'dunning_attempts' => (int) $row->dunning_attempts + 1,
+                'last_dunning_at' => now(),
+                'last_renewal_error' => $message,
+            ]);
+            $this->sendRenewalFailedEmail($row, $order, SavedChargeResult::failed($message));
+        });
+    }
+
+    /**
+     * A past-due subscription whose last renewal order has since been paid (customer action
+     * after a failed off-session charge) is back in good standing: count the period, move the
+     * renewal date on, clear dunning. Returns true when it did so.
+     */
+    public function settlePaidRenewal(CustomerSubscription $row): bool
+    {
+        if ($row->status !== CustomerSubscription::STATUS_PAST_DUE || ! $row->last_renewal_order_id) {
+            return false;
+        }
+
+        // Locked so two overlapping billing runs cannot count the same period twice.
+        return (bool) \Illuminate\Support\Facades\DB::transaction(function () use ($row) {
+            $locked = CustomerSubscription::query()->whereKey($row->getKey())->lockForUpdate()->first();
+            if (! $locked || $locked->status !== CustomerSubscription::STATUS_PAST_DUE || ! $locked->last_renewal_order_id) {
+                return false;
+            }
+            $renewal = Order::query()->whereKey($locked->last_renewal_order_id)->lockForUpdate()->first();
+            if (! $renewal || $renewal->payment_status !== 'paid') {
+                return false;
+            }
+            $details = is_array($renewal->payment_details) ? $renewal->payment_details : [];
+            if (! empty($details['subscription_period_settled'])) {
+                return false;
+            }
+            // This payment has now paid its own period. Gateways must not treat it as covering a later one.
+            $details['subscription_period_settled'] = true;
+            $renewal->forceFill(['payment_details' => $details])->saveQuietly();
+
+            $dueAt = $locked->next_renewal_at ?? now();
+            $locked->update([
+                'status' => CustomerSubscription::STATUS_ACTIVE,
+                'cycles_completed' => (int) $locked->cycles_completed + 1,
+                'next_renewal_at' => $this->nextAt($locked->plan, $dueAt),
+                'renewal_attempts' => 0,
+                'dunning_attempts' => 0,
+                'last_dunning_at' => null,
+                'last_renewal_error' => null,
+                'last_pending_action_url' => null,
+            ]);
+            $row->setRawAttributes($locked->getAttributes(), true);
+
+            return true;
+        });
     }
 
     protected function createRenewalOrder(CustomerSubscription $row): ?Order
@@ -647,6 +759,8 @@ class SubscriptionBilling
             return null;
         }
 
+        $line = $this->renewalLine($row, $item);
+
         $order = Order::createTrusted([
             'number' => app(OrderNumberService::class)->next(),
             'customer_id' => $row->customer_id ?: $source->customer_id,
@@ -654,13 +768,13 @@ class SubscriptionBilling
             'status' => 'pending',
             'currency_code' => $source->currency_code,
             'currency_rate' => $source->currency_rate,
-            'subtotal' => $item->total,
-            'tax_total' => $item->tax_amount,
+            'subtotal' => $line['total'],
+            'tax_total' => $line['tax_amount'],
             'tax_details' => $source->tax_details,
             'shipping_total' => 0,
             'discount_total' => 0,
             'fee_total' => 0,
-            'grand_total' => round((float) $item->total + (float) $item->tax_amount, 2),
+            'grand_total' => round($line['total'] + $line['tax_amount'], 2),
             'payment_method_id' => $source->payment_method_id,
             'shipping_method_id' => null,
             'payment_status' => 'pending',
@@ -676,14 +790,43 @@ class SubscriptionBilling
             'sku' => $item->sku,
             'name' => $item->name,
             'qty' => $item->qty,
-            'unit_price' => $item->unit_price,
+            'unit_price' => $line['unit_price'],
             'tax_rate' => $item->tax_rate,
-            'tax_amount' => $item->tax_amount,
-            'total' => $item->total,
+            'tax_amount' => $line['tax_amount'],
+            'total' => $line['total'],
         ]);
         $order->statusHistories()->create(['status' => 'pending', 'comment' => 'Subscription renewal invoice']);
 
         return $order;
+    }
+
+    /**
+     * Price of one renewal. Without a plan change it is the signup line as paid. After a
+     * plan change the unit price is the subscription's renewal_unit_price and the tax
+     * follows it: the signup line's tax scaled to the new total (same effective rate as
+     * charged), or the line's tax_rate on top when the signup line was free.
+     *
+     * @return array{unit_price: float, total: float, tax_amount: float}
+     */
+    protected function renewalLine(CustomerSubscription $row, OrderItem $item): array
+    {
+        $paidUnit = (float) $item->unit_price;
+        $paidTotal = round((float) $item->total, 2);
+        $paidTax = round((float) $item->tax_amount, 2);
+
+        if ($row->renewal_unit_price === null || abs((float) $row->renewal_unit_price - $paidUnit) < 0.005) {
+            return ['unit_price' => $paidUnit, 'total' => $paidTotal, 'tax_amount' => $paidTax];
+        }
+
+        $unit = round((float) $row->renewal_unit_price, 2);
+        $total = round($unit * max(1, (float) $item->qty), 2);
+        if ($paidTotal > 0) {
+            $tax = round($paidTax * $total / $paidTotal, 2);
+        } else {
+            $tax = round($total * max(0, (float) $item->tax_rate) / 100, 2);
+        }
+
+        return ['unit_price' => $unit, 'total' => $total, 'tax_amount' => $tax];
     }
 
     protected function renewalPayUrl(Order $order): ?string

@@ -23,17 +23,17 @@ class AdminGraphqlWave186Test extends TestCase
             'locale' => 'en',
             'stores' => [1],
             'page_title' => 'Wave186 About '.$suffix,
-            'url_key' => $slug,
+            'slug' => $slug,
             'html_content' => '<p>Hello wave186</p>',
             'meta_title' => 'Meta '.$suffix,
         ]);
         $create->assertCreated();
         $id = (int) $create->json('id');
         $this->assertGreaterThan(0, $id);
-        $this->assertSame($slug, (string) $create->json('url_key'));
+        $this->assertSame($slug, (string) $create->json('slug'));
         $this->assertSame('Wave186 About '.$suffix, (string) $create->json('page_title'));
 
-        $list = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/cms/pages?url_key='.$slug);
+        $list = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/cms/pages?slug='.$slug);
         $list->assertOk();
         $this->assertNotEmpty($list->json('data'));
         $this->assertArrayHasKey('currentPage', $list->json('meta'));
@@ -47,25 +47,25 @@ class AdminGraphqlWave186Test extends TestCase
             'locale' => 'en',
             'stores' => [1],
             'en' => [
-                'url_key' => $newSlug,
+                'slug' => $newSlug,
                 'page_title' => 'Wave186 About V2 '.$suffix,
                 'html_content' => '<p>Updated</p>',
             ],
         ]);
         $update->assertOk();
-        $this->assertSame($newSlug, (string) $update->json('url_key'));
+        $this->assertSame($newSlug, (string) $update->json('slug'));
         $this->assertTrue(SearchRedirect::query()->where('query', '/page/'.$slug)->where('target_path', '/page/'.$newSlug)->exists());
 
         $dup = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/cms/pages', [
             'page_title' => 'Dup',
-            'url_key' => $newSlug,
+            'slug' => $newSlug,
             'html_content' => '<p>x</p>',
         ]);
         $dup->assertStatus(422);
 
         $extra = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/cms/pages', [
             'page_title' => 'Wave186 Extra '.$suffix,
-            'url_key' => 'wave186-extra-'.$suffix,
+            'slug' => 'wave186-extra-'.$suffix,
             'html_content' => '<p>extra</p>',
             'stores' => [1],
         ]);

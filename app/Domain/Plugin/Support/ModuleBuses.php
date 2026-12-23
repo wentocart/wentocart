@@ -2,13 +2,18 @@
 
 namespace App\Domain\Plugin\Support;
 
+use App\Domain\Auth\LegacyPasswords;
 use App\Domain\Localization\Models\Language;
+use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Plugin\ActionCatalog;
 use App\Domain\Plugin\Capabilities;
 use App\Domain\Plugin\ExtensionCatalog;
+use App\Domain\Plugin\HookCatalog;
 use App\Domain\Plugin\PageDocument;
 use App\Domain\Plugin\PluginManifest;
+use App\Domain\Shipping\Models\ShippingMethod;
 use App\Support\Hooks\HookManager;
+use Illuminate\Support\Collection;
 use InvalidArgumentException;
 
 class ModuleBuses
@@ -18,6 +23,9 @@ class ModuleBuses
 
     /** @var array<string, list<callable>> */
     protected static array $slots = [];
+
+    /** @var array<string, array<int, string>> Owning extension id (vendor/name) of each slot callback. */
+    protected static array $slotOwners = [];
 
     /** @var list<array<string, mixed>> */
     protected static array $menus = [];
@@ -40,6 +48,9 @@ class ModuleBuses
     /** @var list<array{manifest: PluginManifest, callback: callable}> */
     protected static array $loginResolvers = [];
 
+    /** @var array<string, array{manifest: PluginManifest, callback: callable}> */
+    protected static array $passwordSchemes = [];
+
     /** @var list<array{manifest: PluginManifest, callback: callable}> */
     protected static array $registerConfigurers = [];
 
@@ -49,10 +60,29 @@ class ModuleBuses
     /** @var list<array{manifest: PluginManifest, callback: callable}> */
     protected static array $scheduleTicks = [];
 
+    /** @var array{css: list<string>, js: list<string>} */
+    protected static array $storefrontAssets = ['css' => [], 'js' => []];
+
+    /** @var array{css: list<string>, js: list<string>} */
+    protected static array $adminAssets = ['css' => [], 'js' => []];
+
+    /** @var list<callable> */
+    protected static array $impersonationPolicies = [];
+
+    /** @var list<callable> */
+    protected static array $impersonationStartedListeners = [];
+
+    /** @var list<callable> */
+    protected static array $impersonationStoppedListeners = [];
+
+    /** @var list<callable> */
+    protected static array $impersonationBanners = [];
+
     public static function flush(): void
     {
         self::$lists = [];
         self::$slots = [];
+        self::$slotOwners = [];
         self::$menus = [];
         self::$adminPages = [];
         self::$frontPages = [];
@@ -60,9 +90,44 @@ class ModuleBuses
         self::$paymentFilters = [];
         self::$shippingFilters = [];
         self::$loginResolvers = [];
+        self::$passwordSchemes = [];
         self::$registerConfigurers = [];
         self::$registerListeners = [];
         self::$scheduleTicks = [];
+        self::$storefrontAssets = ['css' => [], 'js' => []];
+        self::$adminAssets = ['css' => [], 'js' => []];
+        self::$impersonationPolicies = [];
+        self::$impersonationStartedListeners = [];
+        self::$impersonationStoppedListeners = [];
+        self::$impersonationBanners = [];
+        self::$webhooks = [];
+        self::$jobs = [];
+    }
+
+    /** @var array<string, callable> */
+    protected static array $webhooks = [];
+
+    /** @var array<string, callable> */
+    protected static array $jobs = [];
+
+    public static function registerWebhook(PluginManifest $manifest, string $key, callable $handler): void
+    {
+        self::$webhooks[$manifest->id().'/'.$key] = $handler;
+    }
+
+    public static function findWebhook(string $vendor, string $name, string $key): ?callable
+    {
+        return self::$webhooks[strtolower($vendor.'/'.$name.'/'.$key)] ?? null;
+    }
+
+    public static function registerJob(PluginManifest $manifest, string $key, callable $handler): void
+    {
+        self::$jobs[$manifest->id().'/'.$key] = $handler;
+    }
+
+    public static function findJob(string $vendor, string $name, string $key): ?callable
+    {
+        return self::$jobs[strtolower($vendor.'/'.$name.'/'.$key)] ?? null;
     }
 
     public static function extendList(PluginManifest $manifest, string $list, callable $callback): void
@@ -168,7 +233,57 @@ class ModuleBuses
         if (! $ok) {
             throw new InvalidArgumentException('This app did not declare a slot capability for '.$area.'.');
         }
-        self::$slots[$area][] = $callback;
+        self::$slotOwners[$area][count(self::$slots[$area] ?? [])] = $manifest->id();
+        self::$slots[$area][] = static function (array $context = []) use ($manifest, $callback): mixed {
+            $result = $callback($context);
+
+            return is_array($result) && array_is_list($result)
+                ? array_map(fn ($block) => is_array($block) && ($block['type'] ?? null) === 'widget'
+                    ? self::widgetBlock($manifest, $block)
+                    : $block, $result)
+                : $result;
+        };
+    }
+
+    /**
+     * A widget is a mount point the app's own storefront script fills in: an id (prefixed with the app name),
+     * data-* values and CSS/JS files from the app's assets/ folder. The files load only with storefront.assets.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array<string, mixed>|null
+     */
+    protected static function widgetBlock(PluginManifest $manifest, array $block): ?array
+    {
+        $id = strtolower(trim((string) ($block['id'] ?? $manifest->name.'-widget')));
+        if (preg_match('/^[a-z][a-z0-9-]{0,63}$/', $id) !== 1 || ($id !== $manifest->name && ! str_starts_with($id, $manifest->name.'-'))) {
+            return null;
+        }
+        $data = [];
+        foreach (is_array($block['data'] ?? null) ? $block['data'] : [] as $key => $value) {
+            if (count($data) < 20 && is_string($key) && preg_match('/^[a-z][a-z0-9-]{0,31}$/', $key) === 1 && (is_scalar($value) || $value === null)) {
+                $data[$key] = mb_substr((string) $value, 0, 1000);
+            }
+        }
+        $files = ['css' => [], 'js' => []];
+        if ($manifest->can(Capabilities::STOREFRONT_ASSETS)) {
+            foreach (['css' => (array) ($block['css'] ?? []), 'js' => (array) ($block['js'] ?? $block['scripts'] ?? [])] as $kind => $list) {
+                foreach ($list as $file) {
+                    $file = ltrim(str_replace('\\', '/', (string) $file), '/');
+                    if (count($files[$kind]) < 5 && preg_match('#^assets/[A-Za-z0-9_./-]+\.'.$kind.'$#', $file) === 1 && ! str_contains($file, '..')
+                        && is_file($manifest->path.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $file))) {
+                        $files[$kind][] = $manifest->publicAssetUrl($file);
+                    }
+                }
+            }
+        }
+
+        $widget = ['type' => 'widget', 'id' => $id, 'data' => $data, 'css' => $files['css'], 'js' => $files['js']];
+        if (! empty($block['marketing'])) {
+            // A popup, toast or promo banner: kept off cart, checkout, order and account pages.
+            $widget['marketing'] = true;
+        }
+
+        return $widget;
     }
 
     /**
@@ -177,9 +292,10 @@ class ModuleBuses
      */
     public static function collectSlots(string $area, array $context = []): array
     {
-        $blocks = [];
-        foreach (self::$slots[$area] ?? [] as $callback) {
+        $out = [];
+        foreach (self::$slots[$area] ?? [] as $i => $callback) {
             $result = $callback($context);
+            $blocks = [];
             if (is_array($result)) {
                 foreach ($result as $block) {
                     if (is_array($block)) {
@@ -187,9 +303,18 @@ class ModuleBuses
                     }
                 }
             }
+            if ($blocks === []) {
+                continue;
+            }
+            // Clean each app's blocks as that app, so its buttons can POST only to its own pages.
+            $owner = self::$slotOwners[$area][$i] ?? null;
+            $clean = $owner !== null
+                ? PageDocument::forOwner($owner, fn () => PageDocument::blocks($blocks))
+                : PageDocument::blocks($blocks);
+            array_push($out, ...$clean);
         }
 
-        return PageDocument::blocks($blocks);
+        return $out;
     }
 
     /**
@@ -377,13 +502,16 @@ class ModuleBuses
 
     /**
      * @param  array<string, mixed>  $context  subtotal, discount, tax, shipping, grand_total, cart, customer, cart_meta
-     * @return array{fees: float, credits: float, due_now: ?float, adjustments: list<array{code: string, label: string, type: string, amount: float}>}
+     *                                         Types: fee, credit, due_now, and tax (a tax line such as an environmental levy: added to the tax total and
+     *                                         the order's tax breakdown instead of the fees; optional `rate` in percent for the breakdown).
+     * @return array{fees: float, credits: float, taxes: float, due_now: ?float, adjustments: list<array{code: string, label: string, type: string, amount: float}>}
      */
     public static function collectCheckoutAdjustments(array $context): array
     {
         $baseGrand = round((float) ($context['grand_total'] ?? 0), 2);
         $adjustments = [];
         $feeTotal = 0.0;
+        $taxTotal = 0.0;
         $creditTotal = 0.0;
         $dueNow = null;
 
@@ -397,7 +525,7 @@ class ModuleBuses
                     break;
                 }
                 $type = (string) ($row['type'] ?? '');
-                if (! in_array($type, ['fee', 'due_now', 'credit'], true)) {
+                if (! in_array($type, ['fee', 'due_now', 'credit', 'tax'], true)) {
                     continue;
                 }
                 $code = preg_replace('/[^a-z0-9_-]/', '', strtolower((string) ($row['code'] ?? ''))) ?? '';
@@ -412,7 +540,23 @@ class ModuleBuses
                 if ($amount < 0) {
                     continue;
                 }
-                if ($type === 'fee') {
+                if ($type === 'tax') {
+                    if ($amount > $baseGrand && $baseGrand > 0) {
+                        $amount = $baseGrand;
+                    }
+                    if ($amount <= 0) {
+                        continue;
+                    }
+                    $taxTotal = round($taxTotal + $amount, 2);
+                    $rate = isset($row['rate']) && is_numeric($row['rate']) ? max(0.0, min(100.0, round((float) $row['rate'], 4))) : 0.0;
+                    $adjustments[] = [
+                        'code' => $code,
+                        'label' => str_replace('|', '/', $label),
+                        'type' => 'tax',
+                        'amount' => $amount,
+                        'rate' => $rate,
+                    ];
+                } elseif ($type === 'fee') {
                     if ($amount > $baseGrand && $baseGrand > 0) {
                         $amount = $baseGrand;
                     }
@@ -453,7 +597,7 @@ class ModuleBuses
             }
         }
 
-        $grandWithFees = round($baseGrand + $feeTotal - $creditTotal, 2);
+        $grandWithFees = round($baseGrand + $feeTotal + $taxTotal - $creditTotal, 2);
         if ($dueNow !== null) {
             if ($dueNow <= 0) {
                 $dueNow = null;
@@ -467,6 +611,7 @@ class ModuleBuses
         return [
             'fees' => $feeTotal,
             'credits' => $creditTotal,
+            'taxes' => $taxTotal,
             'due_now' => $dueNow,
             'adjustments' => $adjustments,
         ];
@@ -489,9 +634,9 @@ class ModuleBuses
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, \App\Domain\Payment\Models\PaymentMethod>  $methods
+     * @param  Collection<int, PaymentMethod>  $methods
      * @param  array<string, mixed>  $context
-     * @return \Illuminate\Support\Collection<int, \App\Domain\Payment\Models\PaymentMethod>
+     * @return Collection<int, PaymentMethod>
      */
     public static function applyPaymentFilters($methods, array $context)
     {
@@ -501,9 +646,9 @@ class ModuleBuses
     }
 
     /**
-     * @param  \Illuminate\Support\Collection<int, \App\Domain\Shipping\Models\ShippingMethod>  $methods
+     * @param  Collection<int, ShippingMethod>  $methods
      * @param  array<string, mixed>  $context
-     * @return \Illuminate\Support\Collection<int, \App\Domain\Shipping\Models\ShippingMethod>
+     * @return Collection<int, ShippingMethod>
      */
     public static function applyShippingFilters($methods, array $context)
     {
@@ -515,7 +660,7 @@ class ModuleBuses
     /**
      * @param  list<array{manifest: PluginManifest, callback: callable}>  $filters
      * @param  array<string, mixed>  $context
-     * @param  \Illuminate\Support\Collection<int, object>  $methods
+     * @param  Collection<int, object>  $methods
      * @return list<int>
      */
     protected static function collectHideIds(array $filters, array $context, $methods): array
@@ -556,6 +701,36 @@ class ModuleBuses
             throw new InvalidArgumentException('This app did not declare auth.login.resolve.');
         }
         self::$loginResolvers[] = ['manifest' => $manifest, 'callback' => $callback];
+    }
+
+    /**
+     * Register a verifier for imported customer password hashes stored as "scheme:hash".
+     * Callback: function (string $hash, string $password): bool. Built-in scheme names
+     * (LegacyPasswords::SCHEMES) cannot be replaced.
+     */
+    public static function passwordScheme(PluginManifest $manifest, string $scheme, callable $verify): void
+    {
+        if (! $manifest->can(Capabilities::AUTH_PASSWORD_LEGACY)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::AUTH_PASSWORD_LEGACY.'.');
+        }
+        $scheme = strtolower(trim($scheme));
+        if (! preg_match('/^[a-z0-9_]{2,40}$/', $scheme) || array_key_exists($scheme, LegacyPasswords::SCHEMES)) {
+            throw new InvalidArgumentException('Invalid or built-in password scheme name: '.$scheme);
+        }
+        self::$passwordSchemes[$scheme] = ['manifest' => $manifest, 'callback' => $verify];
+    }
+
+    /** @return list<string> */
+    public static function passwordSchemes(): array
+    {
+        return array_keys(self::$passwordSchemes);
+    }
+
+    public static function verifyPasswordScheme(string $scheme, string $hash, string $password): bool
+    {
+        $entry = self::$passwordSchemes[$scheme] ?? null;
+
+        return $entry !== null && ($entry['callback'])($hash, $password) === true;
     }
 
     /**
@@ -657,6 +832,70 @@ class ModuleBuses
         return $ran;
     }
 
+    /**
+     * Register declared CSS/JS assets for the storefront (requires storefront.assets).
+     *
+     * @param  array{css?: list<string>, js?: list<string>}  $assets
+     */
+    public static function addStorefrontAssets(PluginManifest $manifest, array $assets): void
+    {
+        if (! $manifest->can(Capabilities::STOREFRONT_ASSETS)) {
+            throw new InvalidArgumentException('This app did not declare storefront.assets.');
+        }
+        foreach (['css', 'js'] as $kind) {
+            foreach (is_array($assets[$kind] ?? null) ? $assets[$kind] : [] as $file) {
+                if (! is_string($file) || trim($file) === '' || str_contains($file, '..') || count(self::$storefrontAssets[$kind]) >= 20) {
+                    continue;
+                }
+                self::$storefrontAssets[$kind][] = $manifest->publicAssetUrl($file);
+            }
+        }
+    }
+
+    /**
+     * Register CSS/JS from the app's assets/ folder for every admin page (requires admin.assets.global, certified).
+     * Core renders them with the page's CSP nonce, so apps never rewrite the response HTML.
+     *
+     * @param  array{css?: list<string>, js?: list<string>}  $assets
+     */
+    public static function addAdminAssets(PluginManifest $manifest, array $assets): void
+    {
+        if (! $manifest->can(Capabilities::ADMIN_ASSETS_GLOBAL)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::ADMIN_ASSETS_GLOBAL.'.');
+        }
+        foreach (['css', 'js'] as $kind) {
+            foreach (is_array($assets[$kind] ?? null) ? $assets[$kind] : [] as $file) {
+                if (! is_string($file) || trim($file) === '' || str_contains($file, '..') || ! str_starts_with(ltrim($file, '/'), 'assets/')
+                    || count(self::$adminAssets[$kind]) >= 20) {
+                    continue;
+                }
+                self::$adminAssets[$kind][] = $manifest->publicAssetUrl($file);
+            }
+        }
+    }
+
+    /**
+     * @return array{css: list<string>, js: list<string>}
+     */
+    public static function adminAssets(): array
+    {
+        return [
+            'css' => array_values(array_unique(self::$adminAssets['css'])),
+            'js' => array_values(array_unique(self::$adminAssets['js'])),
+        ];
+    }
+
+    /**
+     * @return array{css: list<string>, js: list<string>}
+     */
+    public static function storefrontAssets(): array
+    {
+        return [
+            'css' => array_values(array_unique(self::$storefrontAssets['css'])),
+            'js' => array_values(array_unique(self::$storefrontAssets['js'])),
+        ];
+    }
+
     protected static function listenAction(PluginManifest $manifest, string $action, string $when, callable $callback): void
     {
         if (! $manifest->can('hook.listen')) {
@@ -669,7 +908,12 @@ class ModuleBuses
         if (! in_array($hook, $manifest->hooks, true)) {
             throw new InvalidArgumentException('This app cannot listen to '.$hook.'.');
         }
-        HookManager::listen($hook, $callback);
+        // Plain arrays only, as for hooks()->listen(): no live models reach extension code.
+        HookManager::listen($hook, static function (array $payload) use ($callback) {
+            $result = $callback(HookCatalog::forExtension($payload));
+
+            return is_array($result) ? HookCatalog::restoreModels($payload, $result) : $result;
+        });
     }
 
     protected static function assertOwnClass(PluginManifest $manifest, string $class): void
@@ -678,5 +922,112 @@ class ModuleBuses
         if (! str_starts_with($class, $prefix) || str_contains($class, '..')) {
             throw new InvalidArgumentException('Module controllers must live in '.$prefix);
         }
+    }
+
+    public static function guardCustomerImpersonation(PluginManifest $manifest, callable $policy): void
+    {
+        if (! $manifest->can(Capabilities::AUTH_IMPERSONATE)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::AUTH_IMPERSONATE.'.');
+        }
+        self::$impersonationPolicies[] = $policy;
+    }
+
+    public static function onCustomerImpersonationStarted(PluginManifest $manifest, callable $listener): void
+    {
+        if (! $manifest->can(Capabilities::AUTH_IMPERSONATE)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::AUTH_IMPERSONATE.'.');
+        }
+        self::$impersonationStartedListeners[] = $listener;
+    }
+
+    public static function onCustomerImpersonationStopped(PluginManifest $manifest, callable $listener): void
+    {
+        if (! $manifest->can(Capabilities::AUTH_IMPERSONATE)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::AUTH_IMPERSONATE.'.');
+        }
+        self::$impersonationStoppedListeners[] = $listener;
+    }
+
+    public static function registerImpersonationBanner(PluginManifest $manifest, callable $presenter): void
+    {
+        if (! $manifest->can(Capabilities::AUTH_IMPERSONATE) && ! $manifest->can(Capabilities::STOREFRONT_SLOT)) {
+            throw new InvalidArgumentException('This app did not declare '.Capabilities::AUTH_IMPERSONATE.' or '.Capabilities::STOREFRONT_SLOT.'.');
+        }
+        self::$impersonationBanners[] = $presenter;
+    }
+
+    /**
+     * Evaluate all extension impersonation policies. Returns true if allowed, or string denial reason.
+     */
+    public static function checkImpersonationPolicies(object $admin, object $customer): bool|string
+    {
+        $ctx = [
+            'admin_id' => (int) ($admin->id ?? 0),
+            'role_ids' => method_exists($admin, 'roles') ? $admin->roles()->pluck('id')->map(fn ($id) => (int) $id)->all() : [],
+            'customer_id' => (int) ($customer->id ?? 0),
+            'customer_email' => (string) ($customer->email ?? ''),
+        ];
+
+        foreach (self::$impersonationPolicies as $policy) {
+            $res = $policy($ctx);
+            if ($res === false) {
+                return 'Impersonation denied by extension policy.';
+            }
+            if (is_array($res) && array_key_exists('allowed', $res) && ! $res['allowed']) {
+                return (string) ($res['reason'] ?? 'Impersonation denied by extension policy.');
+            }
+        }
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $context */
+    public static function fireImpersonationStarted(array $context): void
+    {
+        foreach (self::$impersonationStartedListeners as $listener) {
+            try {
+                $listener($context);
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $context */
+    public static function fireImpersonationStopped(array $context): void
+    {
+        foreach (self::$impersonationStoppedListeners as $listener) {
+            try {
+                $listener($context);
+            } catch (\Throwable) {
+            }
+        }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function impersonationBanner(object $customer, int $adminId): ?array
+    {
+        $ctx = [
+            'customer_id' => (int) ($customer->id ?? 0),
+            'customer_email' => (string) ($customer->email ?? ''),
+            'admin_id' => $adminId,
+        ];
+
+        foreach (self::$impersonationBanners as $presenter) {
+            try {
+                $res = $presenter($ctx);
+                if (is_array($res) && $res !== []) {
+                    return [
+                        'message' => isset($res['message']) ? strip_tags((string) $res['message']) : null,
+                        'stop_label' => isset($res['stop_label']) ? strip_tags((string) $res['stop_label']) : null,
+                        'tone' => isset($res['tone']) && in_array($res['tone'], ['amber', 'blue', 'rose', 'slate'], true) ? $res['tone'] : 'amber',
+                    ];
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return null;
     }
 }

@@ -22,6 +22,9 @@ final class Capabilities
 
     public const ADMIN_ASSETS = 'admin.assets';
 
+    /** CSS/JS on every admin page, for example extra filters on core screens. Reviewed apps only. */
+    public const ADMIN_ASSETS_GLOBAL = 'admin.assets.global';
+
     public const LIST_EXTEND = 'list.extend';
 
     public const VIEW_SLOT = 'view.slot';
@@ -56,6 +59,16 @@ final class Capabilities
 
     public const AUTH_REGISTER = 'auth.register';
 
+    public const AUTH_SOCIAL_LOGIN = 'auth.social.login';
+
+    public const AUTH_MAGIC_LOGIN = 'auth.magic.login';
+
+    public const AUTH_IMPERSONATE = 'auth.customer.impersonate';
+
+    public const AUTH_PASSWORD_LEGACY = 'auth.password.legacy';
+
+    public const STOREFRONT_ASSETS = 'storefront.assets';
+
     public const CARTS_READ = 'carts.read';
 
     public const CARTS_WRITE = 'carts.write';
@@ -79,6 +92,23 @@ final class Capabilities
     public const CHECKOUT_PAYMENT_UI = 'checkout.payment.ui';
 
     public const SECURITY_CSP = 'security.csp';
+
+    public const MARKETPLACE_READ = 'marketplace.read';
+
+    public const MARKETPLACE_WRITE = 'marketplace.write';
+
+    public const OWN_TABLES = 'tables.own';
+
+    public const REVIEWS_READ = 'reviews.read';
+
+    /** Refund real money through the payment gateway. */
+    public const ORDERS_REFUND = 'orders.refund';
+
+    /** Receive inbound webhooks at /api/v1/extensions/{vendor}/{name}/webhooks/{key}. */
+    public const WEBHOOKS_RECEIVE = 'webhooks.receive';
+
+    /** Queue background jobs. */
+    public const QUEUE_JOBS = 'queue.jobs';
 
     /** Safe apps may only use these. */
     public const SAFE = [
@@ -106,11 +136,18 @@ final class Capabilities
         self::DOCUMENTS_PDF,
         self::AUTH_LOGIN_RESOLVE,
         self::AUTH_REGISTER,
+        self::AUTH_SOCIAL_LOGIN,
+        self::STOREFRONT_ASSETS,
         self::CARTS_READ,
         self::CARTS_WRITE,
         self::SCHEDULE_TICK,
+        self::WEBHOOKS_RECEIVE,
+        self::QUEUE_JOBS,
         self::WISHLIST_READ,
         self::WISHLIST_WRITE,
+        self::MARKETPLACE_READ,
+        self::OWN_TABLES,
+        self::REVIEWS_READ,
     ];
 
     /** Require marketplace review + type=certified. */
@@ -122,6 +159,14 @@ final class Capabilities
         self::ORDERS_READ,
         self::CHECKOUT_PAYMENT_UI,
         self::SECURITY_CSP,
+        self::MARKETPLACE_WRITE,
+        // Signing a customer in, or acting as one, hands over their account: reviewed apps only.
+        self::AUTH_MAGIC_LOGIN,
+        self::AUTH_IMPERSONATE,
+        // A verifier sees the password a customer types.
+        self::AUTH_PASSWORD_LEGACY,
+        self::ORDERS_REFUND,
+        self::ADMIN_ASSETS_GLOBAL,
     ];
 
     /** @return array<string, string> */
@@ -135,6 +180,7 @@ final class Capabilities
             self::ADMIN_MENU => 'Add a left-menu group for this app',
             self::ADMIN_PAGES => 'Host admin pages (core renders the page document)',
             self::ADMIN_ASSETS => 'Load CSS/JS on this app own admin pages only',
+            self::ADMIN_ASSETS_GLOBAL => 'Load CSS/JS on every admin page (certified apps only)',
             self::LIST_EXTEND => 'Add columns to published admin lists',
             self::VIEW_SLOT => 'Add blocks on published admin view pages',
             self::ACCOUNT_MENU => 'Add items to the customer account menu',
@@ -152,18 +198,30 @@ final class Capabilities
             self::DOCUMENTS_PDF => 'Generate PDF documents (and email them through the shop mailer)',
             self::AUTH_LOGIN_RESOLVE => 'Resolve username or alternate login to a customer email',
             self::AUTH_REGISTER => 'Configure registration (pending approval, extra handling after signup)',
+            self::AUTH_SOCIAL_LOGIN => 'Sign in or create customers via verified social OAuth profiles',
+            self::AUTH_MAGIC_LOGIN => 'Sign in a customer via verified magic link / passwordless token (certified apps only)',
+            self::STOREFRONT_ASSETS => 'Load declared CSS/JS assets on the storefront',
+            self::AUTH_IMPERSONATE => 'Trigger core-enforced customer impersonation from an authenticated admin session (certified apps only)',
+            self::AUTH_PASSWORD_LEGACY => 'Check imported customer password hashes in a format core does not know (certified apps only)',
             self::CARTS_READ => 'Read abandoned carts (customer email for reminders; never session ids)',
             self::CARTS_WRITE => 'Store small allowlisted key/value meta on a cart (delivery date, options)',
             self::SCHEDULE_TICK => 'Run timed work when the shop schedule tick fires (cron)',
+            self::WEBHOOKS_RECEIVE => 'Receive webhooks from outside services',
+            self::QUEUE_JOBS => 'Run work in the background',
             self::WISHLIST_READ => 'Read a customer wishlist product ids',
             self::WISHLIST_WRITE => 'Add or remove products on a customer wishlist',
             self::PAYMENT_DRIVER => 'Take payment (certified apps only)',
             self::SHIPPING_DRIVER => 'Quote shipping (certified apps only)',
             self::HTTP_OUTBOUND => 'Call listed remote URLs (certified apps only)',
+            self::REVIEWS_READ => 'Read product reviews through the Module Query',
+            self::ORDERS_REFUND => 'Refund orders through the payment gateway (certified apps only)',
+            self::OWN_TABLES => 'Keep its own data in tables declared in app.json (core tables are never touched)',
             self::SCHEMA_TABLES => 'Create prefixed tables (certified apps only)',
             self::ORDERS_READ => 'Read order data (certified apps only)',
             self::CHECKOUT_PAYMENT_UI => 'Provide inline payment UI on checkout (certified apps only)',
             self::SECURITY_CSP => 'Declare browser CSP sources required by this extension (certified apps only)',
+            self::MARKETPLACE_READ => 'Read marketplace sellers, products, orders, payouts, and ledger balances',
+            self::MARKETPLACE_WRITE => 'Update marketplace seller status, product approval, order status, commissions, and payouts (certified apps only)',
         ];
     }
 

@@ -48,9 +48,13 @@ class AdminCreditSlipTest extends TestCase
 
         $this->get('/admin/orders/'.$order->id.'/credit-slip/download')
             ->assertOk()
-            ->assertHeader('content-disposition', 'attachment; filename="credit-slip-CR-VIEW-1.html"')
-            ->assertSee('CREDIT SLIP #CR-VIEW-1', false)
-            ->assertSee('Wireless Headphones', false);
+            ->assertHeader('content-type', 'application/pdf')
+            ->assertHeader('content-disposition', 'attachment; filename="credit-slip-CR-VIEW-1.pdf"');
+
+        // The download is a PDF; check the document it is rendered from.
+        $html = app(\App\Domain\Order\CreditSlipDocument::class)->html($order->fresh());
+        $this->assertStringContainsString('CREDIT SLIP #CR-VIEW-1', $html);
+        $this->assertStringContainsString('Wireless Headphones', $html);
     }
 
     public function test_non_refunded_order_has_no_credit_slip(): void

@@ -59,6 +59,34 @@ return [
             'report' => false,
         ],
 
+        'themes_packages' => [
+            'driver' => 'local',
+            'root' => storage_path('app/themes'),
+            'serve' => false,
+            'visibility' => 'private',
+            'throw' => false,
+            'report' => false,
+            'permissions' => [
+                'file' => [
+                    'public' => 0644,
+                    'private' => 0644,
+                ],
+                'dir' => [
+                    'public' => 0755,
+                    'private' => 0755,
+                ],
+            ],
+        ],
+
+        'themes_public' => [
+            'driver' => 'local',
+            'root' => public_path('themes'),
+            'url' => rtrim(env('APP_URL', 'http://localhost'), '/').'/themes',
+            'visibility' => 'public',
+            'throw' => false,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

@@ -9,20 +9,34 @@ final class Totp
         return self::base32Encode(random_bytes(20));
     }
 
+    /**
+     * Stateless check only. Sign-in and other security flows must use
+     * TotpGuard::attempt(), which also refuses replayed codes.
+     */
     public static function verify(string $secret, string $code, int $window = 1): bool
+    {
+        return self::matchStep($secret, $code, $window) !== null;
+    }
+
+    /**
+     * The time step the code belongs to, or null when it does not match.
+     */
+    public static function matchStep(string $secret, string $code, int $window = 1): ?int
     {
         $code = preg_replace('/\s+/', '', $code) ?? '';
         if (! preg_match('/^\d{6}$/', $code)) {
-            return false;
+            return null;
         }
         $now = (int) floor(time() / 30);
+        $found = null;
+        // Check every step (no early return) so timing does not reveal which one matched.
         for ($i = -$window; $i <= $window; $i++) {
-            if (hash_equals(self::at($secret, $now + $i), $code)) {
-                return true;
+            if (hash_equals(self::at($secret, $now + $i), $code) && $found === null) {
+                $found = $now + $i;
             }
         }
 
-        return false;
+        return $found;
     }
 
     public static function provisioningUri(string $secret, string $email, string $issuer): string

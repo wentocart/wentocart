@@ -23,7 +23,13 @@ class SecurityHeaders
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
-        $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+        // Payment Request and encrypted media stay off, except for the iframes of enabled payment apps
+        // (the https origins they list under frame-src in app.json).
+        $paymentOrigins = CspPolicyRegistry::paymentFrameOrigins();
+        $quoted = implode(' ', array_map(static fn (string $origin): string => '"'.$origin.'"', $paymentOrigins));
+        $response->headers->set('Permissions-Policy', $paymentOrigins === []
+            ? 'camera=(), microphone=(), geolocation=(), payment=()'
+            : 'camera=(), microphone=(), geolocation=(), payment=(self '.$quoted.'), encrypted-media=(self '.$quoted.')');
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 

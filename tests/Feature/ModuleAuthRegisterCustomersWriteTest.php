@@ -51,7 +51,7 @@ class ModuleAuthRegisterCustomersWriteTest extends TestCase
     {
         $customer = Customer::factory()->create([
             'is_enabled' => false,
-            'password' => Hash::make('password123'),
+            'password' => Hash::make('Password123'),
         ]);
 
         $writer = $this->customersApi(['customers.write']);
@@ -80,8 +80,8 @@ class ModuleAuthRegisterCustomersWriteTest extends TestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Extra User',
             'email' => 'extra@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
             'extra' => ['company' => 'Widgets Ltd'],
         ])->assertOk();
 

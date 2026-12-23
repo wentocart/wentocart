@@ -13,23 +13,19 @@ class ExtensionDefaultsTest extends TestCase
 
     public function test_applies_enabled_and_installed_from_config(): void
     {
-        $id = is_dir(base_path('extensions/weblytic/wtsstripe'))
-            ? 'weblytic/wtsstripe'
-            : 'weblytic/mainmenu';
-
         config([
             'wento.apps.defaults' => [
-                $id => 'installed',
+                'weblytic/wtsstripe' => 'installed',
                 'learn/admin-menus' => 'available',
             ],
         ]);
 
+        // Archived packages are not on disk unless staged; only wtsstripe ships in extensions/.
         app(ExtensionDefaults::class)->apply();
 
-        [$vendor, $name] = explode('/', $id, 2);
-        $row = InstalledPlugin::query()->where('vendor', $vendor)->where('name', $name)->first();
-        $this->assertNotNull($row);
-        $this->assertFalse((bool) $row->is_enabled);
+        $stripe = InstalledPlugin::query()->where('vendor', 'weblytic')->where('name', 'wtsstripe')->first();
+        $this->assertNotNull($stripe);
+        $this->assertFalse((bool) $stripe->is_enabled);
 
         $this->assertFalse(
             InstalledPlugin::query()->where('vendor', 'learn')->where('name', 'admin-menus')->exists()

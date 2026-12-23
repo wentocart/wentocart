@@ -549,20 +549,10 @@ class ShopProductSubresourcesController extends Controller
     {
         $perPage = min(50, max(1, (int) $request->query('per_page', 10)));
         $page = max(1, (int) $request->query('page', 1));
-        $q = Attachment::query()->orderBy('id');
-        $total = (clone $q)->count();
-        $rows = $q->forPage($page, $perPage)->get()
-            ->map(fn (Attachment $a) => [
-                'id' => (int) $a->id,
-                'file' => (string) ($a->storage_path ?? ''),
-                'fileName' => (string) ($a->original_filename ?? $a->name ?? ''),
-                'type' => 'file',
-                'sortOrder' => 0,
-                'fileUrl' => (string) ($attachments->present($a)['download_url'] ?? ''),
-                'product' => null,
-                'translation' => '/api/v1/store/product_downloadable_sample_translations/'.$a->id,
-                'translations' => ['/api/v1/store/product_downloadable_sample_translations/'.$a->id],
-            ])
+        $public = $this->publicDocuments($attachments);
+        $total = $public->count();
+        $rows = $public->forPage($page, $perPage)
+            ->map(fn (array $pair) => $this->downloadableSampleRow($pair[0], $pair[1], $attachments))
             ->values()
             ->all();
 
@@ -571,22 +561,12 @@ class ShopProductSubresourcesController extends Controller
 
     public function showDownloadableSample(int $id, AttachmentService $attachments): JsonResponse
     {
-        $a = Attachment::query()->find($id);
-        if (! $a) {
+        $pair = $this->publicDocument($id, $attachments);
+        if (! $pair) {
             return response()->json(['message' => 'Downloadable sample not found.', 'success' => false], 404);
         }
 
-        return response()->json([
-            'id' => (int) $a->id,
-            'file' => (string) ($a->storage_path ?? ''),
-            'fileName' => (string) ($a->original_filename ?? $a->name ?? ''),
-            'type' => 'file',
-            'sortOrder' => 0,
-            'fileUrl' => (string) ($attachments->present($a)['download_url'] ?? ''),
-            'product' => null,
-            'translation' => '/api/v1/store/product_downloadable_sample_translations/'.$a->id,
-            'translations' => ['/api/v1/store/product_downloadable_sample_translations/'.$a->id],
-        ]);
+        return response()->json($this->downloadableSampleRow($pair[0], $pair[1], $attachments));
     }
 
     /**
@@ -636,6 +616,8 @@ class ShopProductSubresourcesController extends Controller
     }
 
     /**
+     * Security: only public document files of enabled products. Paid deliverables and files of
+     * disabled products stay private, and the storage path is never sent.
      */
     public function downloadableLinks(int $productId, AttachmentService $attachments): JsonResponse
     {
@@ -644,6 +626,7 @@ class ShopProductSubresourcesController extends Controller
             return response()->json(['message' => 'Product not found.', 'success' => false], 404);
         }
         $rows = $product->attachments
+            ->filter(fn (Attachment $a) => $attachments->roleOf($a->pivot?->role, $product) === AttachmentService::ROLE_DOCUMENT)
             ->map(fn (Attachment $a) => $this->downloadableLinkRow($a, $product, $attachments))
             ->values()
             ->all();
@@ -661,7 +644,7 @@ class ShopProductSubresourcesController extends Controller
         $rows = collect($attachments->presentDocumentsOnly($product))
             ->map(fn (array $row) => [
                 'id' => (int) ($row['id'] ?? 0),
-                'file' => (string) ($row['storage_path'] ?? $row['path'] ?? ''),
+                'file' => null,
                 'fileName' => (string) ($row['original_filename'] ?? $row['name'] ?? ''),
                 'type' => 'file',
                 'sortOrder' => 0,
@@ -682,10 +665,10 @@ class ShopProductSubresourcesController extends Controller
     {
         $perPage = min(50, max(1, (int) $request->query('per_page', 10)));
         $page = max(1, (int) $request->query('page', 1));
-        $q = Attachment::query()->orderBy('id');
-        $total = (clone $q)->count();
-        $rows = $q->forPage($page, $perPage)->get()
-            ->map(fn (Attachment $a) => $this->downloadableLinkRow($a, null, $attachments))
+        $public = $this->publicDocuments($attachments);
+        $total = $public->count();
+        $rows = $public->forPage($page, $perPage)
+            ->map(fn (array $pair) => $this->downloadableLinkRow($pair[0], $pair[1], $attachments))
             ->values()
             ->all();
 
@@ -694,20 +677,21 @@ class ShopProductSubresourcesController extends Controller
 
     public function showDownloadableLink(int $id, AttachmentService $attachments): JsonResponse
     {
-        $a = Attachment::query()->find($id);
-        if (! $a) {
+        $pair = $this->publicDocument($id, $attachments);
+        if (! $pair) {
             return response()->json(['message' => 'Downloadable link not found.', 'success' => false], 404);
         }
 
-        return response()->json($this->downloadableLinkRow($a, null, $attachments));
+        return response()->json($this->downloadableLinkRow($pair[0], $pair[1], $attachments));
     }
 
-    public function showDownloadableLinkTranslation(int $id): JsonResponse
+    public function showDownloadableLinkTranslation(int $id, AttachmentService $attachments): JsonResponse
     {
-        $a = Attachment::query()->with('translations')->find($id);
-        if (! $a) {
+        $pair = $this->publicDocument($id, $attachments);
+        if (! $pair) {
             return response()->json(['message' => 'Downloadable link translation not found.', 'success' => false], 404);
         }
+        $a = $pair[0]->loadMissing('translations');
         $locale = app()->getLocale();
 
         return response()->json([
@@ -719,9 +703,74 @@ class ShopProductSubresourcesController extends Controller
         ]);
     }
 
-    public function showDownloadableSampleTranslation(int $id): JsonResponse
+    public function showDownloadableSampleTranslation(int $id, AttachmentService $attachments): JsonResponse
     {
-        return $this->showDownloadableLinkTranslation($id);
+        return $this->showDownloadableLinkTranslation($id, $attachments);
+    }
+
+    /**
+     * Attachments that are a public document of at least one enabled product, with that product.
+     *
+     * @return \Illuminate\Support\Collection<int, array{0: Attachment, 1: Product}>
+     */
+    private function publicDocuments(AttachmentService $attachments): \Illuminate\Support\Collection
+    {
+        return Attachment::query()
+            ->whereHas('products', fn ($q) => $q->where('products.is_enabled', true))
+            ->with(['products' => fn ($q) => $q->withPivot('role')->where('products.is_enabled', true)->orderBy('products.id')])
+            ->orderBy('id')
+            ->get()
+            ->map(function (Attachment $a) use ($attachments) {
+                $product = $this->publicProductFor($a, $attachments);
+
+                return $product ? [$a, $product] : null;
+            })
+            ->filter()
+            ->values();
+    }
+
+    /**
+     * @return array{0: Attachment, 1: Product}|null
+     */
+    private function publicDocument(int $id, AttachmentService $attachments): ?array
+    {
+        $a = Attachment::query()
+            ->with(['products' => fn ($q) => $q->withPivot('role')->where('products.is_enabled', true)->orderBy('products.id')])
+            ->find($id);
+        $product = $a ? $this->publicProductFor($a, $attachments) : null;
+
+        return $product ? [$a, $product] : null;
+    }
+
+    private function publicProductFor(Attachment $a, AttachmentService $attachments): ?Product
+    {
+        foreach ($a->products as $product) {
+            if ($attachments->roleOf($product->pivot?->role, $product) === AttachmentService::ROLE_DOCUMENT) {
+                return $product;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function downloadableSampleRow(Attachment $a, Product $product, AttachmentService $attachments): array
+    {
+        $presented = $attachments->presentForProduct($a, $product);
+
+        return [
+            'id' => (int) $a->id,
+            'file' => null,
+            'fileName' => (string) ($a->original_filename ?? $a->name ?? ''),
+            'type' => 'file',
+            'sortOrder' => 0,
+            'fileUrl' => (string) ($presented['download_url'] ?? ''),
+            'product' => '/api/v1/store/products/'.$product->id,
+            'translation' => '/api/v1/store/product_downloadable_sample_translations/'.$a->id,
+            'translations' => ['/api/v1/store/product_downloadable_sample_translations/'.$a->id],
+        ];
     }
 
     /**

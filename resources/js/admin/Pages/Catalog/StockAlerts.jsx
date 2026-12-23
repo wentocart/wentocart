@@ -25,6 +25,7 @@ import {
     t,
     useListSelection,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 function statusTone(status) {
     return status === 'notified' ? 'success' : 'warning';
@@ -267,8 +268,11 @@ export default function StockAlerts({ alerts, filters = {}, enabled = false }) {
                                                 className={ui.rowActionsBtn}
                                                 aria-label={t('admin.common.delete', 'Delete')}
                                                 title={t('admin.common.delete', 'Delete')}
-                                                onClick={() => {
-                                                    if (window.confirm(t('admin.stock_alerts.confirm_delete', 'Remove this stock alert?'))) {
+                                                onClick={async () => {
+                                                    if (await confirmDialog({
+                                                        message: t('admin.stock_alerts.confirm_delete', 'Remove this stock alert? The customer will not be emailed when the product is back in stock.'),
+                                                        confirmLabel: t('admin.common.remove', 'Remove'),
+                                                    })) {
                                                         router.delete(`/admin/stock-alerts/${row.id}`, { preserveScroll: true });
                                                     }
                                                 }}

@@ -97,6 +97,11 @@ class PaymentMethodController extends Controller
             ]);
 
         return Inertia::render('Payments/Index', [
+            'getPaid' => app(\App\Domain\Plugin\BundledPaymentExtensions::class)->setupStatus(),
+            'applePayDomainFile' => [
+                'saved' => trim((string) \App\Domain\Settings\ShopSetting::get(\App\Http\Controllers\Storefront\ApplePayDomainController::SETTING, '')) !== '',
+                'url' => url('/.well-known/apple-developer-merchantid-domain-association'),
+            ],
             'methods' => $methods,
             'counts' => $counts,
             'filters' => [
@@ -112,6 +117,20 @@ class PaymentMethodController extends Controller
                 'dir' => $dir,
             ],
         ]);
+    }
+
+    /** Store (or clear) the Apple Pay domain association file the payment provider gave the merchant. */
+    public function saveApplePayDomainFile(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['content' => ['nullable', 'string', 'max:20000']]);
+        $content = trim((string) ($data['content'] ?? ''));
+        // The file is plain text (hex / base64 style). Refuse markup so this public URL can never serve a page.
+        if ($content !== '' && preg_match('/[<>]/', $content)) {
+            return back()->withErrors(['content' => 'This does not look like an Apple Pay domain file.']);
+        }
+        \App\Domain\Settings\ShopSetting::put(\App\Http\Controllers\Storefront\ApplePayDomainController::SETTING, $content);
+
+        return back()->with('success', $content === '' ? 'Apple Pay domain file removed.' : 'Apple Pay domain file saved.');
     }
 
     public function export(Request $request)

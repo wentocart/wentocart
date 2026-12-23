@@ -220,7 +220,7 @@ final class CustomerSettings
 
     public static function groupSpecificPricing(): bool
     {
-        return self::groupsEnabled() && ShopSetting::bool('customers.group_pricing', false);
+        return self::groupsEnabled() && ShopSetting::bool('customers.group_pricing', true);
     }
 
     public static function groupSpecificDiscounts(): bool
@@ -333,7 +333,7 @@ final class CustomerSettings
             'groups' => [
                 'groups_enabled' => self::groupsEnabled(),
                 'default_group_code' => self::defaultGroupCode(),
-                'group_pricing' => self::groupSpecificPricing() || ShopSetting::bool('customers.group_pricing', false),
+                'group_pricing' => self::groupSpecificPricing(),
                 'group_discounts' => ShopSetting::bool('customers.group_discounts', true),
             ],
             'addresses' => [

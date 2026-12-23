@@ -88,7 +88,7 @@ export function classicDemoLogo() {
 }
 
 export function classicDemoMenuPromo() {
-    return merchantUrl('banners/15.png');
+    return merchantUrl('banners/15.webp');
 }
 
 export const CLASSIC_PDP_ROOT = `${MERCHANT_ROOT}/products`;

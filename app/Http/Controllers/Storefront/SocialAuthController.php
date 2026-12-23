@@ -59,6 +59,9 @@ class SocialAuthController extends Controller
         }
 
         $customer = $this->resolveCustomer($provider, $profile);
+        if ($customer === null) {
+            return $this->fail('exists');
+        }
         if (! $customer->is_enabled) {
             if ($customer->wasRecentlyCreated) {
                 return redirect()->to(url('/register/pending'));
@@ -75,6 +78,7 @@ class SocialAuthController extends Controller
             return redirect()->to(url('/login?social=mfa'.$passkey));
         }
 
+        \App\Domain\Auth\CustomerAuthEvents::via($provider);
         Auth::guard('customer')->login($customer, true);
         $request->session()->regenerate();
 
@@ -82,10 +86,14 @@ class SocialAuthController extends Controller
     }
 
     /**
-     * @param  array{id: string, email: string, first_name: string, last_name: string}  $profile
+     * Null when the email belongs to an existing account but the provider has not
+     * verified it (the shopper must sign in with their password first).
+     *
+     * @param  array{id: string, email: string, first_name: string, last_name: string, email_verified?: bool}  $profile
      */
-    protected function resolveCustomer(string $provider, array $profile): Customer
+    protected function resolveCustomer(string $provider, array $profile): ?Customer
     {
+        $verified = ($profile['email_verified'] ?? false) === true;
         $column = SocialLogin::idColumn($provider);
         $linked = Customer::query()
             ->inCurrentShop()
@@ -100,6 +108,11 @@ class SocialAuthController extends Controller
             ->where('email', $profile['email'])
             ->first();
         if ($existing) {
+            // Security: linking by email hands over the account. Only do it when the
+            // provider vouched for the address (Facebook never does, see SocialLogin).
+            if (! $verified) {
+                return null;
+            }
             $existing->forceFill([
                 $column => $profile['id'],
                 'email_verified_at' => $existing->email_verified_at ?: now(),
@@ -112,7 +125,7 @@ class SocialAuthController extends Controller
         $home = app(StoreContext::class)->customerHomeId() ?: app(StoreContext::class)->requireId();
         $full = trim($profile['first_name'].' '.$profile['last_name']);
 
-        return Customer::createTrusted([
+        $customer = Customer::createTrusted([
             'name' => $full !== '' ? $full : $profile['email'],
             'first_name' => $profile['first_name'],
             'last_name' => $profile['last_name'],
@@ -121,11 +134,14 @@ class SocialAuthController extends Controller
             $column => $profile['id'],
             'store_id' => $home,
             'is_enabled' => CustomerSettings::accountActivation() === 'automatic',
-            'email_verified_at' => now(),
+            'email_verified_at' => $verified ? now() : null,
             'newsletter' => false,
             'customer_group' => $group?->code,
             'customer_group_id' => $group?->id,
         ]);
+        \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'social');
+
+        return $customer;
     }
 
     protected function fail(string $reason): RedirectResponse

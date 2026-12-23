@@ -23,6 +23,7 @@ import {
     t,
 } from '../../ui';
 import { catalogImageUrl } from '../../lib/catalogMedia';
+import PaymentInsights from './paymentInsights';
 
 function initials(name) {
     return (name || 'C')
@@ -205,6 +206,9 @@ export default function Edit({
     const [restock, setRestock] = useState(false);
     const [refundBusy, setRefundBusy] = useState(false);
     const [refundQtys, setRefundQtys] = useState({});
+    const [refundMode, setRefundMode] = useState('amount');
+    const [refundAmountInput, setRefundAmountInput] = useState('');
+    const [refundReason, setRefundReason] = useState('');
     const [newCustomer, setNewCustomer] = useState({
         name: '',
         email: '',
@@ -533,15 +537,48 @@ export default function Edit({
         [selectedRefundLines],
     );
 
+    // Amount refunds go through PaymentRefundService, which measures against what was paid
+    // (paid_total once product refunds have lowered the order total, else the order total).
+    const amountRefundAllowed = ['paid', 'partially_refunded'].includes(form.data.payment_status);
+    const refundBase = refunds.length > 0 && Number(order.paid_total || 0) > 0
+        ? Number(order.paid_total)
+        : Number(order.grand_total || 0);
+    const refundableRemaining = Math.max(0, Math.round((refundBase - refundedTotal) * 100) / 100);
+    const itemRefundAllowed = ['paid', 'partial', 'partially_refunded'].includes(form.data.payment_status) && refundableItems.length > 0;
+    const canOpenRefund = itemRefundAllowed || (amountRefundAllowed && refundableRemaining > 0.009);
+    const refundAmountValue = Math.round((Number(refundAmountInput) || 0) * 100) / 100;
+    const refundAmountValid = refundAmountValue >= 0.01 && refundAmountValue <= refundableRemaining + 0.009;
+
     const openRefund = () => {
-        if (! ['paid', 'partial', 'partially_refunded'].includes(form.data.payment_status)) {
+        if (!canOpenRefund) {
             return;
         }
         setIssueVoucher(false);
         setIssueCredit(false);
         setRestock(false);
         setRefundQtys({});
+        setRefundMode(amountRefundAllowed && refundableRemaining > 0.009 ? 'amount' : 'items');
+        setRefundAmountInput(refundableRemaining > 0 ? refundableRemaining.toFixed(2) : '');
+        setRefundReason('');
         setRefundOpen(true);
+    };
+
+    const confirmAmountRefund = () => {
+        if (!amountRefundAllowed || !refundAmountValid || refundBusy) {
+            return;
+        }
+        setRefundBusy(true);
+        router.post(`/admin/orders/${order.id}/refund-amount`, {
+            amount: refundAmountValue,
+            reason: refundReason.trim() || null,
+        }, {
+            preserveScroll: false,
+            preserveState: false,
+            onFinish: () => {
+                setRefundBusy(false);
+                setRefundOpen(false);
+            },
+        });
     };
 
     const setItemRefundQty = (itemId, qty, returnable) => {
@@ -601,7 +638,7 @@ export default function Edit({
             <PageHeader
                 title={(
                     <span className="inline-flex items-center gap-3">
-                        {t('admin.orders.edit_order', 'Edit Order')} #{order.number}
+                        {t('admin.orders.edit_order', 'Edit order')} #{order.number}
                         <Badge tone={statusTone(form.data.payment_status)}>{statusLabel(form.data.payment_status)}</Badge>
                     </span>
                 )}
@@ -619,7 +656,7 @@ export default function Edit({
                                 type="button"
                                 onClick={() => setMoreOpen((open) => !open)}
                             >
-                                {t('admin.orders.more_actions', 'More Actions')}
+                                {t('admin.orders.more_actions', 'More actions')}
                             </Button>
                             <PortalMenu open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreActionsRef}>
                                 {order_pdf ? (
@@ -636,17 +673,17 @@ export default function Edit({
                                                 window.print();
                                             }}
                                         >
-                                            {t('admin.orders.print_order', 'Print Order')}
+                                            {t('admin.orders.print_order', 'Print order')}
                                         </button>
                                     </>
                                 ) : null}
                                 {form.data.payment_status === 'paid' && invoices_enabled ? (
                                     <>
                                         <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/invoice`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.orders.view_invoice', 'View Invoice')}
+                                            {t('admin.orders.view_invoice', 'View invoice')}
                                         </Link>
                                         <a className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/invoice/download`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.orders.download_invoice', 'Download Invoice')}
+                                            {t('admin.orders.download_invoice', 'Download invoice')}
                                         </a>
                                     </>
                                 ) : null}
@@ -658,31 +695,31 @@ export default function Edit({
                                 {hasCreditSlip ? (
                                     <>
                                         <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/credit-slip`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.credit_slip', 'View Credit Slip')}
+                                            {t('admin.nav.credit_slip', 'View credit slip')}
                                         </Link>
                                         <a className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/credit-slip/download`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.credit_slip', 'Download Credit Slip')}
+                                            {t('admin.nav.credit_slip', 'Download credit slip')}
                                         </a>
                                     </>
                                 ) : null}
                                 {['shipped', 'completed'].includes(form.data.status) ? (
                                     <>
                                         <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/delivery-slip`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.delivery_slip', 'View Delivery Slip')}
+                                            {t('admin.nav.delivery_slip', 'View delivery slip')}
                                         </Link>
                                         <a className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/delivery-slip/download`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.delivery_slip', 'Download Delivery Slip')}
+                                            {t('admin.nav.delivery_slip', 'Download delivery slip')}
                                         </a>
                                     </>
                                 ) : null}
                                 <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}`} onClick={() => setMoreOpen(false)}>
-                                    {t('admin.orders.view_order', 'View Order')}
+                                    {t('admin.orders.view_order', 'View order')}
                                 </Link>
                             </PortalMenu>
                         </div>
                         <Button variant="secondary" href={`/admin/orders/${order.id}`}>{t('admin.common.cancel', 'Cancel')}</Button>
                         <Button type="button" icon="check" onClick={save} busy={form.processing}>
-                            {t('admin.orders.save_changes', 'Save Changes')}
+                            {t('admin.orders.save_changes', 'Save changes')}
                         </Button>
                     </>
                 )}
@@ -696,7 +733,7 @@ export default function Edit({
                         <div className={ui.sectionHead}>
                             <h2 className={ui.sectionTitle}>{t('admin.orders.customer', 'Customer')}</h2>
                         </div>
-                        <label className={ui.label}>{t('admin.orders.select_customer', 'Select Customer')}<span className={ui.req}>*</span></label>
+                        <label className={ui.label}>{t('admin.orders.select_customer', 'Select customer')}<span className={ui.req}>*</span></label>
                         <div className={cx(ui.row, 'mt-1 mb-3')}>
                             <Select
                                 className="flex-1"
@@ -766,7 +803,7 @@ export default function Edit({
                                     <Input wide className="mt-1" value={newCustomer.postal_code} onChange={(e) => setNewCustomer({ ...newCustomer, postal_code: e.target.value })} />
                                 </div>
                                 <div className="sm:col-span-2">
-                                    <Button type="submit" variant="sm" icon="check">{t('admin.orders.save_customer', 'Save Customer')}</Button>
+                                    <Button type="submit" variant="sm" icon="check">{t('admin.orders.save_customer', 'Save customer')}</Button>
                                 </div>
                             </form>
                         ) : null}
@@ -776,7 +813,7 @@ export default function Edit({
                         <h2 className={ui.sectionTitle}>{t('admin.orders.addresses', 'Addresses')}</h2>
                         <div className={ui.fieldGrid}>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.billing_address', 'Billing Address')}</label>
+                                <label className={ui.label}>{t('admin.orders.billing_address', 'Billing address')}</label>
                                 <Select
                                     wide
                                     className="mt-1"
@@ -795,7 +832,7 @@ export default function Edit({
                                 <FieldError>{form.errors['billing_address.line1']}</FieldError>
                             </div>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.shipping_address', 'Shipping Address')}</label>
+                                <label className={ui.label}>{t('admin.orders.shipping_address', 'Shipping address')}</label>
                                 <Select
                                     wide
                                     className="mt-1"
@@ -817,7 +854,7 @@ export default function Edit({
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_items', 'Order Items')}</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_items', 'Order items')}</h2>
                             <div className={ui.toolbar}>
                                 <Button
                                     type="button"
@@ -827,9 +864,9 @@ export default function Edit({
                                         setProductQuery('');
                                     }}
                                 >
-                                    {t('admin.orders.add_product', 'Add Product')}
+                                    {t('admin.orders.add_product', 'Add product')}
                                 </Button>
-                                <Button type="button" variant="secondary" onClick={addCustomItem}>{t('admin.orders.add_custom_item', 'Add Custom Item')}</Button>
+                                <Button type="button" variant="secondary" onClick={addCustomItem}>{t('admin.orders.add_custom_item', 'Add custom item')}</Button>
                             </div>
                         </div>
 
@@ -873,7 +910,7 @@ export default function Edit({
                                                                 <div className={ui.cellStrong}>{item.name}</div>
                                                             )}
                                                             <div className={ui.cellSub}>{item.sku}</div>
-                                                            {item.stock_status !== 'out_of_stock' && !item.custom ? <div className={ui.cellSub}>{t('admin.orders.in_stock', 'In Stock')}</div> : null}
+                                                            {item.stock_status !== 'out_of_stock' && !item.custom ? <div className={ui.cellSub}>{t('admin.orders.in_stock', 'In stock')}</div> : null}
                                                         </div>
                                                     </div>
                                                 </td>
@@ -942,7 +979,7 @@ export default function Edit({
                     </section>
 
                     <section className={ui.sectionCard}>
-                        <h2 className={ui.sectionTitle}>{t('admin.orders.add_order_note', 'Add Order Note')}</h2>
+                        <h2 className={ui.sectionTitle}>{t('admin.orders.add_order_note', 'Add order note')}</h2>
                         <div className={ui.textareaCountWrap}>
                             <Textarea
                                 className="min-h-28 pb-7"
@@ -959,15 +996,15 @@ export default function Edit({
                         <h2 className={ui.sectionTitle}>{t('admin.orders.payments', 'Payments')}</h2>
                         <div className={ui.payStats}>
                             <div>
-                                <div className={ui.metaK}>{t('admin.orders.total_paid', 'Total Paid')}</div>
+                                <div className={ui.metaK}>{t('admin.orders.total_paid', 'Total paid')}</div>
                                 <div className={ui.payStatPaid}>{money(paidTotal, form.data.currency_code)}</div>
                             </div>
                             <div>
-                                <div className={ui.metaK}>{t('admin.orders.total_refunded', 'Total Refunded')}</div>
+                                <div className={ui.metaK}>{t('admin.orders.total_refunded', 'Total refunded')}</div>
                                 <div className={ui.payStatRefund}>{money(refundedTotal, form.data.currency_code)}</div>
                             </div>
                             <div>
-                                <div className={ui.metaK}>{t('admin.orders.balance_due', 'Balance Due')}</div>
+                                <div className={ui.metaK}>{t('admin.orders.balance_due', 'Balance due')}</div>
                                 <div className={ui.payStatBalance}>{money(balance, form.data.currency_code)}</div>
                             </div>
                         </div>
@@ -1003,6 +1040,7 @@ export default function Edit({
                                 </tbody>
                             </table>
                         </div>
+                        <PaymentInsights orderId={order.id} info={order.payment_insights} currency={form.data.currency_code} />
                         <div className="mt-4 flex flex-wrap justify-end gap-2">
                             {balance > 0.009 && form.data.payment_status !== 'refunded' ? (
                                 <>
@@ -1021,8 +1059,8 @@ export default function Edit({
                                     </Button>
                                 </>
                             ) : null}
-                            <Button type="button" variant="secondary" onClick={openRefund} disabled={!['paid', 'partial', 'partially_refunded'].includes(form.data.payment_status) || refundableItems.length === 0}>
-                                {t('admin.orders.refund_payment', 'Refund Payment')}
+                            <Button type="button" variant="secondary" onClick={openRefund} disabled={!canOpenRefund}>
+                                {t('admin.orders.refund_payment', 'Refund payment')}
                             </Button>
                         </div>
                     </section>
@@ -1034,9 +1072,9 @@ export default function Edit({
                                 {hasCreditSlip ? (
                                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-3">
                                         <div>
-                                            <div className="font-medium text-neutral-900">{t('admin.nav.credit_slip', 'Credit Slip')}</div>
+                                            <div className="font-medium text-neutral-900">{t('admin.nav.credit_slip', 'Credit slip')}</div>
                                             <div className="text-sm text-neutral-500">
-                                                {t('admin.orders.total_refunded', 'Total Refunded')}: {money(refundedTotal, form.data.currency_code)}
+                                                {t('admin.orders.total_refunded', 'Total refunded')}: {money(refundedTotal, form.data.currency_code)}
                                             </div>
                                         </div>
                                         <div className="flex gap-2">
@@ -1087,7 +1125,7 @@ export default function Edit({
 
                 <aside className={ui.formSide}>
                     <section className={ui.sectionCard}>
-                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_summary', 'Order Summary')}</h2>
+                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_summary', 'Order summary')}</h2>
                         <div className={ui.summaryRow}>
                             <span>{t('admin.orders.subtotal', 'Subtotal')} ({totals.qty} {totals.qty === 1 ? 'item' : 'items'})</span>
                             <span>{money(totals.subtotal, form.data.currency_code)}</span>
@@ -1128,14 +1166,14 @@ export default function Edit({
                             <span>{money(totals.tax, form.data.currency_code)}</span>
                         </div>
                         <div className={ui.summaryGrand}>
-                            <span className="font-medium">{t('admin.orders.order_total', 'Order Total')}</span>
+                            <span className="font-medium">{t('admin.orders.order_total', 'Order total')}</span>
                             <span className={ui.summaryGrandAmt}>{money(totals.grand, form.data.currency_code)}</span>
                         </div>
                     </section>
 
                     <section className={ui.sectionCard}>
-                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_settings', 'Order Settings')}</h2>
-                        <label className={ui.label}>{t('admin.orders.order_status', 'Order Status')}</label>
+                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_settings', 'Order settings')}</h2>
+                        <label className={ui.label}>{t('admin.orders.order_status', 'Order status')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -1147,7 +1185,7 @@ export default function Edit({
                             ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.payment_status', 'Payment Status')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.payment_status', 'Payment status')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -1169,7 +1207,7 @@ export default function Edit({
                                 ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.fulfillment_status', 'Fulfillment Status')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.fulfillment_status', 'Fulfillment status')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -1181,7 +1219,7 @@ export default function Edit({
                             ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.sales_channel', 'Sales Channel')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.sales_channel', 'Sales channel')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -1193,7 +1231,7 @@ export default function Edit({
                             ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.payment_method', 'Payment Method')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.payment_method', 'Payment method')}</label>
                         <Select wide className="mt-1" value={form.data.payment_method_id} onChange={(e) => form.setData('payment_method_id', e.target.value)}>
                             <option value="">{t('admin.orders.select_a_method', 'Select a method')}</option>
                             {paymentMethods.map((method) => (
@@ -1201,7 +1239,7 @@ export default function Edit({
                             ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.shipping_method', 'Shipping Method')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.shipping_method', 'Shipping method')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -1222,7 +1260,7 @@ export default function Edit({
                             ))}
                         </Select>
 
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.order_date', 'Order Date')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.order_date', 'Order date')}</label>
                         <div className={cx(ui.fieldGrid, 'mt-1')}>
                             <Input type="date" wide value={createdParts.date} onChange={(e) => setCreatedPart('date', e.target.value)} />
                             <Input type="time" wide value={createdParts.time} onChange={(e) => setCreatedPart('time', e.target.value)} />
@@ -1236,7 +1274,7 @@ export default function Edit({
                     <div className={ui.modal} role="dialog" aria-labelledby="product-picker-title" onClick={(event) => event.stopPropagation()}>
                         <div className={ui.modalHead}>
                             <div>
-                                <h2 id="product-picker-title" className={ui.modalTitle}>{t('admin.orders.add_product', 'Add Product')}</h2>
+                                <h2 id="product-picker-title" className={ui.modalTitle}>{t('admin.orders.add_product', 'Add product')}</h2>
                                 <p className={ui.modalSub}>{t('admin.orders.search_by_product_name_or_sku_then_add_it_to_the', 'Search by product name or SKU, then add it to the order.')}</p>
                             </div>
                             <button type="button" className={ui.menuBtn} onClick={() => setPickerOpen(false)} aria-label={t('admin.orders.close', 'Close')}>
@@ -1323,6 +1361,77 @@ export default function Edit({
                             </button>
                         </div>
                         <div className={ui.modalBody}>
+                            <div className="grid grid-cols-3 gap-2 rounded-xl bg-neutral-50 px-4 py-3 text-sm">
+                                <div>
+                                    <div className={ui.metaK}>{t('admin.orders.total_paid', 'Total paid')}</div>
+                                    <div className="font-medium">{money(refundBase, form.data.currency_code)}</div>
+                                </div>
+                                <div>
+                                    <div className={ui.metaK}>{t('admin.orders.already_refunded', 'Already refunded')}</div>
+                                    <div className="font-medium">{money(refundedTotal, form.data.currency_code)}</div>
+                                </div>
+                                <div>
+                                    <div className={ui.metaK}>{t('admin.orders.refundable_remaining', 'Left to refund')}</div>
+                                    <div className="font-medium">{money(refundableRemaining, form.data.currency_code)}</div>
+                                </div>
+                            </div>
+                            {amountRefundAllowed && itemRefundAllowed ? (
+                                <div className="flex gap-2" role="tablist">
+                                    <Button
+                                        type="button"
+                                        variant={refundMode === 'amount' ? 'primary' : 'secondary'}
+                                        disabled={refundBusy}
+                                        onClick={() => setRefundMode('amount')}
+                                    >
+                                        {t('admin.orders.refund_mode_amount', 'Refund an amount')}
+                                    </Button>
+                                    <Button
+                                        type="button"
+                                        variant={refundMode === 'items' ? 'primary' : 'secondary'}
+                                        disabled={refundBusy}
+                                        onClick={() => setRefundMode('items')}
+                                    >
+                                        {t('admin.orders.refund_mode_items', 'Refund products')}
+                                    </Button>
+                                </div>
+                            ) : null}
+                            {refundMode === 'amount' ? (
+                                <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm space-y-3">
+                                    <Field label={t('admin.orders.refund_amount', 'Refund amount')}>
+                                        <Input
+                                            type="number"
+                                            inputMode="decimal"
+                                            min="0.01"
+                                            step="0.01"
+                                            max={refundableRemaining.toFixed(2)}
+                                            value={refundAmountInput}
+                                            disabled={refundBusy}
+                                            onChange={(event) => setRefundAmountInput(event.target.value)}
+                                        />
+                                    </Field>
+                                    {refundAmountInput !== '' && !refundAmountValid ? (
+                                        <p className="text-red-600">
+                                            {t('admin.orders.refund_amount_invalid', 'Enter an amount between 0.01 and what is left to refund.')}
+                                        </p>
+                                    ) : null}
+                                    <Field label={t('admin.orders.refund_reason', 'Reason (optional, kept in order history)')}>
+                                        <Input
+                                            value={refundReason}
+                                            maxLength={255}
+                                            disabled={refundBusy}
+                                            onChange={(event) => setRefundReason(event.target.value)}
+                                        />
+                                    </Field>
+                                    <p className="text-neutral-500">
+                                        {t(
+                                            'admin.orders.refund_amount_hint',
+                                            'Products stay on the order and stock is not changed. The amount goes back to the original payment method (offline shops: process the payout yourself).',
+                                        )}
+                                    </p>
+                                </div>
+                            ) : null}
+                            {refundMode === 'items' ? (
+                            <>
                             <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm space-y-3">
                                 <div>
                                     <div className="font-medium text-neutral-900">
@@ -1416,12 +1525,19 @@ export default function Edit({
                                 onChange={(event) => setRestock(event.target.checked)}
                                 label={t('admin.orders.restock_selected_on_refund', 'Restock selected items')}
                             />
+                            </>
+                            ) : null}
                         </div>
                         <div className={ui.modalFoot}>
                             <Button type="button" variant="ghost" disabled={refundBusy} onClick={() => setRefundOpen(false)}>
                                 {t('admin.orders.cancel', 'Cancel')}
                             </Button>
-                            <Button type="button" busy={refundBusy} disabled={selectedRefundLines.length === 0} onClick={confirmRefund}>
+                            <Button
+                                type="button"
+                                busy={refundBusy}
+                                disabled={refundMode === 'amount' ? !refundAmountValid : selectedRefundLines.length === 0}
+                                onClick={refundMode === 'amount' ? confirmAmountRefund : confirmRefund}
+                            >
                                 {t('admin.orders.confirm_refund', 'Confirm refund')}
                             </Button>
                         </div>

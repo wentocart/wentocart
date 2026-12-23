@@ -200,7 +200,7 @@ export default function Store({ store, countries = [] }) {
                             <SettingsSectionHead
                                 icon="bag"
                                 tone={ui.statIconPrimary}
-                                title={t('admin.store.shop_information', 'Shop Information')}
+                                title={t('admin.store.shop_information', 'Shop information')}
                                 hint={t('admin.store.shop_information_hint', 'Legal and contact details. Only the store name can differ by language.')}
                             />
                             <IdentityField
@@ -259,7 +259,7 @@ export default function Store({ store, countries = [] }) {
                                 />
                             </IdentityField>
                             <IdentityField
-                                label={t('admin.store.business_number', 'Business Number')}
+                                label={t('admin.store.business_number', 'Business number')}
                                 optional
                                 hint={t('admin.store.business_number_hint', 'GST, VAT, CIN, or other registration number. Shown on invoices and, if enabled, the footer.')}
                                 error={form.errors.business_number}

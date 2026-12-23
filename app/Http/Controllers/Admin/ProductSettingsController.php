@@ -10,6 +10,7 @@ use App\Domain\Settings\SearchCatalogSettings;
 use App\Domain\Catalog\Services\StorefrontCatalogCache;
 use App\Domain\Settings\ShopSetting;
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Admin\Concerns\ResolvesSettingsTabs;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,15 +19,20 @@ use Inertia\Response;
 
 class ProductSettingsController extends Controller
 {
+    use ResolvesSettingsTabs;
+
     public function edit(Request $request): Response
     {
-        $tab = $request->query('tab', 'defaults');
-        if (! in_array($tab, ['defaults', 'inventory', 'search', 'pricing'], true)) {
-            $tab = 'defaults';
-        }
+        [$tab, $allowed] = $this->resolveSettingsTab($request, [
+            'defaults' => 'settings.products',
+            'inventory' => 'settings.inventory',
+            'search' => 'settings.search',
+            'pricing' => 'settings.pricing',
+        ]);
 
         return Inertia::render('Settings/Product', array_merge(ProductSettings::payload(), [
             'tab' => $tab,
+            'allowed_tabs' => $allowed,
             'inventory' => InventorySettings::payload(),
             'search' => SearchCatalogSettings::payload(),
             'pricing' => PricingSettings::payload(),
@@ -134,7 +140,7 @@ class ProductSettingsController extends Controller
         FileChangeLog::record('updated', 'products/settings');
         StorefrontCatalogCache::bump();
 
-        return back();
+        return back()->with('success', 'Product settings saved.');
     }
 
     /**

@@ -9,6 +9,7 @@ use App\Domain\Settings\Models\FileChangeLog;
 use App\Domain\Settings\OrderSettings;
 use App\Domain\Settings\ReturnSettings;
 use App\Domain\Settings\ShopSetting;
+use App\Http\Controllers\Admin\Concerns\ResolvesSettingsTabs;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,15 +19,20 @@ use Inertia\Response;
 
 class OrderSettingsController extends Controller
 {
+    use ResolvesSettingsTabs;
+
     public function edit(Request $request): Response
     {
-        $tab = $request->query('tab', 'defaults');
-        if (! in_array($tab, ['defaults', 'cart', 'returns', 'invoices'], true)) {
-            $tab = 'defaults';
-        }
+        [$tab, $allowed] = $this->resolveSettingsTab($request, [
+            'defaults' => 'settings.orders',
+            'cart' => 'settings.cart',
+            'returns' => 'settings.returns',
+            'invoices' => 'settings.document-rules',
+        ]);
 
         return Inertia::render('Settings/Order', array_merge(OrderSettings::payload(), [
             'tab' => $tab,
+            'allowed_tabs' => $allowed,
             'next_sequence' => app(OrderNumberService::class)->peekSequence(),
             'cart' => CartCheckoutSettings::payload(),
             'returns' => ReturnSettings::payload(),

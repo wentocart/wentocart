@@ -50,8 +50,8 @@ class MarketplacePayoutTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -123,7 +123,7 @@ class MarketplacePayoutTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
         $net = round($price * (1 - $commission / 100), 2);
 
         return [$seller->fresh(), $owner, $net];

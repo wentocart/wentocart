@@ -15,6 +15,7 @@ import {
     t,
 } from '../../../ui';
 import Editor from '../../../ui/Editor';
+import { confirmDialog, notify } from '../../../ui';
 
 function emptyTranslation(languageCode) {
     return {
@@ -208,13 +209,13 @@ export default function Form({ feature, multivendor = null }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
+                            onClick={async () => {
                                 const assigned = Number(feature.products_count) || 0;
                                 if (assigned > 0) {
-                                    window.alert(`This feature is currently assigned to ${assigned} product${assigned === 1 ? '' : 's'}. Please remove it from those products before deleting.`);
+                                    notify('warning', t('admin.features.delete_blocked', 'This feature is assigned to {count} product(s). Remove it from those products before deleting.', { count: assigned }));
                                     return;
                                 }
-                                if (window.confirm(`Delete “${feature.name}”?`)) {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: feature.name }))) {
                                     if (isMultivendor && multivendor.deletePath) {
                                         router.delete(multivendor.deletePath, { preserveScroll: true });
                                         return;
@@ -235,11 +236,11 @@ export default function Form({ feature, multivendor = null }) {
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>General</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.general', 'General')}</h2>
                         </div>
                         <div className="grid gap-3">
                             <LocalizedField
-                                label="Feature name"
+                                label={t('admin.features.feature_name', 'Feature name')}
                                 required
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
@@ -254,7 +255,7 @@ export default function Form({ feature, multivendor = null }) {
                                     invalid={!!errorForField('name')}
                                     value={valueForField('name')}
                                     onChange={(e) => setTranslationField('name', e.target.value)}
-                                    placeholder="e.g. RAM"
+                                    placeholder={t('admin.features.e_g_ram', 'e.g. RAM')}
                                 />
                             </LocalizedField>
                             <LocalizedField
@@ -277,14 +278,14 @@ export default function Form({ feature, multivendor = null }) {
                     {multivendorSidebar}
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Status</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.status', 'Status')}</h2>
                         </div>
                         <Checkbox
-                            label="Enabled"
+                            label={t('admin.common.enabled', 'Enabled')}
                             checked={!!form.data.is_enabled}
                             onChange={(e) => form.setData('is_enabled', e.target.checked)}
                         />
-                        <p className={`${ui.metaK} mt-2`}>Disabled features cannot be newly assigned to products. Existing product assignments are kept.</p>
+                        <p className={`${ui.metaK} mt-2`}>{t('admin.features.disabled_features_cannot_be_newly_assigned_to_pr', 'Disabled features cannot be newly assigned to products. Existing product assignments are kept.')}</p>
                     </section>
 
                     <section className={ui.sectionCard}>

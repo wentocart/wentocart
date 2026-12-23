@@ -2,7 +2,7 @@
 
 namespace App\Domain\Platform\Upgrade;
 
-use App\Domain\Settings\Models\ShopSetting;
+use App\Domain\Settings\ShopSetting;
 use Illuminate\Support\Facades\Artisan;
 use RuntimeException;
 use Throwable;
@@ -64,11 +64,15 @@ final class PlatformUpgradeService
         $this->maintenance(true);
         $applied = [];
         try {
-            foreach ($pending as $patch) {
+            foreach ($pending as $i => $patch) {
                 $progress && $progress('Applying '.$patch->version().': '.$patch->description());
                 try {
                     $patch->up();
-                    PlatformMeta::stamp($patch->version());
+                    // One version can have several patches. Stamp it only after its last one, so a
+                    // failed upgrade can be retried without skipping the patches that never ran.
+                    if (! isset($pending[$i + 1]) || $pending[$i + 1]->version() !== $patch->version()) {
+                        PlatformMeta::stamp($patch->version());
+                    }
                     PlatformMeta::log($patch->version(), 'applied', $patch->description());
                     $applied[] = $patch->version();
                 } catch (Throwable $e) {
@@ -79,6 +83,14 @@ final class PlatformUpgradeService
             }
             if (version_compare(PlatformMeta::installedVersion(), $to, '<')) {
                 PlatformMeta::stamp($to);
+            }
+            // Stripe and PayPal ship with WentoCart: add them if missing, and record the copy this release
+            // brought (version, permissions, hooks). Never fails the upgrade.
+            try {
+                app(\App\Domain\Plugin\BundledPaymentExtensions::class)->installAll(
+                    $progress ? fn (string $line) => $progress(trim($line)) : null
+                );
+            } catch (Throwable) {
             }
             try {
                 Artisan::call('optimize:clear');

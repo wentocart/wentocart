@@ -1,0 +1,293 @@
+{
+  "info": {
+    "name": "WentoCart Shop API",
+    "description": "Compat-parity shop REST + GraphQL under /api/v1. Set storefront_key and customer_token in the environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    { "key": "base_url", "value": "{{base_url}}" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const j = pm.response.json();",
+                  "  if (j.token) pm.environment.set('customer_token', j.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"customer@example.com\",\n  \"password\": \"password\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/store/customer/login"
+          }
+        },
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Demo\",\n  \"lastName\": \"Buyer\",\n  \"email\": \"demo.buyer@example.com\",\n  \"password\": \"password\",\n  \"confirmPassword\": \"password\"\n}"
+            },
+            "url": "{{base_url}}/api/v1/store/customers"
+          }
+        },
+        {
+          "name": "Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer-profile"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Catalog",
+      "item": [
+        {
+          "name": "Products",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }],
+            "url": "{{base_url}}/api/v1/store/products?page=1"
+          }
+        },
+        {
+          "name": "Categories",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }],
+            "url": "{{base_url}}/api/v1/store/categories"
+          }
+        },
+        {
+          "name": "Category trees",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }],
+            "url": "{{base_url}}/api/v1/store/category-trees"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cart & Checkout",
+      "item": [
+        {
+          "name": "Get cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/cart"
+          }
+        },
+        {
+          "name": "Add product",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": 1,\n  \"quantity\": 1\n}"
+            },
+            "url": "{{base_url}}/api/v1/store/add-product-in-cart"
+          }
+        },
+        {
+          "name": "Checkout addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/checkout-addresses"
+          }
+        },
+        {
+          "name": "Shipping methods",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/checkout-shipping-methods"
+          }
+        },
+        {
+          "name": "Payment methods",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/payment-methods"
+          }
+        },
+        {
+          "name": "Place order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/checkout-orders"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "Customer orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer-orders"
+          }
+        },
+        {
+          "name": "Customer addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer-addresses"
+          }
+        },
+        {
+          "name": "Customer invoices",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer-invoices"
+          }
+        },
+        {
+          "name": "Customer shipments",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/customer-shipments"
+          }
+        },
+        {
+          "name": "Wishlists",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" },
+              { "key": "Authorization", "value": "Bearer {{customer_token}}" }
+            ],
+            "url": "{{base_url}}/api/v1/store/wishlists"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Shop query",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-STOREFRONT-KEY", "value": "{{storefront_key}}" }
+            ],
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{ shop { name currency locale } }",
+                "variables": ""
+              }
+            },
+            "url": "{{base_url}}/api/v1/graphql"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Docs",
+      "item": [
+        {
+          "name": "OpenAPI JSON",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/v1/store/docs"
+          }
+        },
+        {
+          "name": "API landing JSON",
+          "request": {
+            "method": "GET",
+            "url": "{{base_url}}/api/json"
+          }
+        }
+      ]
+    }
+  ]
+}

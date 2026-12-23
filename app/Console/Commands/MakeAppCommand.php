@@ -161,7 +161,7 @@ Safe WentoCart extension (`{$id}`).
 
 - Handbook: [docs/extensions/README.md](../../../docs/extensions/README.md)
 - Checklist: [docs/extensions/CHECKLIST.md](../../../docs/extensions/CHECKLIST.md)
-- Bundled reference: `extensions/weblytic/mainmenu`. Fixtures: `tests/Fixtures/extensions/`
+- Reference module: `extensions/weblytic/wtsstripe` (or fixtures under `tests/Fixtures/extensions/`)
 MD;
     }
 }

@@ -6,6 +6,7 @@ use App\Domain\Marketplace\Events\MarketplaceDomainEvent;
 use App\Domain\Marketplace\Events\MarketplaceEvent;
 use App\Domain\Notify\AdminInbox;
 use App\Domain\Settings\ShopMailer;
+use App\Support\Hooks\HookManager;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -47,6 +48,13 @@ class MarketplaceLifecycleBroker
                 'seller.inventory_adjusted' => $this->onInventoryAdjusted($event),
                 default => null,
             };
+
+            $rawPayload = $event instanceof MarketplaceEvent ? $event->payload : [];
+            $hookPayload = [];
+            foreach ($rawPayload as $key => $val) {
+                $hookPayload[$key] = is_object($val) && method_exists($val, 'toArray') ? $val->toArray() : $val;
+            }
+            HookManager::fire('marketplace.'.$event->action(), $hookPayload);
         } catch (Throwable $e) {
             Log::warning('marketplace.lifecycle.failed', [
                 'event' => $event->action(),

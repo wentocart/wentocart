@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Marketplace\Models\Seller;
+use App\Domain\Marketplace\Models\SellerEarning;
 use App\Domain\Marketplace\Models\SellerOrder;
 use App\Domain\Marketplace\SellerPaymentRequestSchema;
 use App\Domain\Marketplace\Services\SellerPaymentRequestService;
@@ -81,6 +82,22 @@ class AdminGraphqlWave336Test extends MarketplaceTestCase
             'grand_total' => 100,
             'billing_address' => ['line1' => '1 Test St'],
             'shipping_address' => ['line1' => '1 Test St'],
+        ]);
+
+        // Payment requests only cover released (available) earnings.
+        SellerEarning::query()->forceCreate([
+            'seller_id' => $seller->id,
+            'seller_order_id' => $sellerOrder->id,
+            'order_id' => $core->id,
+            'gross_amount' => 100,
+            'commission_amount' => 10,
+            'net_amount' => 90,
+            'refunded_gross' => 0,
+            'refunded_commission' => 0,
+            'refunded_net' => 0,
+            'paid_net' => 0,
+            'commission_rate' => 10,
+            'status' => SellerEarning::STATUS_AVAILABLE,
         ]);
 
         $this->flushSession();

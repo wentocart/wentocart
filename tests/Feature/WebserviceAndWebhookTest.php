@@ -82,10 +82,10 @@ class WebserviceAndWebhookTest extends TestCase
     public function test_webservice_rejects_query_string_keys_and_requires_scopes(): void
     {
         $issued = $this->issueKey(['shop.read']);
-        $this->getJson('/api/v1/ws/shop?ws_key='.$issued['plain'])->assertStatus(400);
-        $this->getJson('/api/v1/ws/shop')->assertStatus(401);
+        $this->getJson('/api/v1/ws/store?ws_key='.$issued['plain'])->assertStatus(400);
+        $this->getJson('/api/v1/ws/store')->assertStatus(401);
         $this->withToken($issued['plain'])->getJson('/api/v1/ws/products')->assertStatus(403);
-        $this->withToken($issued['plain'])->getJson('/api/v1/ws/shop')->assertOk();
+        $this->withToken($issued['plain'])->getJson('/api/v1/ws/store')->assertOk();
     }
 
     public function test_webservice_reads_and_writes_through_scoped_keys(): void
@@ -134,23 +134,23 @@ class WebserviceAndWebhookTest extends TestCase
     public function test_ip_allowlist_blocks_other_addresses(): void
     {
         $issued = $this->issueKey(['shop.read'], ['1.2.3.4']);
-        $this->withToken($issued['plain'])->getJson('/api/v1/ws/shop')->assertStatus(403);
+        $this->withToken($issued['plain'])->getJson('/api/v1/ws/store')->assertStatus(403);
     }
 
     public function test_disabled_key_cannot_call_the_api(): void
     {
         $issued = $this->issueKey(['shop.read']);
         $issued['model']->update(['is_enabled' => false]);
-        $this->withToken($issued['plain'])->getJson('/api/v1/ws/shop')->assertStatus(401);
+        $this->withToken($issued['plain'])->getJson('/api/v1/ws/store')->assertStatus(401);
     }
 
     public function test_invalid_bearer_tokens_are_rate_limited(): void
     {
         $fake = 'wntk_'.str_repeat('ab', 32);
         for ($i = 0; $i < 20; $i++) {
-            $this->withToken($fake)->getJson('/api/v1/ws/shop')->assertStatus(401);
+            $this->withToken($fake)->getJson('/api/v1/ws/store')->assertStatus(401);
         }
-        $this->withToken($fake)->getJson('/api/v1/ws/shop')->assertStatus(429);
+        $this->withToken($fake)->getJson('/api/v1/ws/store')->assertStatus(429);
     }
 
     public function test_webhook_manage_key_lists_endpoints_without_secrets(): void

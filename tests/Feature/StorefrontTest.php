@@ -14,7 +14,10 @@ class StorefrontTest extends TestCase
         $this->seed();
 
         $this->get('/')->assertOk()->assertSee('WentoCart', false);
-        $this->get('/demo-cotton-tee')->assertOk()->assertSee('Demo Cotton Tee', false);
+        // A bare slug 301s to the canonical {id}-{slug} URL.
+        $canonical = $this->get('/demo-cotton-tee')->assertStatus(301)->headers->get('Location');
+        $this->assertMatchesRegularExpression('#/\d+-demo-cotton-tee$#', (string) $canonical);
+        $this->get($canonical)->assertOk()->assertSee('Demo Cotton Tee', false);
         $this->get('/api/v1/catalog/home')->assertOk()->assertJsonStructure(['featured', 'blocks', 'category_shelves']);
         $this->get('/api/v1/catalog/search?q=Demo')->assertOk();
     }

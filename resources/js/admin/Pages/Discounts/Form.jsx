@@ -15,6 +15,7 @@ import {
     ui,
     t,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 const emptyCondition = () => ({ type: 'product', value_ids: [] });
 
@@ -156,8 +157,8 @@ export default function Form({
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.discounts.delete_this_discount', 'Delete this discount?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.discounts.delete_this_discount', 'Delete this discount? Customers can no longer use it.'))) {
                                     router.delete(`/admin/discounts/${discount.id}`);
                                 }
                             }}

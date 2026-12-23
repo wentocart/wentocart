@@ -9,6 +9,7 @@ import {
     ui,
     cx,
 } from '../../../ui';
+import { t } from '../../../ui';
 
 function Section({ title, hint, children }) {
     return (
@@ -107,7 +108,7 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
 
     return (
         <div className="space-y-4">
-            <Section title="Service type">
+            <Section title={t('admin.products.service_type', 'Service type')}>
                 <ChoiceCards
                     name="service-type"
                     options={[
@@ -122,23 +123,23 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
             </Section>
 
             {showDuration ? (
-                <Section title="Service duration">
+                <Section title={t('admin.products.service_duration', 'Service duration')}>
                     <div className={ui.fieldGrid}>
-                        <Field label="Duration" error={errors['service.duration']}>
+                        <Field label={t('admin.orders.rental_duration', 'Duration')} error={errors['service.duration']}>
                             <Input wide type="number" min="0" step="0.01" value={config.duration} onChange={(e) => setConfig({ duration: e.target.value })} />
                         </Field>
-                        <Field label="Duration unit" error={errors['service.duration_unit']}>
+                        <Field label={t('admin.products.duration_unit', 'Duration unit')} error={errors['service.duration_unit']}>
                             <Select wide value={config.duration_unit || 'hours'} onChange={(e) => setConfig({ duration_unit: e.target.value })}>
-                                <option value="minutes">Minutes</option>
-                                <option value="hours">Hours</option>
-                                <option value="days">Days</option>
+                                <option value="minutes">{t('admin.products.minutes', 'Minutes')}</option>
+                                <option value="hours">{t('admin.products.hours', 'Hours')}</option>
+                                <option value="days">{t('admin.products.days', 'Days')}</option>
                             </Select>
                         </Field>
                     </div>
                 </Section>
             ) : null}
 
-            <Section title="Pricing model" hint="Base price is configured on the Pricing tab. This defines how the service price is interpreted.">
+            <Section title={t('admin.products.pricing_model', 'Pricing model')} hint={t('admin.products.base_price_is_configured_on_the_pricing_tab_this', 'Base price is configured on the Pricing tab. This defines how the service price is interpreted.')}>
                 <ChoiceCards
                     name="service-pricing-model"
                     options={[
@@ -152,7 +153,7 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
                 />
             </Section>
 
-            <Section title="Service delivery">
+            <Section title={t('admin.products.service_delivery', 'Service delivery')}>
                 <ChoiceCards
                     name="service-delivery"
                     options={[
@@ -165,39 +166,39 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
                 />
                 {showOnlineFields ? (
                     <div className="space-y-3 mt-4">
-                        <Field label="Meeting instructions">
+                        <Field label={t('admin.products.meeting_instructions', 'Meeting instructions')}>
                             <Textarea rows="3" value={config.meeting_instructions} onChange={(e) => setConfig({ meeting_instructions: e.target.value })} />
                         </Field>
-                        <Field label="Online service URL">
+                        <Field label={t('admin.products.online_service_url', 'Online service URL')}>
                             <Input wide type="url" value={config.online_service_url} onChange={(e) => setConfig({ online_service_url: e.target.value })} />
                         </Field>
                     </div>
                 ) : null}
                 {showOnsiteFields ? (
                     <div className="space-y-3 mt-4">
-                        <Field label="Service area">
+                        <Field label={t('admin.products.service_area', 'Service area')}>
                             <Input wide value={config.service_area} onChange={(e) => setConfig({ service_area: e.target.value })} />
                         </Field>
-                        <Field label="Location information">
+                        <Field label={t('admin.products.location_information', 'Location information')}>
                             <Textarea rows="3" value={config.location_info} onChange={(e) => setConfig({ location_info: e.target.value })} />
                         </Field>
-                        <Field label="Travel fee" error={errors['service.travel_fee']}>
+                        <Field label={t('admin.products.travel_fee', 'Travel fee')} error={errors['service.travel_fee']}>
                             <Input wide type="number" min="0" step="0.01" value={config.travel_fee} onChange={(e) => setConfig({ travel_fee: e.target.value })} />
                         </Field>
                     </div>
                 ) : null}
                 <div className="mt-4">
-                    <Field label="Delivery instructions">
+                    <Field label={t('admin.products.delivery_instructions', 'Delivery instructions')}>
                         <Textarea rows="3" value={config.delivery_instructions} onChange={(e) => setConfig({ delivery_instructions: e.target.value })} />
                     </Field>
                 </div>
             </Section>
 
             {showAvailability ? (
-                <Section title="Availability" hint="Appointments are validated against these rules when customers pick a booking date.">
+                <Section title={t('admin.products.availability', 'Availability')} hint={t('admin.products.appointments_are_validated_against_these_rules_w', 'Appointments are validated against these rules when customers pick a booking date.')}>
                     <div className="space-y-4">
                         <div>
-                            <p className={cx(ui.label, 'mb-2')}>Available days</p>
+                            <p className={cx(ui.label, 'mb-2')}>{t('admin.products.available_days', 'Available days')}</p>
                             <div className="flex flex-wrap gap-3">
                                 {WEEKDAYS.map((day) => (
                                     <Checkbox
@@ -213,25 +214,25 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
                             ) : null}
                         </div>
                         <div className={ui.fieldGrid}>
-                            <Field label="Start time">
+                            <Field label={t('admin.products.start_time', 'Start time')}>
                                 <Input wide type="time" value={availability.start_time || ''} onChange={(e) => setAvailability({ start_time: e.target.value })} />
                             </Field>
-                            <Field label="End time">
+                            <Field label={t('admin.products.end_time', 'End time')}>
                                 <Input wide type="time" value={availability.end_time || ''} onChange={(e) => setAvailability({ end_time: e.target.value })} />
                             </Field>
-                            <Field label="Booking duration (minutes)">
+                            <Field label={t('admin.products.booking_duration_minutes', 'Booking duration (minutes)')}>
                                 <Input wide type="number" min="1" value={availability.booking_duration ?? ''} onChange={(e) => setAvailability({ booking_duration: e.target.value })} />
                             </Field>
-                            <Field label="Buffer time (minutes)">
+                            <Field label={t('admin.products.buffer_time_minutes', 'Buffer time (minutes)')}>
                                 <Input wide type="number" min="0" value={availability.buffer_time ?? ''} onChange={(e) => setAvailability({ buffer_time: e.target.value })} />
                             </Field>
-                            <Field label="Maximum bookings">
+                            <Field label={t('admin.products.maximum_bookings', 'Maximum bookings')}>
                                 <Input wide type="number" min="1" value={availability.max_bookings ?? ''} onChange={(e) => setAvailability({ max_bookings: e.target.value })} />
                             </Field>
-                            <Field label="Minimum advance booking (hours)">
+                            <Field label={t('admin.products.minimum_advance_booking_hours', 'Minimum advance booking (hours)')}>
                                 <Input wide type="number" min="0" value={availability.min_advance_hours ?? ''} onChange={(e) => setAvailability({ min_advance_hours: e.target.value })} />
                             </Field>
-                            <Field label="Maximum advance booking (days)">
+                            <Field label={t('admin.products.maximum_advance_booking_days', 'Maximum advance booking (days)')}>
                                 <Input wide type="number" min="0" value={availability.max_advance_days ?? ''} onChange={(e) => setAvailability({ max_advance_days: e.target.value })} />
                             </Field>
                         </div>
@@ -239,7 +240,7 @@ export default function ServiceTab({ config, onChange, errors = {} }) {
                 </Section>
             ) : null}
 
-            <Section title="Customer requirements" hint="Use the Customizable tab for file uploads, notes, and project requirements at checkout.">
+            <Section title={t('admin.products.customer_requirements', 'Customer requirements')} hint={t('admin.products.use_the_customizable_tab_for_file_uploads_notes', 'Use the Customizable tab for file uploads, notes, and project requirements at checkout.')}>
                 <p className={ui.muted}>
                     Customer notes, file uploads, and project requirements should be configured through the existing Customizable tab.
                 </p>

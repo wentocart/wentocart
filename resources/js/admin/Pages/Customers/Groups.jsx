@@ -333,9 +333,9 @@ export default function Groups({ groups = [], filters = {}, counts = {}, panel =
     return (
         <Layout>
             <PageHeader
-                title={t('admin.customer_groups.customer_group', 'Customer Group')}
+                title={t('admin.customer_groups.customer_group', 'Customer group')}
                 total={counts.all ?? groups.length}
-                crumbs={[{ href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') }, { href: '/admin/customers', label: t('admin.customer_groups.customers', 'Customers') }, { label: t('admin.customer_groups.customer_group', 'Customer Group') }]}
+                crumbs={[{ href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') }, { href: '/admin/customers', label: t('admin.customer_groups.customers', 'Customers') }, { label: t('admin.customer_groups.customer_group', 'Customer group') }]}
                 actions={!formOpen ? (
                     <>
                         <Button type="button" icon="plus" onClick={openCreate}>

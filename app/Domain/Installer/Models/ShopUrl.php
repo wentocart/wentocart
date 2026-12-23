@@ -484,12 +484,37 @@ class ShopUrl extends Model
         return $request;
     }
 
-    public static function syncFromRequest(Request $request): self
+    /**
+     * Security: the Host header is client-controlled. Only persist a primary shop URL
+     * when the request's host and port match an origin this install is already
+     * configured for (APP_URL or the stored primary row), so a forged Host cannot
+     * rewrite the domain, port or scheme that emails and links are built from.
+     */
+    public static function syncFromRequest(Request $request): ?self
     {
         $attrs = self::attributesFromRequest($request);
         $existing = self::query()->where('is_primary', true)->where(function ($q) {
             $q->whereNull('store_id')->orWhereHas('store', fn ($s) => $s->where('is_default', true));
         })->first();
+
+        $references = array_filter([
+            (string) config('app.url'),
+            $existing ? $existing->installRoot() : null,
+        ]);
+        $reference = null;
+        foreach ($references as $url) {
+            if (self::sameHostAndPort($url, (string) $attrs['domain'], $attrs['port'], (string) $attrs['scheme'])) {
+                $reference = $url;
+                break;
+            }
+        }
+        if ($reference === null) {
+            return $existing;
+        }
+        // Never downgrade a configured https origin to http.
+        if ($attrs['scheme'] === 'http' && str_starts_with(strtolower($reference), 'https://')) {
+            return $existing;
+        }
 
         if ($existing) {
             unset($attrs['virtual_uri']);
@@ -501,6 +526,62 @@ class ShopUrl extends Model
         }
 
         return self::query()->updateOrCreate(['is_primary' => true], $attrs);
+    }
+
+    /**
+     * Security: whether the request's Host (and port) belongs to this install: a
+     * loopback dev host, the APP_URL host, or a domain stored for one of the shops.
+     * URLs for this request must not be rooted at any other host.
+     */
+    public static function requestHostTrusted(Request $request): bool
+    {
+        $attrs = self::attributesFromRequest($request);
+        $host = strtolower((string) $attrs['domain']);
+        if ($host === '') {
+            return false;
+        }
+        if (in_array($host, ['localhost', '127.0.0.1', '::1', '[::1]'], true) || str_ends_with($host, '.localhost')) {
+            return true;
+        }
+        if (self::sameHostAndPort((string) config('app.url'), $host, $attrs['port'], (string) $attrs['scheme'])) {
+            return true;
+        }
+
+        try {
+            $domains = array_values(array_unique([$host, str_starts_with($host, 'www.') ? substr($host, 4) : 'www.'.$host]));
+            $query = self::query()->whereIn('domain', $domains);
+            if ($attrs['port']) {
+                $query->where('port', $attrs['port']);
+            } else {
+                $query->where(fn ($q) => $q->whereNull('port')->orWhereIn('port', [80, 443]));
+            }
+
+            return $query->exists();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /** Same host (ignoring a leading www.) and effective port as $url. */
+    public static function sameHostAndPort(string $url, string $host, ?int $port, string $scheme): bool
+    {
+        $parts = parse_url(trim($url));
+        if (! is_array($parts) || empty($parts['host'])) {
+            return false;
+        }
+        $strip = fn (string $h): string => str_starts_with($h, 'www.') ? substr($h, 4) : $h;
+        if ($strip(strtolower((string) $parts['host'])) !== $strip(strtolower($host))) {
+            return false;
+        }
+        $refScheme = strtolower((string) ($parts['scheme'] ?? 'http'));
+        $refPort = isset($parts['port']) ? (int) $parts['port'] : ($refScheme === 'https' ? 443 : 80);
+        $reqPort = $port ?? (strtolower($scheme) === 'https' ? 443 : 80);
+        if ($refPort === $reqPort) {
+            return true;
+        }
+
+        // Same host on the default port of the other scheme (http <-> https behind a proxy).
+        return $port === null && isset($parts['port']) === false;
     }
 
     public static function sessionPathFromUrl(string $url): string

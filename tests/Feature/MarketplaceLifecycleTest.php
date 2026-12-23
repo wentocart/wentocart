@@ -45,8 +45,8 @@ class MarketplaceLifecycleTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -257,7 +257,7 @@ class MarketplaceLifecycleTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
 
         $this->postJson('/api/v1/account/seller/apply', $this->applyPayload([

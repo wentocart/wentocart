@@ -1,14 +1,10 @@
 {
   "version": 1,
-  "updated_at": "2026-11-04",
+  "updated_at": "2026-12-22",
   "description": "Bundled shelf. Other extensions are installed from the WentoCart marketplace.",
   "extensions": [
-    {
-      "vendor": "weblytic",
-      "name": "mainmenu",
-      "display_name": "Main Menu",
-      "category": "storefront",
-      "source": "local"
-    }
+    { "vendor": "weblytic", "name": "wtsstripe", "display_name": "Stripe All-in-One", "category": "payment", "source": "local" },
+    { "vendor": "weblytic", "name": "wtspaypal", "display_name": "PayPal", "category": "payment", "source": "local" },
+    { "vendor": "weblytic", "name": "mainmenu", "display_name": "Main Menu", "category": "storefront", "source": "local" }
   ]
 }

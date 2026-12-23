@@ -57,7 +57,8 @@ class AdminGraphqlWave109Test extends TestCase
         $this->assertSame('Wave109 edited', (string) $update->json('data.updateProductReview.productReview.title'));
         $this->assertSame('Updated after a month of use.', (string) $update->json('data.updateProductReview.productReview.comment'));
         $this->assertSame(5, (int) $update->json('data.updateProductReview.productReview.rating'));
-        $this->assertSame('approved', (string) $update->json('data.updateProductReview.productReview.status'));
+        // An edit goes back to moderation unless reviews publish automatically (second review, Low).
+        $this->assertSame('pending', (string) $update->json('data.updateProductReview.productReview.status'));
 
         $stolen = $this->actingAs($other, 'customer')->postJson('/api/v1/graphql', [
             'query' => 'mutation ($input: UpdateProductReviewInput!) {

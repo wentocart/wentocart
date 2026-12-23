@@ -9,6 +9,14 @@ use App\Domain\Ops\WebhookPayload;
 
 class CustomerObserver
 {
+    /** A new password (reset, account page, admin) retires an imported legacy hash. */
+    public function updating(Customer $customer): void
+    {
+        if ($customer->isDirty('password') && ! $customer->isDirty('legacy_password') && filled($customer->getOriginal('legacy_password'))) {
+            $customer->legacy_password = null;
+        }
+    }
+
     public function created(Customer $customer): void
     {
         CommerceTopics::notify('customer.created', WebhookPayload::customer($customer));

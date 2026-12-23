@@ -194,4 +194,34 @@ class AdminProductImageTest extends TestCase
         $this->assertStringContainsString('<Thumb', $picker);
         $this->assertStringNotContainsString('src={image.url}', $picker);
     }
+
+    public function test_admin_can_upload_multiple_product_images_in_one_request(): void
+    {
+        Storage::fake('public');
+        $this->seed();
+        $this->actingAs(Admin::query()->first(), 'admin');
+
+        $product = Product::query()->create([
+            'type' => 'simple',
+            'sku' => 'IMG-MULTI-1',
+            'price' => 10,
+            'is_enabled' => true,
+        ]);
+
+        $this->post('/admin/products/'.$product->id.'/images', [
+            'images' => [
+                UploadedFile::fake()->image('one.jpg', 120, 120),
+                UploadedFile::fake()->image('two.png', 120, 120),
+                UploadedFile::fake()->image('three.webp', 120, 120),
+            ],
+            'cover' => '1',
+        ])->assertRedirect();
+
+        $images = ProductImage::query()->where('product_id', $product->id)->orderBy('id')->get();
+        $this->assertCount(3, $images);
+        $this->assertSame($images->first()->path, $product->fresh()->cover_path);
+        foreach ($images as $img) {
+            Storage::disk('public')->assertExists($img->path);
+        }
+    }
 }

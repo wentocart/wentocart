@@ -2,6 +2,7 @@
 
 namespace App\Domain\Settings;
 
+use App\Domain\Ai\SqlGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
@@ -125,6 +126,18 @@ class AdminSelectQuery
             }
         }
 
+        // Security: name checks alone miss `SELECT * FROM admins`, which returned password
+        // hashes and MFA seeds. Tables that only hold credentials are refused outright;
+        // tables that mix them with business data must list their columns (no `*`).
+        $identifiers = SqlGuard::referencedIdentifiers($body);
+        if (array_intersect($identifiers, self::credentialTables()) !== []) {
+            throw new InvalidArgumentException('Queries cannot read credentials or secrets.');
+        }
+        if (array_intersect($identifiers, self::mixedSecretTables()) !== []
+            && preg_match('/(^|[\s,(.])\*/', $normalized)) {
+            throw new InvalidArgumentException('List the columns you need: SELECT * is not allowed on tables that hold credentials.');
+        }
+
         return self::withLimit($body);
     }
 
@@ -161,7 +174,37 @@ class AdminSelectQuery
             'password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes',
             'mfa_secret', 'api_token', 'webhook_secret', 'secret_key', 'client_secret',
             'information_schema', 'mysql.user', 'performance_schema',
+            'totp_secret', 'sandbox_payment_token', 'key_secret', 'private_key', 'api_key',
+            'token_hash', 'secret', 'credentials', 'gateway_payload',
         ];
+    }
+
+    /**
+     * Tables whose rows are credentials, sessions or gateway config.
+     *
+     * @return list<string>
+     */
+    protected static function credentialTables(): array
+    {
+        return [
+            'personal_access_tokens', 'password_reset_tokens', 'admin_password_reset_tokens',
+            'customer_password_reset_tokens', 'sessions', 'pos_sessions', 'oauth2_clients',
+            'oauth2_refresh_tokens', 'oauth2_access_tokens', 'oauth2_auth_codes',
+            'storefront_api_keys', 'webservice_keys', 'webauthn_credentials',
+            'customer_social_identities', 'payment_methods', 'seller_payment_methods',
+            'saved_payment_methods', 'webhook_endpoints', 'cache', 'cache_locks', 'jobs',
+            'failed_jobs', 'job_batches', 'shop_settings', 'settings',
+        ];
+    }
+
+    /**
+     * Tables with business columns next to secrets or bank details.
+     *
+     * @return list<string>
+     */
+    protected static function mixedSecretTables(): array
+    {
+        return ['admins', 'customers', 'sellers', 'seller_withdrawals', 'seller_kyc_documents'];
     }
 
     protected static function stripComments(string $sql): string

@@ -2,6 +2,7 @@
 
 namespace App\Domain\Marketplace\Services;
 
+use App\Domain\Localization\Money;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerLedgerEntry;
 use App\Domain\Marketplace\Models\SellerEarning;
@@ -135,7 +136,7 @@ class SellerLedgerService
                     ? (float) $sellerOrder->commission_rate
                     : null,
                 'commission_type' => $sellerOrder->commission_type,
-                'gross' => round((float) $sellerOrder->subtotal - (float) $sellerOrder->discount_total, 2),
+                'gross' => round((float) $sellerOrder->earnings->sum(fn (SellerEarning $earning) => (float) $earning->gross_amount), 2),
             ],
         );
     }
@@ -345,8 +346,25 @@ class SellerLedgerService
             return $existing;
         }
 
+        $before = wento_action('seller.transaction', 'before', [
+            'seller_id' => $seller->id,
+            'entry_type' => $entryType,
+            'direction' => $direction,
+            'amount' => $amount,
+            'reference' => $reference,
+            'description' => $description,
+            'seller_order_id' => $sellerOrder?->id,
+            'seller_withdrawal_id' => $sellerWithdrawal?->id,
+            'meta' => $meta,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'transaction' => (string) $before['abort'],
+            ]);
+        }
+
         try {
-            return DB::transaction(function () use (
+            $entry = DB::transaction(function () use (
                 $seller,
                 $sellerOrder,
                 $sellerWithdrawal,
@@ -371,12 +389,22 @@ class SellerLedgerService
                     'entry_type' => $entryType,
                     'direction' => $direction,
                     'amount' => $amount,
-                    'currency_code' => $sellerOrder?->currency_code ?: 'USD',
+                    // Ledger amounts are in the earnings currency: the default currency
+                    // (orders captured before 1.1.0 kept the buyer's currency).
+                    'currency_code' => $sellerOrder
+                        ? ($sellerOrder->earning_currency_code ?: ($sellerOrder->currency_code ?: Money::defaultCode()))
+                        : ($sellerWithdrawal?->currency_code ?: Money::defaultCode()),
                     'reference' => $reference,
                     'description' => $description,
                     'meta' => $meta,
                 ]);
             });
+
+            wento_action('seller.transaction', 'after', [
+                'entry' => $entry->toArray(),
+            ]);
+
+            return $entry;
         } catch (\Throwable $e) {
             $again = SellerLedgerEntry::query()->where('reference', $reference)->first();
             if ($again) {

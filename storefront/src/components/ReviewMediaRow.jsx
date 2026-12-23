@@ -127,7 +127,7 @@ export default function ReviewMediaRow({
                         onClick={() => setLightboxIndex(index)}
                         aria-label={t('storefront.pdp.view_review_image', 'View image')}
                     >
-                        <img src={url} alt="" loading="lazy" />
+                        <img src={url} alt="" loading="lazy" decoding="async" />
                     </button>
                 ))}
                 {video ? (

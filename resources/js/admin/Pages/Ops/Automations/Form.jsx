@@ -60,7 +60,7 @@ export default function Form({ automation = null, abilities = [] }) {
                             <Input placeholder="catalog.product.update" value={form.data.condition_equals} onChange={(e) => form.setData('condition_equals', e.target.value)} />
                         </div>
                     </Field>
-                    <Field label={t('admin.automations.then', 'Then (ability)')}>
+                    <Field label={t('admin.automations.then', 'Then (ability)')} error={form.errors.ability}>
                         <Select wide value={form.data.ability} onChange={(e) => form.setData('ability', e.target.value)}>
                             {abilities.map((row) => (
                                 <option key={row.code} value={row.code}>{row.label}</option>

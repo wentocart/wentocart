@@ -19,6 +19,8 @@ use App\Domain\Order\OrderStageService;
 use App\Domain\Order\PaymentStatusCatalog;
 use App\Domain\Order\SalesChannelCatalog;
 use App\Domain\Order\Services\OrderNumberService;
+use App\Domain\Order\Services\PaymentAuthorizationService;
+use App\Domain\Order\Services\PaymentRefundService;
 use App\Domain\Order\Services\EuWithdrawalService;
 use App\Domain\Order\Services\ShopReturnService;
 use App\Domain\Order\Support\OrderCsvSchema;
@@ -289,7 +291,7 @@ class OrderController extends Controller
                 if ($product && ($product->manage_stock || $product->isComposite() || ($product->isCombination() && ! empty($line['combination_id'])))) {
                     $warehouseId = $inventory->pickWarehouse($product, (float) $line['qty'])->id;
                 }
-                $order->items()->create(array_merge($line, ['warehouse_id' => $warehouseId]));
+                $createdItem = $order->items()->create(array_merge($line, ['warehouse_id' => $warehouseId]));
 
                 if ($product?->manage_stock || ($product?->isCombination() && ! empty($line['combination_id']))) {
                     $warehouse = $warehouseId
@@ -299,7 +301,7 @@ class OrderController extends Controller
                         $product,
                         (int) $line['qty'],
                         'order',
-                        $order->number ?? ('ORD-'.$order->id),
+                        InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $createdItem->id),
                         $warehouse,
                         ! empty($line['combination_id']) ? (int) $line['combination_id'] : null,
                     );
@@ -348,7 +350,7 @@ class OrderController extends Controller
         $customer = Customer::createTrusted([
             'name' => $data['name'],
             'email' => $data['email'],
-            'password' => 'password',
+            'password' => \Illuminate\Support\Str::password(32),
             'is_enabled' => true,
         ]);
 
@@ -401,6 +403,7 @@ class OrderController extends Controller
             })(),
             'has_credit_slip' => $this->orderHasCreditSlip($order),
             'refunds' => $this->orderRefundRecords($order),
+            'payment_insights' => app(PaymentAuthorizationService::class)->insights($order),
             'can_buy_label' => (function () use ($order) {
                 if (! $order->shipping_method_id || in_array($order->status, ['cancelled', 'refunded'], true)) {
                     return false;
@@ -578,6 +581,7 @@ class OrderController extends Controller
                         : ((float) $order->grand_total + (float) ($order->refunded_total ?? 0)))),
                 'has_credit_slip' => $this->orderHasCreditSlip($order),
                 'refunds' => $this->orderRefundRecords($order),
+                'payment_insights' => app(PaymentAuthorizationService::class)->insights($order),
                 'comments' => OrderComment::query()
                     ->where('order_id', $order->id)
                     ->orderByDesc('id')
@@ -675,17 +679,18 @@ class OrderController extends Controller
                     if ($old->product_id) {
                         $product = Product::query()->find($old->product_id);
                         if ($product?->manage_stock || ($product?->isCombination() && $old->combination_id)) {
+                            $oldRef = InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $old->id);
                             $warehouse = $inventory->warehouseForOrderItem(
                                 $old->warehouse_id ? (int) $old->warehouse_id : null,
                                 $product,
                                 (float) $old->qty,
-                                $order->number ?? ('ORD-'.$order->id)
+                                $oldRef
                             );
                             $inventory->restock(
                                 $product,
                                 (int) $old->qty,
                                 'order_edit',
-                                $order->number ?? ('ORD-'.$order->id),
+                                $oldRef,
                                 $warehouse,
                                 $old->combination_id ? (int) $old->combination_id : null,
                             );
@@ -725,7 +730,7 @@ class OrderController extends Controller
                     if ($productId > 0 && isset($previousGiftCardData[$productId])) {
                         $payload['gift_card_data'] = $previousGiftCardData[$productId];
                     }
-                    $order->items()->create($payload);
+                    $createdItem = $order->items()->create($payload);
 
                     if ($product?->manage_stock || ($product?->isCombination() && ! empty($line['combination_id']))) {
                         $warehouse = $warehouseId
@@ -735,7 +740,7 @@ class OrderController extends Controller
                             $product,
                             (int) $line['qty'],
                             'order',
-                            $order->number ?? ('ORD-'.$order->id),
+                            InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $createdItem->id),
                             $warehouse,
                             ! empty($line['combination_id']) ? (int) $line['combination_id'] : null,
                         );
@@ -920,13 +925,13 @@ class OrderController extends Controller
                             $item->warehouse_id ? (int) $item->warehouse_id : null,
                             $item->product,
                             $qty,
-                            $order->number
+                            InventoryService::lineReference((string) $order->number, (int) $item->id)
                         );
                         $inventory->restock(
                             $item->product,
                             $qty,
                             InventoryMovement::ACTION_RESTOCK,
-                            'refund:'.$order->number,
+                            InventoryService::lineReference('refund:'.$order->number, (int) $item->id),
                             $warehouse,
                             $item->combination_id ? (int) $item->combination_id : null,
                         );
@@ -1015,6 +1020,83 @@ class OrderController extends Controller
         }
 
         return redirect()->route('admin.orders.edit', $order)->with('success', $message)->with('toast', true);
+    }
+
+    /**
+     * Refund a money amount without removing products (partial or full), through the
+     * gateway via PaymentRefundService.
+     */
+    public function refundAmount(Request $request, Order $order, PaymentRefundService $refunds, OrderStageService $stages): RedirectResponse
+    {
+        $data = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'reason' => ['nullable', 'string', 'max:255'],
+        ]);
+        if (! in_array($order->payment_status, ['paid', 'partially_refunded'], true)) {
+            return back()->with('error', 'Only paid orders can be refunded.');
+        }
+        $requested = round((float) $data['amount'], 2);
+        $before = round((float) ($order->refunded_total ?? 0), 2);
+        $reason = trim((string) ($data['reason'] ?? ''));
+
+        try {
+            $refunds->refundAmount(
+                $order,
+                $requested,
+                'Refund of '.number_format($requested, 2).' '.$order->currency_code.' by admin'.($reason !== '' ? ': '.$reason : ''),
+            );
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first() ?: 'Refund failed.');
+        }
+
+        $order->refresh();
+        $refunded = round((float) $order->refunded_total - $before, 2);
+        if ($refunded < 0.01) {
+            return back()->with('error', 'Nothing left to refund on this order.');
+        }
+
+        $details = is_array($order->payment_details) ? $order->payment_details : [];
+        if (! isset($details['paid_total']) || (float) $details['paid_total'] <= 0) {
+            $details['paid_total'] = round((float) $order->grand_total, 2);
+        }
+        $rows = is_array($details['refunds'] ?? null) ? $details['refunds'] : [];
+        $rows[] = [
+            'at' => now()->toIso8601String(),
+            'amount' => $refunded,
+            'restock' => false,
+            'store_credit' => false,
+            'voucher_id' => null,
+            'voucher_code' => null,
+            'reason' => $reason !== '' ? $reason : null,
+            'items' => [],
+        ];
+        $details['refunds'] = $rows;
+        Order::withoutEvents(fn () => $order->updateTrusted(['payment_details' => $details]));
+
+        if ($order->payment_status === 'refunded' && $order->status !== 'refunded') {
+            OrderStageCatalog::seed();
+            $stages->apply($order, 'refunded', 'Payment refunded by admin');
+        }
+
+        $message = $refunded + 0.009 < $requested
+            ? 'Refunded '.number_format($refunded, 2).' (the most left to refund on this order).'
+            : 'Refunded '.number_format($refunded, 2).' to the original payment method.';
+
+        return back()->with('success', $message)->with('toast', true);
+    }
+
+    public function capturePayment(Order $order, PaymentAuthorizationService $auth): RedirectResponse
+    {
+        $result = $auth->capture($order);
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
+    }
+
+    public function voidPayment(Order $order, PaymentAuthorizationService $auth): RedirectResponse
+    {
+        $result = $auth->void($order);
+
+        return back()->with($result['ok'] ? 'success' : 'error', $result['message']);
     }
 
     public function approveShopReturn(Order $order, int $return, ShopReturnService $returns): RedirectResponse
@@ -1215,7 +1297,16 @@ class OrderController extends Controller
             $this->assertCanSetStatus($request, $stage->code);
         }
 
-        wento_action('order.status', 'before', ['id' => $order->id, 'status' => $stage->code, 'order_stage_id' => $stage->id]);
+        $hook = wento_action('order.status', 'before', [
+            'id' => $order->id,
+            'from' => $order->status,
+            'status' => $stage->code,
+            'order_stage_id' => $stage->id,
+            'admin_id' => $request->user('admin')?->id,
+        ]);
+        if (! empty($hook['abort']) && is_string($hook['abort'])) {
+            return back()->with('error', $hook['abort']);
+        }
         $stages->apply($order, $stage->id, $data['comment'] ?? null);
         wento_action('order.status', 'after', ['id' => $order->id, 'status' => $stage->code, 'order_stage_id' => $stage->id]);
 
@@ -1458,10 +1549,14 @@ class OrderController extends Controller
         });
     }
 
-    private function statTrend(float|int $current, float|int $previous): float
+    /**
+     * Percent change against the previous 30 days, or null when there is no previous-period data
+     * (a new shop). The admin KPI cards hide the badge for null instead of showing 100% or 0.0%.
+     */
+    private function statTrend(float|int $current, float|int $previous): ?float
     {
         if ($previous <= 0) {
-            return $current > 0 ? 100.0 : 0.0;
+            return null;
         }
 
         return round((($current - $previous) / $previous) * 100, 1);

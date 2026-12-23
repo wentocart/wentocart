@@ -32,10 +32,9 @@ class ExtensionPreviewAssetTest extends TestCase
 
         $manifest = app(PluginRegistry::class)->find('weblytic', 'mainmenu');
         $this->assertNotNull($manifest);
-        $this->assertSame(
-            '/shop/plugins/weblytic/mainmenu/preview.svg',
-            $manifest->previewPublicUrl(),
-        );
+        // Files that exist on disk are cache-busted with their modification time.
+        $previewUrl = '/shop/plugins/weblytic/mainmenu/preview.svg?v='.filemtime(base_path('extensions/weblytic/mainmenu/preview.svg'));
+        $this->assertSame($previewUrl, $manifest->previewPublicUrl());
         $this->assertSame(
             '/shop/plugins/weblytic/mainmenu/preview.svg',
             WebBase::url('/plugins/weblytic/mainmenu/preview.svg'),
@@ -46,7 +45,7 @@ class ExtensionPreviewAssetTest extends TestCase
         // Catalog skips already-installed packages; assert helper regardless.
         $this->assertSame('/shop/plugins/weblytic/mainmenu/assets/x.css', $manifest->publicAssetUrl('assets/x.css'));
         if (is_array($row)) {
-            $this->assertSame('/shop/plugins/weblytic/mainmenu/preview.svg', $row['preview']);
+            $this->assertSame($previewUrl, $row['preview']);
         }
     }
 }

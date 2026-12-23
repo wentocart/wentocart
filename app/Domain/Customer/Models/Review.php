@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Storage;
     'admin_replied_at', 'is_verified_purchase', 'photo_path',
     'images', 'video_path', 'helpful_count', 'not_helpful_count',
 ])]
-#[ObservedBy([EntityObserver::class])]
+#[ObservedBy([EntityObserver::class, \App\Domain\Plugin\EngagementActionObserver::class])]
 class Review extends Model
 {
     use ShopLookupAssigned;
@@ -112,6 +112,21 @@ class Review extends Model
         });
     }
 
+    /**
+     * Security: an author edit is new content, so it goes back to moderation unless the shop
+     * publishes reviews automatically. Otherwise an approved review could be rewritten freely.
+     */
+    public function requeueAfterAuthorEdit(): void
+    {
+        if (! $this->isDirty(['title', 'body', 'rating', 'guest_name', 'product_id', 'images', 'video_path', 'photo_path'])) {
+            return;
+        }
+        $auto = \App\Domain\Settings\ReviewSettings::moderation() === 'automatic';
+        $this->status = $auto ? self::STATUS_APPROVED : self::STATUS_PENDING;
+        $this->is_approved = $auto;
+        $this->rejected_reason = null;
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
@@ -130,6 +145,21 @@ class Review extends Model
     public function scopeApproved(Builder $query): Builder
     {
         return $query->where('is_approved', true);
+    }
+
+    /**
+     * Reviews shoppers may see: approved, or legacy rows with no status that were approved.
+     */
+    public function scopePubliclyVisible(Builder $query): Builder
+    {
+        return $query->where(function (Builder $inner) {
+            $inner->where('status', self::STATUS_APPROVED)
+                ->orWhere(function (Builder $legacy) {
+                    $legacy->where('is_approved', true)->where(function (Builder $blank) {
+                        $blank->whereNull('status')->orWhere('status', '');
+                    });
+                });
+        });
     }
 
     /**

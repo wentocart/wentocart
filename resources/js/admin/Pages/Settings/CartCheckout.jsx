@@ -111,7 +111,7 @@ export default function CartCheckout(props) {
                     <FeatureTile
                         icon="tag"
                         tone="bg-violet-100 text-violet-600"
-                        title={t('admin.cart_checkout.coupons', 'Show Coupon')}
+                        title={t('admin.cart_checkout.coupons', 'Show coupon')}
                         hint={t('admin.cart_checkout.coupons_hint', 'Show the coupon field at checkout.')}
                         value={!!form.data.coupons_enabled}
                         onChange={(on) => form.setData('coupons_enabled', on)}
@@ -119,7 +119,7 @@ export default function CartCheckout(props) {
                     <FeatureTile
                         icon="file"
                         tone="bg-sky-100 text-sky-600"
-                        title={t('admin.cart_checkout.terms', 'Require Terms Acceptance')}
+                        title={t('admin.cart_checkout.terms', 'Require terms acceptance')}
                         hint={pages.length === 0
                             ? t('admin.cart_checkout.terms_needs_page', 'Create a page under Design → Pages before requiring terms.')
                             : (form.errors.terms_cms_page_id || t('admin.cart_checkout.terms_hint', 'The customer must accept the selected page before paying.'))}
@@ -202,7 +202,7 @@ export default function CartCheckout(props) {
                         </Button>
                         {' · '}
                         <Button type="button" variant="link" href="/admin/order-settings" className="px-0">
-                            {t('admin.nav.order_settings', 'Order Settings')}
+                            {t('admin.nav.order_settings', 'Order settings')}
                         </Button>
                     </SettingsNote>
                 )}

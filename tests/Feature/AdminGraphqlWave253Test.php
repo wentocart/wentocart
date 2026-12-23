@@ -53,15 +53,19 @@ class AdminGraphqlWave253Test extends TestCase
             'email' => $email,
             'is_subscribed' => true,
         ]);
+        // Unsubscribe needs the token from the newsletter email (or the signed-in owner).
+        $token = \App\Domain\Marketing\Support\NewsletterUnsubscribe::token($email);
         $unsub = $this->postJson('/api/v1/store/unsubscribe-newsletters', [
             'customerEmail' => $email,
+            'token' => $token,
         ]);
         $unsub->assertOk();
         $this->assertTrue((bool) $unsub->json('success'));
         $this->assertFalse((bool) NewsletterSubscriber::query()->where('email', $email)->value('is_subscribed'));
 
-        $again = $this->deleteJson('/api/v1/store/newsletters', ['email' => $email]);
+        // Same answer on repeat: the reply must not reveal the subscription state.
+        $again = $this->deleteJson('/api/v1/store/newsletters', ['email' => $email, 'token' => $token]);
         $again->assertOk();
-        $this->assertStringContainsString('Already unsubscribed', (string) $again->json('message'));
+        $this->assertSame($unsub->json('message'), $again->json('message'));
     }
 }

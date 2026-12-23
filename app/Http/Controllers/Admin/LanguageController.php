@@ -60,6 +60,7 @@ class LanguageController extends Controller
                 'name' => $language->name,
                 'is_enabled' => $language->is_enabled,
                 'is_default' => $language->is_default,
+                'is_rtl' => (bool) ($language->is_rtl ?? false),
             ]);
 
         return Inertia::render('Localization/Languages/Index', [
@@ -121,6 +122,7 @@ class LanguageController extends Controller
                 'name' => $language->name,
                 'is_enabled' => $language->is_enabled,
                 'is_default' => $language->is_default,
+                'is_rtl' => (bool) ($language->is_rtl ?? false),
             ],
         ]);
     }
@@ -172,11 +174,13 @@ class LanguageController extends Controller
             'name' => ['required', 'string', 'max:80'],
             'is_enabled' => ['sometimes', 'boolean'],
             'is_default' => ['sometimes', 'boolean'],
+            'is_rtl' => ['sometimes', 'boolean'],
         ]);
 
         $data['code'] = strtolower($data['code']);
         $data['is_enabled'] = (bool) ($data['is_enabled'] ?? true);
         $data['is_default'] = (bool) ($data['is_default'] ?? false);
+        $data['is_rtl'] = (bool) ($data['is_rtl'] ?? false);
         if ($data['is_default']) {
             $data['is_enabled'] = true;
         }

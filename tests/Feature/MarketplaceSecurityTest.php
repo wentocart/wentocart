@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Domain\Catalog\Models\Brand;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Marketplace\MarketplaceSettings;
+use App\Domain\Marketplace\MarketplaceSubscriptionPlanSchema;
+use App\Domain\Marketplace\Models\MarketplaceSubscriptionPlan;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerEarning;
 use App\Domain\Marketplace\Models\SellerLedgerEntry;
@@ -12,10 +15,15 @@ use App\Domain\Marketplace\Models\SellerOrder;
 use App\Domain\Marketplace\Models\SellerProduct;
 use App\Domain\Marketplace\Models\SellerReturn;
 use App\Domain\Marketplace\Models\SellerWithdrawal;
+use App\Domain\Marketplace\SellerPaymentRequestSchema;
+use App\Domain\Marketplace\Services\SellerPaymentRequestService;
 use App\Domain\Order\Models\Order;
 use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Shipping\Models\ShippingMethod;
 use App\Models\Admin;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Phase 20 — API & security hardening regression matrix.
@@ -309,5 +317,332 @@ class MarketplaceSecurityTest extends MarketplaceTestCase
         $response = $this->getJson('/api/v1/account/orders?per_page=1000000');
         $response->assertOk();
         $this->assertLessThanOrEqual(50, (int) $response->json('orders.per_page'));
+    }
+
+    // ---- Audit findings M11-M15 ------------------------------------------
+
+    private const EVIL = '<p>Hello <strong>shop</strong></p>'
+        .'<div style="position:fixed;top:0;left:0;width:100%;height:100%" class="overlay" onclick="steal()">Login again</div>'
+        .'<a href="javascript:alert(1)" onmouseover="x()">bad</a>'
+        .'<a href="https://example.com/ok" style="color:red">ok</a>'
+        .'<img src="https://evil.test/a.png" onerror="x()">'
+        .'<script>alert(1)</script>';
+
+    private Customer $owner;
+
+    private Seller $seller;
+
+    private string $suffix;
+
+    /** Seeds, then creates an approved seller for the M11-M15 regression tests. */
+    private function bootSellerFixture(): void
+    {
+        $this->seed();
+        SellerPaymentRequestSchema::ensure();
+        $this->suffix = strtolower(substr(uniqid(), -6));
+        [$this->owner, $this->seller] = $this->approvedSeller();
+    }
+
+    // ---- M11 ------------------------------------------------------------
+
+    public function test_shop_rich_text_is_sanitized_on_save_and_on_public_output(): void
+    {
+        $this->bootSellerFixture();
+        $this->actingAs($this->owner, 'customer')->patchJson('/api/v1/account/seller/shop', [
+            'shop_name' => $this->seller->shop_name,
+            'shop_slug' => $this->seller->shop_slug,
+            'address_line1' => '1 Test St',
+            'city' => 'Austin',
+            'postal_code' => '78701',
+            'country_code' => 'US',
+            'description' => self::EVIL,
+            'store_policy' => self::EVIL,
+            'shipping_policy' => self::EVIL,
+            'return_policy' => self::EVIL,
+            'vacation_message' => self::EVIL,
+        ])->assertOk();
+
+        $fresh = $this->seller->fresh(['translations']);
+        foreach (['description', 'store_policy', 'shipping_policy', 'return_policy', 'vacation_message'] as $field) {
+            $this->assertSafeSellerHtml((string) $fresh->{$field}, 'stored '.$field);
+            foreach ($fresh->translations as $row) {
+                $this->assertSafeSellerHtml((string) $row->{$field}, 'stored translation '.$field);
+            }
+        }
+
+        // Rows saved before the fix (bypassing the model) are still cleaned on output.
+        DB::table('sellers')->where('id', $this->seller->id)->update([
+            'description' => self::EVIL, 'store_policy' => self::EVIL, 'shipping_policy' => self::EVIL,
+            'return_policy' => self::EVIL, 'vacation_message' => self::EVIL,
+        ]);
+        DB::table('seller_translations')->where('seller_id', $this->seller->id)->update([
+            'description' => self::EVIL, 'store_policy' => self::EVIL, 'shipping_policy' => self::EVIL,
+            'return_policy' => self::EVIL, 'vacation_message' => self::EVIL,
+        ]);
+        $this->flushSession();
+        auth('customer')->logout();
+
+        $shop = $this->getJson('/api/v1/catalog/seller/'.$this->seller->shop_slug)->assertOk();
+        foreach (['description', 'store_policy', 'shipping_policy', 'return_policy', 'vacation_message'] as $field) {
+            $html = (string) $shop->json('shop.'.$field);
+            $this->assertSafeSellerHtml($html, 'public '.$field);
+            $this->assertStringContainsString('<strong>shop</strong>', $html);
+            $this->assertStringContainsString('href="https://example.com/ok"', $html);
+        }
+    }
+
+    // ---- M12 ------------------------------------------------------------
+
+    public function test_seller_brand_description_is_sanitized_and_disabled_brands_are_hidden(): void
+    {
+        $this->bootSellerFixture();
+        $created = $this->actingAs($this->owner, 'customer')->postJson('/api/v1/account/seller/brands', [
+            'name' => 'Evil Brand',
+            'slug' => 'evil-brand',
+            'description' => self::EVIL,
+            'short_description' => self::EVIL,
+            'is_enabled' => true,
+        ])->assertCreated();
+        $brand = Brand::query()->with('translations')->findOrFail((int) $created->json('row.brand_id'));
+        $slug = (string) $brand->translations->first()->slug;
+        $this->assertSafeSellerHtml((string) $brand->translations->first()->description, 'stored brand description');
+
+        // Legacy row saved before the fix.
+        DB::table('brand_translations')->where('brand_id', $brand->id)->update(['description' => self::EVIL]);
+        $this->flushSession();
+        auth('customer')->logout();
+
+        $page = $this->getJson('/api/v1/catalog/brand/'.$slug)->assertOk();
+        $this->assertSafeSellerHtml((string) $page->json('brand.description'), 'public brand description');
+        $this->assertStringContainsString('<strong>shop</strong>', (string) $page->json('brand.description'));
+
+        $brand->forceFill(['is_enabled' => false])->save();
+        Cache::flush(); // public storefront API response cache
+        $this->getJson('/api/v1/catalog/brand/'.$slug)->assertNotFound();
+    }
+
+    // ---- M13 ------------------------------------------------------------
+
+    public function test_hidden_customers_are_stripped_from_every_seller_order_response(): void
+    {
+        $this->bootSellerFixture();
+        $order = $this->sellerOrder();
+        MarketplaceSettings::save(['can_view_customers' => false]);
+        $this->actingAs($this->owner, 'customer');
+
+        $responses = [
+            'list' => $this->getJson('/api/v1/account/seller/orders')->assertOk()->getContent(),
+            'detail' => $this->getJson('/api/v1/account/seller/orders/'.$order->id)->assertOk()->getContent(),
+            'dashboard' => $this->getJson('/api/v1/account/seller/dashboard')->assertOk()->getContent(),
+            'export' => $this->get('/api/v1/account/seller/exports/orders')->assertOk()->streamedContent(),
+            'invoice' => $this->get('/api/v1/account/seller/orders/'.$order->id.'/invoice')->assertOk()->getContent(),
+            'slip' => $this->get('/api/v1/account/seller/orders/'.$order->id.'/delivery-slip')->assertOk()->getContent(),
+        ];
+        foreach ($responses as $where => $body) {
+            $this->assertStringNotContainsString('buyer-'.$this->suffix.'@example.com', $body, $where);
+            $this->assertStringNotContainsString('42 Secret Lane', $body, $where);
+            $this->assertStringNotContainsString('555-0199', $body, $where);
+            $this->assertStringNotContainsString('tok_secret_ref', $body, $where);
+        }
+
+        // Setting on: the seller still sees the customer.
+        MarketplaceSettings::save(['can_view_customers' => true]);
+        $this->assertStringContainsString(
+            'buyer-'.$this->suffix.'@example.com',
+            $this->getJson('/api/v1/account/seller/orders/'.$order->id)->assertOk()->getContent()
+        );
+    }
+
+    // ---- M14 ------------------------------------------------------------
+
+    public function test_payment_request_requires_paid_order_with_released_earnings(): void
+    {
+        $this->bootSellerFixture();
+        $unpaid = $this->sellerOrder(['payment_status' => 'pending', 'status' => 'processing']);
+        $this->earning($unpaid, SellerEarning::STATUS_PENDING);
+        $held = $this->sellerOrder();
+        $this->earning($held, SellerEarning::STATUS_PENDING);
+
+        $this->actingAs($this->owner, 'customer');
+        $this->postJson('/api/v1/account/seller/orders/'.$unpaid->id.'/request-payment')->assertStatus(422);
+        $this->postJson('/api/v1/account/seller/orders/'.$held->id.'/request-payment')->assertStatus(422);
+        $this->assertNull($unpaid->fresh()->seller_payout_status);
+        $this->assertNull($held->fresh()->seller_payout_status);
+    }
+
+    public function test_withdrawal_and_payment_request_cannot_pay_the_same_earnings_twice(): void
+    {
+        $this->bootSellerFixture();
+        $a = $this->sellerOrder();
+        $this->earning($a, SellerEarning::STATUS_AVAILABLE);
+        $this->actingAs($this->owner, 'customer');
+
+        // Withdrawal first: the payment request for the same funds must fail.
+        $this->postJson('/api/v1/account/seller/payouts', ['amount' => 90])->assertCreated();
+        $this->postJson('/api/v1/account/seller/orders/'.$a->id.'/request-payment')->assertStatus(422);
+
+        // Payment request first: the withdrawal pool must exclude those funds.
+        $b = $this->sellerOrder();
+        $this->earning($b, SellerEarning::STATUS_AVAILABLE);
+        $this->postJson('/api/v1/account/seller/orders/'.$b->id.'/request-payment')->assertOk();
+        $this->assertSame(SellerPaymentRequestService::STATUS_REQUESTED, $b->fresh()->seller_payout_status);
+        $this->assertSame(0.0, (float) $this->getJson('/api/v1/account/seller/payouts')->json('available'));
+        $this->postJson('/api/v1/account/seller/payouts', ['amount' => 90])->assertStatus(422);
+    }
+
+    // ---- M15 ------------------------------------------------------------
+
+    /**
+     * @return iterable<string, array{0: list<string>|null, 1: array<string, int>}>
+     */
+    public static function planCases(): iterable
+    {
+        yield 'no active plan' => [null, [
+            'GET /products' => 403, 'GET /orders' => 403, 'GET /earnings' => 403,
+            'GET /discounts' => 403, 'GET /plans' => 200,
+        ]];
+        yield 'catalog-only plan' => [['catalog', 'dashboard'], [
+            'GET /products' => 200, 'GET /brands' => 200, 'GET /orders' => 403,
+            'GET /earnings' => 403, 'GET /discounts' => 403, 'GET /plans' => 200,
+        ]];
+    }
+
+    #[DataProvider('planCases')]
+    public function test_plan_permissions_apply_to_the_whole_seller_api(?array $permissions, array $expected): void
+    {
+        $this->bootSellerFixture();
+        MarketplaceSubscriptionPlanSchema::ensure();
+        MarketplaceSettings::save(['subscription_plans_enabled' => true]);
+        if ($permissions !== null) {
+            $plan = $this->actingAs(Admin::query()->firstOrFail(), 'admin')
+                ->postJson('/api/v1/console/marketplace/subscription-plans', [
+                    'name' => 'Limited '.$this->suffix,
+                    'code' => 'limited-'.$this->suffix,
+                    'price' => 0,
+                    'billing_period' => MarketplaceSubscriptionPlan::PERIOD_MONTH,
+                    'permissions' => $permissions,
+                    'is_enabled' => true,
+                ])->assertCreated();
+            $this->actingAs(Admin::query()->firstOrFail(), 'admin')->postJson(
+                '/api/v1/console/marketplace/subscription-plans/'.(int) $plan->json('data.id').'/assign',
+                ['seller_id' => $this->seller->id]
+            )->assertCreated();
+            $this->flushSession();
+            auth('admin')->logout();
+        }
+
+        $this->actingAs($this->owner, 'customer');
+        foreach ($expected as $route => $status) {
+            [$method, $path] = explode(' ', $route, 2);
+            $this->json($method, '/api/v1/account/seller'.$path)->assertStatus($status);
+        }
+    }
+
+    // ---- helpers --------------------------------------------------------
+
+    private function assertSafeSellerHtml(string $html, string $where): void
+    {
+        foreach (['<script', 'style=', 'class=', 'onclick', 'onerror', 'onmouseover', 'javascript:', '<img', '<div', 'position:fixed'] as $needle) {
+            $this->assertStringNotContainsStringIgnoringCase($needle, $html, $where.' still contains '.$needle);
+        }
+    }
+
+    /**
+     * @return array{0: Customer, 1: Seller}
+     */
+    private function approvedSeller(): array
+    {
+        $email = 'msec-'.$this->suffix.'@example.test';
+        $this->postJson('/api/v1/auth/register', [
+            'name' => 'Sec Seller',
+            'email' => $email,
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
+        ])->assertOk();
+        $owner = Customer::query()->where('email', $email)->firstOrFail();
+        $this->actingAs($owner, 'customer')->postJson('/api/v1/account/seller/apply', [
+            'shop_name' => 'Sec Shop '.$this->suffix,
+            'shop_slug' => 'sec-shop-'.$this->suffix,
+            'profile_name' => 'Sec Profile '.$this->suffix,
+            'first_name' => 'Sec',
+            'last_name' => 'Seller',
+            'phone' => '555-0100',
+            'email' => $email,
+            'contact_name' => 'Sec Seller',
+            'contact_phone' => '555-0100',
+            'address_line1' => '1 Test St',
+            'city' => 'Austin',
+            'postal_code' => '78701',
+            'country_code' => 'US',
+            'description' => 'Sec seller',
+        ])->assertSuccessful();
+        $seller = Seller::query()->where('shop_slug', 'sec-shop-'.$this->suffix)->firstOrFail();
+        $this->flushSession();
+        auth('customer')->logout();
+        $this->actingAs(Admin::query()->firstOrFail(), 'admin')->postJson(
+            '/api/v1/console/marketplace/sellers/'.$seller->id.'/review',
+            ['action' => 'approve', 'commission_rate' => 10]
+        )->assertOk();
+        $this->flushSession();
+        auth('admin')->logout();
+
+        return [$owner, $seller->fresh()];
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     */
+    private function sellerOrder(array $overrides = []): SellerOrder
+    {
+        static $n = 0;
+        $n++;
+        $address = [
+            'first_name' => 'Bea', 'last_name' => 'Buyer', 'line1' => '42 Secret Lane',
+            'city' => 'Austin', 'postal_code' => '78701', 'country_code' => 'US', 'phone' => '555-0199',
+            'email' => 'buyer-'.$this->suffix.'@example.com',
+        ];
+        $core = Order::createTrusted([
+            'number' => 'MSEC-'.$this->suffix.'-'.$n,
+            'email' => 'buyer-'.$this->suffix.'@example.com',
+            'status' => 'completed',
+            'payment_status' => $overrides['payment_status'] ?? 'paid',
+            'currency_code' => 'USD',
+            'subtotal' => 100, 'tax_total' => 0, 'shipping_total' => 0, 'discount_total' => 0, 'grand_total' => 100,
+            'billing_address' => $address,
+            'shipping_address' => $address,
+            'payment_details' => ['reference' => 'tok_secret_ref'],
+        ]);
+
+        return SellerOrder::createTrusted(array_merge([
+            'seller_id' => $this->seller->id,
+            'order_id' => $core->id,
+            'number' => 'SO-MSEC-'.$this->suffix.'-'.$n,
+            'customer_email' => 'buyer-'.$this->suffix.'@example.com',
+            'currency_code' => 'USD',
+            'status' => 'completed',
+            'payment_status' => 'paid',
+            'subtotal' => 100, 'tax_total' => 0, 'shipping_total' => 0, 'discount_total' => 0,
+            'commission_total' => 10, 'earning_total' => 90, 'grand_total' => 100,
+            'billing_address' => $address,
+            'shipping_address' => $address,
+        ], $overrides));
+    }
+
+    private function earning(SellerOrder $order, string $status): SellerEarning
+    {
+        return SellerEarning::query()->forceCreate([
+            'seller_id' => $this->seller->id,
+            'seller_order_id' => $order->id,
+            'order_id' => $order->order_id,
+            'gross_amount' => 100,
+            'commission_amount' => 10,
+            'net_amount' => 90,
+            'refunded_gross' => 0,
+            'refunded_commission' => 0,
+            'refunded_net' => 0,
+            'paid_net' => 0,
+            'commission_rate' => 10,
+            'status' => $status,
+        ]);
     }
 }

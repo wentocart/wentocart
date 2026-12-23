@@ -106,17 +106,25 @@ class SellerSubscriptionGate
         if ($permission === '' || ! $this->plansRequired()) {
             return true;
         }
+        // Profile and plan/billing routes are always usable so a seller can renew or upgrade.
+        if (in_array($permission, ['profile', 'plans'], true)) {
+            return true;
+        }
         $plan = $this->activePlan($seller);
         if (! $plan) {
-            // Without an active plan, only profile/plans are usable (enforced at route layer).
-            return in_array($permission, ['profile', 'plans'], true);
+            return false;
         }
         $perms = $plan->permissions;
         if (! is_array($perms) || $perms === [] || in_array('*', $perms, true) || in_array('all', $perms, true)) {
             return true;
         }
+        if (in_array($permission, $perms, true)) {
+            return true;
+        }
+        // A plan granting a whole area ("catalog") covers its features ("catalog.products").
+        $area = strstr($permission, '.', true);
 
-        return in_array($permission, $perms, true);
+        return $area !== false && in_array($area, $perms, true);
     }
 
     public function assertPlanAllows(Seller $seller, string $permission): void

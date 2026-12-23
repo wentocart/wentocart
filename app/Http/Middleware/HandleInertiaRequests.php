@@ -62,6 +62,9 @@ class HandleInertiaRequests extends Middleware
             'shop' => $this->shopShare($currency),
             'app' => [
                 'name' => (string) config('wento.name', config('app.name')),
+                'version' => (string) config('wento.version', '1.0.0'),
+                // Debug shows the raw error page for failed requests; otherwise a short toast.
+                'debug' => (bool) config('app.debug'),
             ],
             'i18n' => $this->i18nShare($admin !== null),
             'auth' => [

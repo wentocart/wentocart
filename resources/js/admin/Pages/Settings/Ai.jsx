@@ -165,7 +165,7 @@ function AssistantTab({ assistant, masterOn }) {
                 <FeatureTile
                     icon="message"
                     tone="bg-violet-100 text-violet-600"
-                    title={t('admin.ai.assistant_enabled', 'Enable Admin Assistant Widget')}
+                    title={t('admin.ai.assistant_enabled', 'Enable admin assistant widget')}
                     hint={masterOn
                         ? t('admin.ai.assistant_enabled_hint', 'Show Ask AI for staff in the admin.')
                         : parentOffHint()}
@@ -201,7 +201,7 @@ function AssistantTab({ assistant, masterOn }) {
                 <FeatureTile
                     icon="layers"
                     tone="bg-indigo-100 text-indigo-600"
-                    title={t('admin.ai.result_limit', 'Result Limit Row Wise')}
+                    title={t('admin.ai.result_limit', 'Result limit row wise')}
                     hint={assistant.errors.result_limit || t('admin.ai.result_limit_hint', 'Max rows for list/table answers.')}
                     control={(
                         <Input className="w-24 shrink-0" type="number" min={1} max={100} value={assistant.data.result_limit} onChange={(e) => assistant.setData('result_limit', Number(e.target.value))} />
@@ -236,7 +236,7 @@ function AssistantTab({ assistant, masterOn }) {
                         className="h-full"
                         icon="message"
                         tone="bg-rose-100 text-rose-600"
-                        title={t('admin.ai.fallback', 'Fallback Message')}
+                        title={t('admin.ai.fallback', 'Fallback message')}
                         hint={assistant.errors.fallback_message || t('admin.ai.fallback_hint', 'Shown when the assistant cannot answer.')}
                     >
                         <Textarea
@@ -310,7 +310,7 @@ function StorefrontTab({ storefront, cmsPages, masterOn }) {
                 <FeatureTile
                     icon="message"
                     tone="bg-violet-100 text-violet-600"
-                    title={t('admin.ai.storefront_enabled', 'Enable Customer Assistant')}
+                    title={t('admin.ai.storefront_enabled', 'Enable customer assistant')}
                     hint={masterOn
                         ? t('admin.ai.storefront_enabled_hint', 'Show the assistant to shoppers on the storefront.')
                         : parentOffHint()}
@@ -381,7 +381,7 @@ function StorefrontTab({ storefront, cmsPages, masterOn }) {
                     className="h-full"
                     icon="message"
                     tone="bg-rose-100 text-rose-600"
-                    title={t('admin.ai.fallback', 'Fallback Message')}
+                    title={t('admin.ai.fallback', 'Fallback message')}
                     hint={storefront.errors.fallback_message || t('admin.ai.fallback_hint', 'Shown when the assistant cannot answer.')}
                 >
                     <Textarea
@@ -910,8 +910,8 @@ export default function Ai({ ai, catalog = [], cmsPages = [], tab = 'options' })
                 tabs={[
                     { key: 'options', label: t('admin.ai.options', 'Configuration') },
                     { key: 'connections', label: t('admin.ai.tab_connections', 'Connections') },
-                    { key: 'assistant', label: t('admin.ai.tab_assistant', 'Admin Assistant') },
-                    { key: 'storefront', label: t('admin.ai.tab_storefront', 'Customer Assistant') },
+                    { key: 'assistant', label: t('admin.ai.tab_assistant', 'Admin assistant') },
+                    { key: 'storefront', label: t('admin.ai.tab_storefront', 'Customer assistant') },
                 ]}
                 value={current}
                 onChange={goTab}

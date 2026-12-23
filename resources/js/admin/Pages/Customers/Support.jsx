@@ -114,10 +114,10 @@ export default function Support({ tickets, filters = {}, counts = {}, settings =
 
     const tabItems = tabs().map((tab) => ({ ...tab, count: counts[tab.key] ?? 0 }));
     const kpis = [
-        { key: 'total', label: t('admin.common.total', 'Total'), value: Number(counts.all || 0).toLocaleString(), trend: 0 },
-        { key: 'open', label: t('admin.support.open', 'Open'), value: Number(counts.open || 0).toLocaleString(), trend: 0 },
-        { key: 'replied', label: t('admin.support.replied', 'Replied'), value: Number(counts.replied || 0).toLocaleString(), trend: 0 },
-        { key: 'closed', label: t('admin.support.closed', 'Closed'), value: Number(counts.closed || 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.common.total', 'Total'), value: Number(counts.all || 0).toLocaleString() },
+        { key: 'open', label: t('admin.support.open', 'Open'), value: Number(counts.open || 0).toLocaleString() },
+        { key: 'replied', label: t('admin.support.replied', 'Replied'), value: Number(counts.replied || 0).toLocaleString() },
+        { key: 'closed', label: t('admin.support.closed', 'Closed'), value: Number(counts.closed || 0).toLocaleString() },
     ];
 
     return (

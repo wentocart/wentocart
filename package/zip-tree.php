@@ -163,6 +163,8 @@ function verifyInstallZip(string $path): void
         'database/schema/mysql-schema.sql',
         'extensions/.gitignore',
         'extensions/README.md',
+        'extensions/weblytic/wtsstripe/app.json',
+        'extensions/weblytic/wtspaypal/app.json',
         'storage/logs/.gitignore',
         'themes/classic/theme.json',
     ] as $required) {
@@ -175,7 +177,11 @@ function verifyInstallZip(string $path): void
     $bannedNames = ['.env', '.env.backup', '.env.production', 'auth.json', 'php.path'];
     foreach ($entries as $entry) {
         $base = rtrim($entry, '/');
-        if ($entry !== 'extensions/.gitignore' && $entry !== 'extensions/' && $entry !== 'extensions/README.md' && str_starts_with($entry, 'extensions/')) {
+        // Only the bundled payment extensions (Stripe, PayPal) ship; everything else comes from the marketplace.
+        $allowedExtension = in_array($entry, ['extensions/', 'extensions/.gitignore', 'extensions/README.md', 'extensions/index.php', 'extensions/weblytic/', 'extensions/weblytic/index.php'], true)
+            || str_starts_with($entry, 'extensions/weblytic/wtsstripe/')
+            || str_starts_with($entry, 'extensions/weblytic/wtspaypal/');
+        if (str_starts_with($entry, 'extensions/') && ! $allowedExtension) {
             fwrite(STDERR, "inner zip must not ship extensions: {$entry}\n");
             exit(1);
         }

@@ -206,7 +206,9 @@ class AdminCustomerSubscriptionTest extends TestCase
         $this->assertStringContainsString('sectionSplitTight', $show);
         $this->assertStringContainsString('subscription_information', $show);
         $this->assertStringContainsString('billing_information', $show);
-        $this->assertStringContainsString('order_information', $show);
+        // The order information card was folded into the renewal invoices table.
+        $this->assertStringNotContainsString('order_information', $show);
+        $this->assertStringContainsString('admin.subscriptions.renewals', $show);
         $this->assertStringContainsString('skip_cycle', $show);
         $this->assertStringContainsString("icon=\"skip-forward\"", $show);
         $this->assertStringContainsString('variant="warning"', $show);

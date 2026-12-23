@@ -197,12 +197,15 @@ export default function ProductCard({ product, priority = false, compact = false
                 </div>
                 <Link to={href} state={entityState('product')} className="block aspect-square">
                     <ProductImage product={product} priority={priority} fit="contain" className="cx-card-primary-image" />
-                    {product.hover_url ? (
+                    {product.hover_url && product.hover_url !== product.cover_url ? (
                         <img
                             src={product.hover_url}
                             alt={product.name || ''}
                             className="cx-card-hover-image"
+                            width={320}
+                            height={320}
                             loading="lazy"
+                            decoding="async"
                         />
                     ) : null}
                 </Link>

@@ -40,7 +40,7 @@ class EmailTemplate extends Model
         $clone = $template->replicate();
         $clone->id = $template->id;
         $clone->subject = self::replaceVars($localized['subject'], $vars);
-        $clone->body = self::replaceVars($localized['body'], $vars);
+        $clone->body = self::replaceVarsHtml($localized['body'], $vars);
 
         return $clone;
     }
@@ -53,5 +53,25 @@ class EmailTemplate extends Model
         }
 
         return strtr($text, $replace);
+    }
+
+    /**
+     * Substitute {{vars}} into merchant-authored HTML. Values are HTML-escaped because
+     * they carry customer/order data (names, addresses, notes); the template itself is
+     * left untouched. Keys in $rawKeys hold HTML the caller built and escaped itself.
+     *
+     * @param  array<string, mixed>  $vars
+     * @param  list<string>  $rawKeys
+     */
+    public static function replaceVarsHtml(string $text, array $vars, array $rawKeys = []): string
+    {
+        $escaped = [];
+        foreach ($vars as $key => $value) {
+            $escaped[$key] = in_array((string) $key, $rawKeys, true)
+                ? (string) $value
+                : e((string) $value);
+        }
+
+        return self::replaceVars($text, $escaped);
     }
 }

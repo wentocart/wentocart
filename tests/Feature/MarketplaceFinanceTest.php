@@ -50,8 +50,8 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -164,8 +164,8 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['payment_status' => 'paid']);
-        $order->update(['payment_status' => 'paid']); // duplicate observer path
+        $order->updateTrusted(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']); // duplicate observer path
 
         $this->assertSame(1, SellerLedgerEntry::query()->count());
         $entry = SellerLedgerEntry::query()->firstOrFail();
@@ -225,7 +225,7 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->assertEquals(40.0, (float) $orderB->commission_total);
         $this->assertEquals(160.0, (float) $orderB->earning_total);
 
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
         $this->assertEquals(90.0, app(SellerLedgerService::class)->balance($sellerA->fresh()));
         $this->assertEquals(160.0, app(SellerLedgerService::class)->balance($sellerB->fresh()));
     }
@@ -242,10 +242,10 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         $this->assertSame(1, SellerLedgerEntry::query()->where('direction', 'credit')->count());
 
-        $order->update(['status' => 'refunded', 'payment_status' => 'refunded']);
+        $order->updateTrusted(['status' => 'refunded', 'payment_status' => 'refunded']);
         $this->assertSame(1, SellerLedgerEntry::query()->where('direction', 'debit')->count());
         $this->assertSame(SellerEarning::STATUS_REFUNDED, SellerEarning::query()->value('status'));
 
@@ -263,7 +263,7 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $entry = SellerLedgerEntry::query()->firstOrFail();
         $this->expectException(\RuntimeException::class);
@@ -281,12 +281,12 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $sellerOrderA = SellerOrder::query()->where('seller_id', $sellerA->id)->firstOrFail();
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $ownerB->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $ownerB->email, 'password' => 'Password123'])->assertOk();
         $this->getJson('/api/v1/account/seller/ledger')->assertOk()
             ->assertJsonPath('balance', 0);
         $this->assertSame(0, count($this->getJson('/api/v1/account/seller/ledger')->json('entries.data')));
@@ -294,7 +294,7 @@ class MarketplaceFinanceTest extends MarketplaceTestCase
         $this->getJson('/api/v1/account/seller/earnings')->assertOk();
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $ownerA->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $ownerA->email, 'password' => 'Password123'])->assertOk();
         $this->getJson('/api/v1/account/seller/orders/'.$sellerOrderA->id.'/financials')->assertOk()
             ->assertJsonPath('order.commission_rate', 10);
         $this->getJson('/api/v1/account/seller/ledger')->assertOk()

@@ -9,6 +9,7 @@ import { useStore } from '../state/StoreState.jsx';
 import { FormNotice } from '../components/Form.jsx';
 import { Icon } from '../components/Icons.jsx';
 import AuthShell, { AuthField, AuthPasswordField } from '../components/AuthShell.jsx';
+import ModuleBlocks from '../components/ModuleBlocks.jsx';
 
 function b64uToBuf(value) {
     const pad = '='.repeat((4 - (String(value).length % 4)) % 4);
@@ -46,12 +47,24 @@ export default function Login() {
     const [codeSent, setCodeSent] = useState(false);
     const [cooldown, setCooldown] = useState(0);
     const [sandboxHint, setSandboxHint] = useState('');
+    const [unverified, setUnverified] = useState(false);
+    const [notice, setNotice] = useState(() => {
+        const verified = new URLSearchParams(window.location.search).get('verified');
+        if (verified === '1') {
+            return t('storefront.login.email_verified', 'Your email is verified. You can sign in now.');
+        }
+        return '';
+    });
     const social = store.shop?.customers?.social || {};
     const socialProviders = [
         social.google ? { key: 'google', label: 'Google', icon: 'google' } : null,
         social.facebook ? { key: 'facebook', label: 'Facebook', icon: 'facebook' } : null,
         social.linkedin ? { key: 'linkedin', label: 'LinkedIn', icon: 'linkedin' } : null,
     ].filter(Boolean);
+    const loginWidgets = (store.shop?.modules?.login_form || []).filter((item) => item?.type === 'widget');
+    const loginSlotItems = (store.shop?.modules?.login_form || []).filter(
+        (item) => (item?.type === 'button' || item?.type === 'link') && item?.href && item?.label,
+    );
     const afterLogin = () => {
         const from = safeRedirectUrl(location.state?.from);
         nav(from && from.startsWith('/') ? from : '/account');
@@ -69,6 +82,9 @@ export default function Login() {
     }, [cooldown]);
 
     useEffect(() => {
+        if (new URLSearchParams(window.location.search).get('verified') === 'invalid') {
+            setError(t('storefront.login.verify_invalid', 'That verification link is invalid or has expired. Sign in to get a new one.'));
+        }
         const reason = new URLSearchParams(window.location.search).get('social');
         if (reason === 'pending') {
             nav('/register/pending', { replace: true });
@@ -85,6 +101,7 @@ export default function Login() {
             off: t('storefront.auth.social_off', 'That sign-in method is turned off.'),
             pending: t('storefront.auth.social_pending', 'Your account was created and is waiting for approval.'),
             disabled: t('storefront.auth.social_disabled', 'This account is disabled.'),
+            exists: t('storefront.auth.social_exists', 'An account with this email already exists. Sign in with your password first.'),
         };
         if (messages[reason]) {
             setError(messages[reason]);
@@ -96,6 +113,7 @@ export default function Login() {
         if (status === 429) {
             setError(t('storefront.login.throttled', 'Too many sign-in tries. Wait a minute and try again.'));
         } else if (status === 403 && err?.response?.data?.message) {
+            setUnverified(/verify your email/i.test(err.response.data.message));
             setError(err.response.data.message);
         } else if (status === 422 && err?.response?.data?.message) {
             setError(err.response.data.message);
@@ -349,7 +367,31 @@ export default function Login() {
                             {t('storefront.login.forgot', 'Forgot password?')}
                         </Link>
                     </div>
+                    <FormNotice tone="ok">{notice}</FormNotice>
                     <FormNotice tone="error">{error}</FormNotice>
+                    {unverified && email ? (
+                        <button
+                            type="button"
+                            className="shop-auth-link"
+                            disabled={busy}
+                            onClick={async () => {
+                                setBusy(true);
+                                try {
+                                    await csrf();
+                                    await api.post('/auth/verify-email/resend', { email });
+                                    setUnverified(false);
+                                    setError('');
+                                    setNotice(t('storefront.login.verify_sent', 'If that account needs verifying, a new link is on its way. Check your inbox.'));
+                                } catch {
+                                    setError(t('storefront.login.verify_send_failed', 'Could not send the email. Try again in a minute.'));
+                                } finally {
+                                    setBusy(false);
+                                }
+                            }}
+                        >
+                            {t('storefront.login.verify_resend', 'Resend verification email')}
+                        </button>
+                    ) : null}
                     <button type="submit" className="shop-auth-submit" disabled={busy}>
                         {busy
                             ? t('storefront.common.please_wait', 'Please wait…')
@@ -357,10 +399,10 @@ export default function Login() {
                                 ? t('storefront.login.send_code', 'Send code')
                                 : t('storefront.login.submit', 'Sign in'))}
                     </button>
-                    {socialProviders.length ? (
+                    {(socialProviders.length || loginSlotItems.length) ? (
                         <>
                             <div className="shop-auth-divider">{t('storefront.auth.or_continue', 'or continue with')}</div>
-                            <div className={`shop-auth-social${socialProviders.length === 1 ? ' is-single' : ''}`}>
+                            <div className={`shop-auth-social${(socialProviders.length + loginSlotItems.length) === 1 ? ' is-single' : ''}`}>
                                 {socialProviders.map((provider) => (
                                     <button
                                         key={provider.key}
@@ -374,9 +416,23 @@ export default function Login() {
                                         {provider.label}
                                     </button>
                                 ))}
+                                {loginSlotItems.map((item, idx) => (
+                                    <button
+                                        key={`slot-${idx}-${item.label}`}
+                                        type="button"
+                                        className="shop-auth-social-btn"
+                                        onClick={() => {
+                                            window.location.href = item.href.startsWith('http') ? item.href : webPath(item.href);
+                                        }}
+                                    >
+                                        {item.icon ? <Icon name={item.icon} className="h-4 w-4" /> : null}
+                                        {item.label}
+                                    </button>
+                                ))}
                             </div>
                         </>
                     ) : null}
+                    {loginWidgets.length ? <ModuleBlocks slots={loginWidgets} /> : null}
                     {store.shop?.customers?.registration_enabled !== false ? (
                         <p className="shop-auth-foot">
                             {t('storefront.login.new_to', 'New to {shop}?').replace('{shop}', shopName())}

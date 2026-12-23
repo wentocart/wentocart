@@ -77,7 +77,7 @@ class AdminGraphqlWave128Test extends TestCase
             'query' => 'mutation ($id: ID!) {
                 updateProductPrices(input: {
                     productId: $id
-                    prices: [{ channel: "default", price: 88.5, cost: 40, specialPrice: 79.9 }]
+                    prices: [{ storeId: "default", price: 88.5, cost: 40, specialPrice: 79.9 }]
                 }) {
                     product { id price }
                 }

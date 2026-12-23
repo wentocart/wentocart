@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Domain\Security\Totp;
+use App\Domain\Security\TotpGuard;
 use App\Domain\Security\WebAuthn;
 use App\Domain\Settings\PrivacySettings;
 use App\Http\Controllers\Controller;
@@ -36,8 +37,12 @@ class MfaController extends Controller
         $request->validate(['code' => ['required', 'string']]);
         $id = (int) session('admin.mfa_pending_id');
         $admin = Admin::query()->find($id);
-        if (! $admin || ! $admin->totp_secret || ! Totp::verify((string) $admin->totp_secret, $request->string('code')->toString())) {
+        if (! $admin || ! $admin->totp_confirmed_at) {
             return back()->withErrors(['code' => 'Invalid authenticator code.']);
+        }
+        $result = TotpGuard::attempt($admin, $request->string('code')->toString());
+        if ($result !== TotpGuard::OK) {
+            return back()->withErrors(['code' => self::codeError($result)]);
         }
 
         return $this->complete($request, $admin);
@@ -52,14 +57,25 @@ class MfaController extends Controller
         if (($admin->totp_confirmed_at || $admin->hasPasskeys()) && ! PrivacySettings::adminMfaRequired()) {
             return redirect()->route('admin.dashboards.index');
         }
+        // Security: a confirmed secret is never shown again (a hijacked session must
+        // not be able to copy the authenticator). The page still offers passkeys.
+        if ($admin->totp_confirmed_at) {
+            return Inertia::render('Auth/MfaEnroll', [
+                'otpauth' => null,
+                'secret' => null,
+                'totp_confirmed' => true,
+                'has_passkeys' => $admin->hasPasskeys(),
+            ]);
+        }
         if (! $admin->totp_secret) {
-            $admin->forceFill(['totp_secret' => Totp::secret()])->save();
+            $admin->forceFill(['totp_secret' => Totp::secret(), 'totp_last_step' => null])->save();
         }
         $issuer = (string) config('wento.name', config('app.name'));
 
         return Inertia::render('Auth/MfaEnroll', [
             'otpauth' => Totp::provisioningUri((string) $admin->totp_secret, (string) $admin->email, $issuer),
             'secret' => $admin->totp_secret,
+            'totp_confirmed' => false,
             'has_passkeys' => $admin->hasPasskeys(),
         ]);
     }
@@ -68,8 +84,15 @@ class MfaController extends Controller
     {
         $request->validate(['code' => ['required', 'string']]);
         $admin = Auth::guard('admin')->user();
-        if (! $admin || ! $admin->totp_secret || ! Totp::verify((string) $admin->totp_secret, $request->string('code')->toString())) {
+        if (! $admin || ! $admin->totp_secret) {
             return back()->withErrors(['code' => 'Invalid authenticator code.']);
+        }
+        if ($admin->totp_confirmed_at) {
+            return redirect()->route('admin.dashboards.index');
+        }
+        $result = TotpGuard::attempt($admin, $request->string('code')->toString());
+        if ($result !== TotpGuard::OK) {
+            return back()->withErrors(['code' => self::codeError($result)]);
         }
         $admin->forceFill(['totp_confirmed_at' => now()])->save();
 
@@ -115,6 +138,13 @@ class MfaController extends Controller
         $this->webauthn->register($admin, $request->all());
 
         return back()->with('success', 'Passkey saved.');
+    }
+
+    private static function codeError(string $result): string
+    {
+        return $result === TotpGuard::LOCKED
+            ? 'Too many attempts. Wait a few minutes and try again.'
+            : 'Invalid authenticator code.';
     }
 
     protected function pendingAdmin(): ?Admin

@@ -30,6 +30,7 @@ import {
     KpiCards,
     statusCountKpis,
 } from '../../ui';
+import { notify, promptDialog } from '../../ui';
 
 const tone = {
     pending: 'warning',
@@ -267,13 +268,13 @@ function buildBulkItems(screen, runBulk, records, selection) {
             {
                 key: 'reject',
                 label: t('admin.sellers.reject', 'Reject'),
-                onClick: () => {
-                    const note = window.prompt(t('admin.multivendor.rejection_reason', 'Rejection reason'));
+                onClick: async () => {
+                    const note = await promptDialog({ title: t('admin.sellers.reject', 'Reject'), label: t('admin.multivendor.rejection_reason', 'Rejection reason'), confirmLabel: t('admin.sellers.reject', 'Reject') });
                     if (note === null) {
                         return;
                     }
                     if (!String(note).trim()) {
-                        window.alert(t('admin.multivendor.rejection_required', 'A rejection reason is required.'));
+                        notify('warning', t('admin.multivendor.rejection_required', 'A rejection reason is required.'));
                         return;
                     }
                     runBulk('reject', { note: String(note).trim() });
@@ -311,13 +312,13 @@ function rowExtraItems(row) {
         items.push({
             key: 'reject',
             label: t('admin.sellers.reject', 'Reject'),
-            onClick: () => {
-                const note = window.prompt(t('admin.multivendor.rejection_reason', 'Rejection reason'));
+            onClick: async () => {
+                const note = await promptDialog({ title: t('admin.sellers.reject', 'Reject'), label: t('admin.multivendor.rejection_reason', 'Rejection reason'), confirmLabel: t('admin.sellers.reject', 'Reject') });
                 if (note === null) {
                     return;
                 }
                 if (!String(note).trim()) {
-                    window.alert(t('admin.multivendor.rejection_required', 'A rejection reason is required.'));
+                    notify('warning', t('admin.multivendor.rejection_required', 'A rejection reason is required.'));
                     return;
                 }
                 router.post(row.rejectHref, { action: 'reject', note: String(note).trim() }, { preserveScroll: true });

@@ -23,6 +23,22 @@ class PluginContext
         return new PluginSettings($this->manifest);
     }
 
+    /** Shop name, URLs, locale, currency, and the current visitor's customer and cart. */
+    public function shop(): ModuleShop
+    {
+        return new ModuleShop($this->manifest);
+    }
+
+    public function cache(): ModuleCache
+    {
+        return new ModuleCache($this->manifest);
+    }
+
+    public function tables(): ModuleTables
+    {
+        return new ModuleTables($this->manifest);
+    }
+
     public function hooks(): PluginHooks
     {
         return new PluginHooks($this->manifest);
@@ -68,6 +84,11 @@ class PluginContext
         return new ModuleCustomersWrite($this->manifest);
     }
 
+    public function customersRead(): ModuleCustomersRead
+    {
+        return new ModuleCustomersRead($this->manifest);
+    }
+
     public function mail(): ModuleMail
     {
         return new ModuleMail($this->manifest);
@@ -93,9 +114,24 @@ class PluginContext
         return new ModuleAuth($this->manifest);
     }
 
+    public function marketplace(): ModuleMarketplace
+    {
+        return new ModuleMarketplace($this->manifest);
+    }
+
     public function carts(): ModuleCarts
     {
         return new ModuleCarts($this->manifest);
+    }
+
+    public function meta(): ModuleMeta
+    {
+        return new ModuleMeta($this->manifest);
+    }
+
+    public function media(): ModuleMedia
+    {
+        return new ModuleMedia($this->manifest);
     }
 
     public function wishlist(): ModuleWishlist
@@ -106,6 +142,56 @@ class PluginContext
     public function schedule(): ModuleSchedule
     {
         return new ModuleSchedule($this->manifest);
+    }
+
+    /** @var array<string, array<string, string>> */
+    private static array $strings = [];
+
+    /**
+     * Translate with the app's own lang/{locale}.json ({"points.earned": "You earned :points points"}).
+     * Uses the shopper's locale (or $locale), then English, then the key itself. :placeholders are replaced.
+     *
+     * @param  array<string, scalar|null>  $replace
+     */
+    public function t(string $key, array $replace = [], ?string $locale = null): string
+    {
+        $locale = strtolower((string) ($locale ?: app()->getLocale()));
+        $text = $this->strings($locale)[$key]
+            ?? $this->strings(explode('-', str_replace('_', '-', $locale))[0])[$key]
+            ?? $this->strings('en')[$key]
+            ?? $key;
+        if ($replace !== []) {
+            uksort($replace, fn ($a, $b) => strlen((string) $b) <=> strlen((string) $a));
+            foreach ($replace as $name => $value) {
+                $text = str_replace(':'.$name, (string) $value, $text);
+            }
+        }
+
+        return $text;
+    }
+
+    /** @return array<string, string> */
+    private function strings(string $locale): array
+    {
+        $locale = preg_replace('/[^a-z0-9_-]/', '', $locale) ?? '';
+        $cacheKey = $this->manifest->id().'@'.$locale;
+        if (! array_key_exists($cacheKey, self::$strings)) {
+            $file = rtrim($this->manifest->path, '/\\').'/lang/'.$locale.'.json';
+            $data = $locale !== '' && is_file($file) && filesize($file) < 524288 ? json_decode((string) file_get_contents($file), true) : null;
+            self::$strings[$cacheKey] = is_array($data) ? array_filter($data, 'is_string') : [];
+        }
+
+        return self::$strings[$cacheKey];
+    }
+
+    public function webhooks(): ModuleWebhooks
+    {
+        return new ModuleWebhooks($this->manifest);
+    }
+
+    public function queue(): ModuleQueue
+    {
+        return new ModuleQueue($this->manifest);
     }
 
     public function payments(): PluginPayments

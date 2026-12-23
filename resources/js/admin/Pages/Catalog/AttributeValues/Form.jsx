@@ -15,6 +15,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog, notify } from '../../../ui';
 
 function emptyTranslation(languageCode) {
     return {
@@ -155,15 +156,15 @@ export default function Form({ attributeValue, attributes = [], attributeId = nu
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
+                            onClick={async () => {
                                 const assigned = Number(attributeValue.products_count) || 0;
                                 if (assigned > 0) {
-                                    window.alert(assigned === 1
+                                    notify('warning', assigned === 1
                                         ? t('admin.attribute_values.delete_blocked_one', 'This attribute value is currently assigned to 1 product. Please remove it from those products before deleting.')
                                         : t('admin.attribute_values.delete_blocked_many', 'This attribute value is currently assigned to :count products. Please remove it from those products before deleting.').replace(':count', String(assigned)));
                                     return;
                                 }
-                                if (window.confirm(`${t('admin.common.delete', 'Delete')} “${attributeValue.value}”?`)) {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: attributeValue.value }))) {
                                     router.delete(`/admin/attributes/values/${attributeValue.id}`);
                                 }
                             }}

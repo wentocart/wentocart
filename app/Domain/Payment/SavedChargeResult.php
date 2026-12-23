@@ -19,6 +19,9 @@ class SavedChargeResult
 
     public const FAILED = 'failed';
 
+    /** The provider accepted the charge but is still reviewing it; money arrives later (webhook). */
+    public const PENDING = 'pending';
+
     public function __construct(
         public readonly string $status,
         public readonly ?string $redirectUrl = null,
@@ -61,6 +64,20 @@ class SavedChargeResult
     public static function failed(string $message, array $meta = []): self
     {
         return new self(self::FAILED, message: $message, meta: $meta);
+    }
+
+    /**
+     * The provider took the charge and holds it for review. Not paid yet, not a failure:
+     * the renewal order stays pending until the provider's webhook settles it either way.
+     */
+    public static function pending(string $message, array $meta = []): self
+    {
+        return new self(self::PENDING, message: $message, meta: $meta);
+    }
+
+    public function isPending(): bool
+    {
+        return $this->status === self::PENDING;
     }
 
     public function isPaid(): bool

@@ -1,6 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import PrefetchLink from './components/PrefetchLink.jsx';
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { bootI18n, t } from './i18n.js';
 import { shopName } from './lib/format.js';
 import { jumpToHash, jumpToTop } from './lib/scroll.js';
@@ -8,10 +8,9 @@ import { applySeoHead, applyUtilitySeoIfNeeded } from './lib/seoHead.js';
 import { useStore } from './state/StoreState.jsx';
 import { Icon } from './components/Icons.jsx';
 import ModuleBlocks from './components/ModuleBlocks.jsx';
+import ModuleHead from './components/ModuleHead.jsx';
 import DealBellBanner from './components/DealBellBanner.jsx';
-import ShopAiWidget from './components/ShopAiWidget.jsx';
 import ClassicHeader from './components/ClassicHeader.jsx';
-import MiniCart from './components/MiniCart.jsx';
 import { resolveConfiguredLink } from './lib/links.js';
 import { pickLocalizedText } from './lib/localizedText.js';
 import { useShopSession } from './state/useShopSession.js';
@@ -21,6 +20,12 @@ import { guestLookupEnabled, isCatalogMode } from './lib/commerce.js';
 import CookieConsent, { PixelTags } from './components/CookieConsent.jsx';
 import AgeGate from './components/AgeGate.jsx';
 import api, { csrf } from './api.js';
+import { publishMarketingRoute } from './lib/marketingQuiet.js';
+
+/* Loaded on demand: the assistant only when the shop turned it on, the cart drawer on first open.
+   Keeps both out of the first-load bundle every shopper downloads. */
+const ShopAiWidget = lazy(() => import('./components/ShopAiWidget.jsx'));
+const MiniCart = lazy(() => import('./components/MiniCart.jsx'));
 
 const FOOTER_SOCIAL = [
     { label: 'Facebook', href: 'https://facebook.com', src: '/themes/classic/assets/img/social/facebook.png' },
@@ -41,6 +46,7 @@ export default function Shell() {
     const name = pickLocalizedText(themeSettings.logo_text, locale, '') || shop?.shop?.name || shopName();
     const footerSlots = shop?.modules?.footer || [];
     const headerTop = shop?.modules?.header_top || [];
+    const bodyEnd = shop?.modules?.body_end || [];
     const categories = shop?.categories || [];
     const email = footerShow.email === false ? '' : (shop?.shop?.email || '');
     const phone = footerShow.phone === false ? '' : (shop?.shop?.phone || '');
@@ -60,6 +66,39 @@ export default function Shell() {
         : null;
     const logoUrl = classicAssetUrl(themeSettings.logo_url) || classicDemoLogo();
     const footerColumns = withGuestTracking(buildFooterColumns(customColumns, categories, locale), guestLookupEnabled(shop), locale);
+    const moduleCss = shop?.modules?.assets?.css || [];
+    const moduleJs = shop?.modules?.assets?.js || [];
+    const aiEnabled = !!shop?.ai?.enabled;
+    const [cartMounted, setCartMounted] = useState(false);
+    useEffect(() => {
+        if (store.cartOpen) {
+            setCartMounted(true);
+        }
+    }, [store.cartOpen]);
+
+    useEffect(() => {
+        const doc = window.document;
+        const nodes = [];
+        moduleCss.forEach((href) => {
+            const link = doc.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = href;
+            link.dataset.wentoModuleAsset = '1';
+            doc.head.appendChild(link);
+            nodes.push(link);
+        });
+        moduleJs.forEach((src) => {
+            const script = doc.createElement('script');
+            script.src = src;
+            script.async = false;
+            script.dataset.wentoModuleAsset = '1';
+            doc.body.appendChild(script);
+            nodes.push(script);
+        });
+        return () => {
+            nodes.forEach((el) => el.remove());
+        };
+    }, [JSON.stringify(moduleCss), JSON.stringify(moduleJs)]);
 
     // Scroll to top only on pathname changes (new page), not query-only updates (filters, tabs, pagination).
     useLayoutEffect(() => {
@@ -79,10 +118,19 @@ export default function Shell() {
         applyUtilitySeoIfNeeded(location.pathname);
     }, [location.pathname]);
 
+    // Tell popups (core and extension scripts) whether this page allows marketing: cart, checkout, order and
+    // account pages do not.
+    useLayoutEffect(() => {
+        publishMarketingRoute(location.pathname);
+    }, [location.pathname]);
+
     return (
         <div
             className={`cx-page min-h-screen bg-white${onHome ? ' page-index' : ''}${homeHeroOne ? ' cx-home-hero-1' : ''}`}
         >
+            <a href="#main-content" className="cx-skip-link">
+                {t('storefront.shell.skip_to_content', 'Skip to content')}
+            </a>
             {headerTop.length ? (
                 <div className="bg-[var(--shop-accent-soft)] text-sm">
                     <div className="shop-container py-2">
@@ -93,31 +141,33 @@ export default function Shell() {
 
             <ClassicHeader />
 
-            {store.customer?.impersonating ? (
+            {(store.customer?.impersonation?.active || store.customer?.impersonating) ? (
                 <div className="bg-amber-100 text-amber-950 text-sm">
                     <div className="shop-container py-2 flex flex-wrap items-center justify-between gap-2">
-                        <span>{t('storefront.account.impersonating', 'You are viewing the store as this customer.')}</span>
+                        <span>{store.customer?.impersonation?.banner?.message || t('storefront.account.impersonating', 'You are viewing the store as this customer.')}</span>
                         <button
                             type="button"
-                            className="underline"
+                            className="underline font-medium"
                             onClick={async () => {
                                 await csrf();
                                 await api.post('/account/stop-impersonation');
                                 window.location.href = '/admin/customers';
                             }}
                         >
-                            {t('storefront.account.stop_impersonation', 'Return to admin')}
+                            {store.customer?.impersonation?.banner?.stop_label || t('storefront.account.stop_impersonation', 'Return to admin')}
                         </button>
                     </div>
                 </div>
             ) : null}
 
-            <div className="cx-page-body">
+            <main id="main-content" className="cx-page-body" tabIndex={-1}>
                 <Outlet />
-            </div>
+            </main>
             <DealBellBanner />
-            <ShopAiWidget />
-            {isCatalogMode(shop) ? null : <MiniCart />}
+            <Suspense fallback={null}>
+                {aiEnabled ? <ShopAiWidget /> : null}
+                {!isCatalogMode(shop) && (cartMounted || store.cartOpen) ? <MiniCart /> : null}
+            </Suspense>
             <CookieConsent shop={shop} />
             <AgeGate shop={shop} />
             <PixelTags shop={shop} />
@@ -149,6 +199,8 @@ export default function Shell() {
                     </div>
                 </div>
             </footer>
+            <ModuleHead blocks={shop?.modules?.head || []} />
+            {bodyEnd.length ? <ModuleBlocks slots={bodyEnd} /> : null}
         </div>
     );
 }
@@ -257,7 +309,7 @@ function FooterColumn({ column, name, logoUrl, email, phone, address, about, bus
         return (
             <div className="cx-footer-brand">
                 <Link to="/" className="cx-footer-logo">
-                    <img src={logoUrl} alt={name} />
+                    <img src={logoUrl} alt={name} loading="lazy" decoding="async" />
                 </Link>
                 <p className="cx-footer-about">
                     {about
@@ -299,7 +351,7 @@ function FooterColumn({ column, name, logoUrl, email, phone, address, about, bus
                             rel="noreferrer"
                             aria-label={item.label}
                         >
-                            <img src={webPath(item.src)} alt="" width="25" height="25" />
+                            <img src={webPath(item.src)} alt="" width="25" height="25" loading="lazy" decoding="async" />
                         </a>
                     ))}
                 </div>

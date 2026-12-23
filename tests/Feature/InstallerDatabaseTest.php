@@ -36,7 +36,7 @@ class InstallerDatabaseTest extends TestCase
     {
         $files = collect(File::files(database_path('migrations')))
             ->map(fn ($file) => $file->getFilename())
-            ->filter(fn ($name) => str_ends_with($name, '.php'))
+            ->filter(fn ($name) => str_ends_with($name, '.php') && $name !== 'index.php') // index.php only blocks folder listing
             ->values()
             ->all();
 

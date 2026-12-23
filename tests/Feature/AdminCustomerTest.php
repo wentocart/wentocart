@@ -134,6 +134,7 @@ class AdminCustomerTest extends TestCase
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => $customer->email,
+            'customer_group' => $customer->customer_group,
             'is_enabled' => false,
         ])->assertRedirect();
 
@@ -158,6 +159,7 @@ class AdminCustomerTest extends TestCase
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => $customer->email,
+            'customer_group' => $customer->customer_group,
             'is_enabled' => true,
             'avatar' => UploadedFile::fake()->image('portrait.jpg', 120, 120),
         ])->assertRedirect();
@@ -182,6 +184,7 @@ class AdminCustomerTest extends TestCase
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'email' => $customer->email,
+            'customer_group' => $customer->customer_group,
             'is_enabled' => true,
             'addresses' => json_encode([
                 [

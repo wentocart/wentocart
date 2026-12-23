@@ -32,7 +32,7 @@ final class RouteOpenApiEnricher
                 continue;
             }
 
-            $openPath = '/'.substr($uri, strlen('api/v1'));
+            $openPath = '/'.ltrim(substr($uri, strlen('api/v1')), '/');
             // Convert {param} Laravel style already matches OpenAPI
             $methods = array_values(array_filter(
                 array_map('strtolower', $route->methods()),
@@ -58,7 +58,7 @@ final class RouteOpenApiEnricher
                         '404' => ['description' => 'Not found'],
                         '422' => ['description' => 'Validation error'],
                     ],
-                    'security' => $surface === 'admin'
+                    'security' => $isConsole
                         ? [['integrationBearer' => []]]
                         : [['storefrontKey' => []]],
                     'x-wento-discovered' => true,

@@ -15,8 +15,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
-/**
- */
 class SellerPlansRestController extends Controller
 {
     public function available(): JsonResponse
@@ -187,7 +185,7 @@ class SellerPlansRestController extends Controller
             };
 
             return response()->json([
-                'message' => 'Complete '.$method.' payment to activate this plan.',
+                'message' => 'Pay with '.$method.'. The marketplace activates your plan once it has confirmed the payment.',
                 'data' => array_merge($this->subscriptionRow($sub->load('plan:id,name,code,price')), [
                     'paymentToken' => $token,
                     'paypalToken' => $method === 'paypal' ? $token : null,
@@ -261,23 +259,20 @@ class SellerPlansRestController extends Controller
         if (! $sub) {
             return response()->json(['message' => 'Pending '.$method.' subscription not found.', 'error' => 'not_found'], 404);
         }
-        $result = app(SellerPlanActivationService::class)->activateOrSchedule($sub);
-        $sub->update(['payment_token' => null, 'paypal_token' => null]);
 
+        // The token was handed to the seller by purchase(), so presenting it proves
+        // nothing about payment, and seller plans have no gateway checkout or webhook
+        // yet. A paid plan is therefore never activated here, in any mode (sandbox
+        // included: a live shop with APP_ENV changed to local must not reopen this).
+        // It stays pending until an admin confirms the payment in the gateway
+        // dashboard and approves it under Marketplace → Subscription plans.
         return response()->json([
-            'message' => $result['scheduled']
-                ? ucfirst($method).' payment received. Plan starts when your current plan ends.'
-                : ucfirst($method).' plan activated.',
-            'data' => array_merge(
-                $this->subscriptionRow($sub->fresh()->load('plan:id,name,code,price')),
-                ['productsDisabled' => $result['productsDisabled'], 'scheduled' => $result['scheduled'], 'gateway' => $method]
-            ),
-        ]);
+            'message' => 'Payment could not be verified with '.$method.'. Your plan stays pending until the marketplace confirms the payment.',
+            'error' => 'payment_unverified',
+            'data' => $this->subscriptionRow($sub->load('plan:id,name,code,price')),
+        ], 402);
     }
 
-    /**
-     * @return Seller|JsonResponse
-     */
     private function owner(): Seller|JsonResponse
     {
         $customer = Auth::guard('customer')->user();
@@ -343,5 +338,4 @@ class SellerPlansRestController extends Controller
             'createdAt' => optional($sub->created_at)?->toIso8601String(),
         ];
     }
-
 }

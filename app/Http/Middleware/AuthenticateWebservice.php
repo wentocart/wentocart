@@ -46,9 +46,20 @@ class AuthenticateWebservice
         }
         RateLimiter::hit($limitKey, 60);
 
+        // Security: a key acts with its creator's rights. A disabled or deleted creator
+        // stops the key; a creator who lost a permission stops the matching scope.
+        if ($problem = $key->ownerProblem()) {
+            return $this->deny(403, $problem.' Ask an admin to create a new key.');
+        }
         foreach ($scopes as $scope) {
-            if ($scope !== '' && ! $key->hasScope($scope)) {
+            if ($scope === '') {
+                continue;
+            }
+            if (! in_array($scope, $key->scopes ?? [], true)) {
                 return $this->deny(403, 'This key cannot access that resource.');
+            }
+            if (! $key->hasScope($scope)) {
+                return $this->deny(403, 'The admin who created this key no longer has permission for that resource.');
             }
         }
 

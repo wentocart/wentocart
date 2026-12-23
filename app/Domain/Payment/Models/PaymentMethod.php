@@ -2,15 +2,18 @@
 
 namespace App\Domain\Payment\Models;
 
+use App\Casts\EncryptedSecretsJson;
 use App\Domain\Store\Concerns\ShopAssigned;
 use App\Domain\Store\Models\Store;
 use App\Domain\Store\StoreContext;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 #[Fillable(['code', 'name', 'description', 'driver', 'is_enabled', 'position', 'config', 'rules', 'seller_id'])]
+#[Hidden(['config', 'rules'])]
 class PaymentMethod extends Model
 {
     use ShopAssigned;
@@ -29,7 +32,8 @@ class PaymentMethod extends Model
     {
         return [
             'is_enabled' => 'boolean',
-            'config' => 'array',
+            // Security: gateway secrets in config are encrypted at rest (APP_KEY).
+            'config' => EncryptedSecretsJson::class,
             'rules' => 'array',
         ];
     }

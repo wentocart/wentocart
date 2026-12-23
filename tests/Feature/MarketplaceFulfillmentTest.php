@@ -46,8 +46,8 @@ class MarketplaceFulfillmentTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -112,6 +112,7 @@ class MarketplaceFulfillmentTest extends MarketplaceTestCase
     {
         $this->seed();
         MarketplaceSettings::save(['auto_approve_products' => true]);
+        \App\Domain\Marketplace\MarketplaceFulfilmentCarriers::save(['carriers' => [['code' => 'UPS', 'title' => 'UPS', 'is_enabled' => true]]]);
         [$seller, $owner, $product] = $this->sellerWithProduct('a@example.com', 'shop-a', 'Mug');
 
         $this->postJson('/api/v1/auth/logout');

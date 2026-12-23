@@ -63,6 +63,19 @@
     </script>
     @vite(['resources/css/admin.css', 'resources/js/admin/app.jsx'])
     @inertiaHead
+    @php
+        try {
+            $extensionAdminAssets = \App\Domain\Plugin\Support\ModuleBuses::adminAssets();
+        } catch (\Throwable) {
+            $extensionAdminAssets = ['css' => [], 'js' => []];
+        }
+    @endphp
+    @foreach ($extensionAdminAssets['css'] as $href)
+        <link rel="stylesheet" href="{{ $href }}" nonce="{{ $cspNonce ?? '' }}">
+    @endforeach
+    @foreach ($extensionAdminAssets['js'] as $src)
+        <script src="{{ $src }}" nonce="{{ $cspNonce ?? '' }}" defer></script>
+    @endforeach
     <script nonce="{{ $cspNonce ?? '' }}">
         window.addEventListener('error', function (event) {
             var target = event.target;

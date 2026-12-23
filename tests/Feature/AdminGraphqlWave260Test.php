@@ -72,7 +72,7 @@ class AdminGraphqlWave260Test extends TestCase
         }
         $this->assertGreaterThan(0, $itemB);
 
-        // Alternate cart-line route: /api/v1/store/remove-cart-item
+        // compat path rewrite: /api/v1/store/* → /api/v1/store/*
         $rmOne = $this->withHeaders($headers)->postJson('/api/v1/store/remove-cart-item', [
             'cartItemId' => $itemA,
         ]);

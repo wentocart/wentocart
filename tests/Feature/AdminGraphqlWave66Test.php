@@ -20,7 +20,7 @@ class AdminGraphqlWave66Test extends TestCase
 
         $locale = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation {
-                createAdminSettingsLocale(code: "fr", name: "Wave66 French", direction: "ltr", status: 1) {
+                createAdminSettingsLocale(code: "de", name: "Wave66 German", direction: "ltr", status: 1) {
                     id code name status direction
                 }
             }',
@@ -28,16 +28,16 @@ class AdminGraphqlWave66Test extends TestCase
         $locale->assertOk();
         $this->assertArrayNotHasKey('errors', $locale->json() ?? [], json_encode($locale->json()));
         $localeId = (string) $locale->json('data.createAdminSettingsLocale.id');
-        $this->assertSame('fr', (string) $locale->json('data.createAdminSettingsLocale.code'));
+        $this->assertSame('de', (string) $locale->json('data.createAdminSettingsLocale.code'));
 
         $localeUpdate = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation ($id: ID!) {
-                updateAdminSettingsLocale(id: $id, name: "Wave66 Français") { id name }
+                updateAdminSettingsLocale(id: $id, name: "Wave66 Deutsch") { id name }
             }',
             'variables' => ['id' => $localeId],
         ]);
         $localeUpdate->assertOk();
-        $this->assertSame('Wave66 Français', (string) $localeUpdate->json('data.updateAdminSettingsLocale.name'));
+        $this->assertSame('Wave66 Deutsch', (string) $localeUpdate->json('data.updateAdminSettingsLocale.name'));
 
         $currency = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation {

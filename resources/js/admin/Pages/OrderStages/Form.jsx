@@ -14,6 +14,7 @@ import {
     ui,
     t,
 } from '../../ui';
+import { confirmDialog, notify } from '../../ui';
 
 export default function Form({
     stage,
@@ -69,12 +70,12 @@ export default function Form({
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
+                            onClick={async () => {
                                 if (stage.is_system) {
-                                    window.alert(t('admin.order_stages.system_cannot_delete', 'System stages cannot be deleted. Disable them instead.'));
+                                    notify('warning', t('admin.order_stages.system_cannot_delete', 'System stages cannot be deleted. Disable them instead.'));
                                     return;
                                 }
-                                if (window.confirm(t('admin.order_stages.delete_this_status', 'Delete this order status?'))) {
+                                if (await confirmDialog(t('admin.order_stages.delete_this_status', 'Delete this order status?'))) {
                                     router.delete(`/admin/order-stages/${stage.id}`);
                                 }
                             }}

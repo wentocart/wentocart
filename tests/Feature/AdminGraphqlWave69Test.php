@@ -101,8 +101,8 @@ class AdminGraphqlWave69Test extends TestCase
                 createAdminMarketingSitemap(
                     fileName: "wave69-sitemap.xml"
                     path: "/sitemap/"
-                    channels: $ch
-                ) { id fileName path channels generatedAt }
+                    stores: $ch
+                ) { id fileName path stores generatedAt }
             }',
             'variables' => ['ch' => [(string) $store->id]],
         ]);

@@ -65,7 +65,7 @@ class AdminGraphqlWave62Test extends TestCase
         $this->assertTrue((bool) $sync->json('data.createAdminSettingsExchangeRateUpdateRates.ok'));
         $this->assertGreaterThan(0, (int) $sync->json('data.createAdminSettingsExchangeRateUpdateRates.updated'));
 
-        $channels = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
+        $stores = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'query {
                 adminSettingsStores(limit: 10) { id code name theme hostname status }
                 adminSettingsStore(code: "default") { id code theme is_default }
@@ -80,7 +80,7 @@ class AdminGraphqlWave62Test extends TestCase
 
         $themes = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'query {
-                adminAppearanceThemes { code displayName active status channels { id code } }
+                adminAppearanceThemes { code displayName active status stores { id code } }
                 adminAppearanceTheme(code: "classic") { code active }
                 adminAppearanceThemeImpact(code: "classic", storeIds: ["'.$storeId.'"]) {
                     code would_switch { id } already_active { id } message

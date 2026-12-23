@@ -36,7 +36,7 @@ class AdminGraphqlWave219Test extends TestCase
         $created->assertCreated();
         $wid = (int) $created->json('id');
         $this->assertGreaterThan(0, $wid);
-        $this->assertStringContainsString('/shop/products/'.$product->id, (string) $created->json('product'));
+        $this->assertStringContainsString('/api/v1/store/products/'.$product->id, (string) $created->json('product'));
 
         $this->actingAs($customer, 'customer')
             ->postJson('/api/v1/store/wishlists', ['productId' => $product->id])
@@ -90,7 +90,7 @@ class AdminGraphqlWave219Test extends TestCase
         $this->assertSame(0, DB::table('wishlists')->where('customer_id', $customer->id)->count());
 
         $this->actingAs($customer, 'customer')
-            ->deleteJson('/api/v1/store/compare-items')
+            ->deleteJson('/api/v1/store/compare-items/all')
             ->assertOk();
     }
 }

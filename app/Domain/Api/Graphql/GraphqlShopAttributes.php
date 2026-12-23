@@ -362,12 +362,12 @@ final class GraphqlShopAttributes
             ],
             'options' => [
                 'edges' => array_map(fn (array $opt) => [
-                    'cursor' => base64_encode('opt:'.$opt['_id']),
+                    'cursor' => base64_encode('opt:'.$opt['id']),
                     'node' => $opt,
                 ], $options),
                 'pageInfo' => [
                     'hasNextPage' => false,
-                    'endCursor' => $options !== [] ? base64_encode('opt:'.$options[array_key_last($options)]['_id']) : null,
+                    'endCursor' => $options !== [] ? base64_encode('opt:'.$options[array_key_last($options)]['id']) : null,
                 ],
                 'totalCount' => count($options),
             ],

@@ -36,6 +36,10 @@ class ModuleMail
         }
 
         $template = EmailTemplate::query()->where('code', $code)->where('is_enabled', true)->first();
+        // This app's own template, not yet in this store (another store, or added after install): create it.
+        if (! $template && ! EmailTemplate::query()->where('code', $code)->exists() && ExtensionLifecycle::ensureMailTemplate($this->manifest, $code)) {
+            $template = EmailTemplate::query()->where('code', $code)->where('is_enabled', true)->first();
+        }
         if (! $template) {
             throw ValidationException::withMessages([
                 'code' => 'Email template "'.$code.'" was not found or is disabled. Create it under Configure → Email.',

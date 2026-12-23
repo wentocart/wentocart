@@ -17,6 +17,7 @@ const variants = {
     success: ui.btnSuccess,
     neutral: ui.btnNeutral,
     dangerSoft: ui.btnDangerSoft,
+    dangerSolid: ui.btnDangerSolid,
     login: ui.btnLogin,
 };
 

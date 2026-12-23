@@ -51,7 +51,7 @@ class WebMcpTest extends TestCase
         $product = Product::query()->where('is_enabled', true)->first();
         $this->assertNotNull($product);
 
-        $location = (string) $this->get('/webmcp/wishlist/add?query='.rawurlencode((string) $product->sku))
+        $location = (string) $this->post('/webmcp/wishlist/add', ['query' => (string) $product->sku])
             ->assertRedirect()
             ->headers->get('Location');
         $this->assertStringContainsString('/login', $location);
@@ -65,7 +65,7 @@ class WebMcpTest extends TestCase
         $this->assertNotNull($product);
 
         $this->actingAs($customer, 'customer')
-            ->get('/webmcp/wishlist/add?query='.rawurlencode((string) $product->sku))
+            ->post('/webmcp/wishlist/add', ['query' => (string) $product->sku])
             ->assertRedirect();
 
         $this->assertTrue($customer->fresh()->wishlist()->where('product_id', $product->id)->exists());

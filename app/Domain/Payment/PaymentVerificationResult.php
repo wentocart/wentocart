@@ -13,7 +13,32 @@ class PaymentVerificationResult
         public readonly ?string $message = null,
         public readonly float $amount = 0.0,
         public readonly string $currency = '',
+        public readonly bool $authorizedOnly = false,
     ) {}
+
+    /**
+     * The money is held (authorized) but not captured yet. The order is created with
+     * payment_status 'authorized'; paid side effects (paid email, gift cards, subscriptions,
+     * seller payout) run only when the merchant captures it.
+     */
+    public static function authorized(
+        string $providerReference,
+        array $paymentProof = [],
+        array $meta = [],
+        float $amount = 0.0,
+        string $currency = '',
+    ): self {
+        return new self(
+            verified: true,
+            status: PaymentCheckoutStatus::Paid,
+            providerReference: $providerReference,
+            paymentProof: $paymentProof,
+            meta: $meta,
+            amount: $amount,
+            currency: $currency,
+            authorizedOnly: true,
+        );
+    }
 
     public static function paid(
         string $providerReference,
@@ -67,6 +92,7 @@ class PaymentVerificationResult
             'message' => $this->message,
             'amount' => $this->amount > 0 ? $this->amount : null,
             'currency' => $this->currency !== '' ? $this->currency : null,
+            'authorized_only' => $this->authorizedOnly ?: null,
         ], fn ($v) => $v !== null);
     }
 }

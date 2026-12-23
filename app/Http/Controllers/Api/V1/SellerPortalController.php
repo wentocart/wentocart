@@ -17,6 +17,7 @@ use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerPaymentMethod;
 use App\Domain\Marketplace\Services\SellerCatalogService;
 use App\Domain\Marketplace\Services\SellerProductCatalogService;
+use App\Domain\Marketplace\SellerCustomerPrivacy;
 use App\Domain\Marketplace\Services\SellerOrderDocument;
 use App\Domain\Marketplace\Services\SellerProductListService;
 use App\Domain\Security\CsvSafe;
@@ -93,7 +94,9 @@ class SellerPortalController extends Controller
                 'steppedFormNavigation' => MarketplaceSettings::steppedFormNavigation(),
                 'showProgressBar' => MarketplaceSettings::showProgressBar(),
             ],
-            'recent_orders' => $seller->orders,
+            'recent_orders' => $seller->orders
+                ->map(fn ($order) => SellerCustomerPrivacy::presentOrder($order))
+                ->values(),
         ]);
     }
 
@@ -289,6 +292,7 @@ class SellerPortalController extends Controller
                 $query->whereNull('seller_id')->orWhere('seller_id', 0);
             })
             ->where('is_enabled', true)
+            ->where('type', '!=', 'gift_card')
             ->where(function ($query) use ($q, $locale) {
                 $query->where('sku', 'like', '%'.$q.'%')
                     ->orWhereHas('translations', function ($t) use ($q, $locale) {
@@ -342,7 +346,7 @@ class SellerPortalController extends Controller
             'is_draft' => ['nullable', 'boolean'],
         ]);
         $product = Product::query()->find((int) $data['product_id']);
-        if (! $product) {
+        if (! $product || ! $this->isPlatformCatalogProduct($product)) {
             return response()->json(['message' => 'Product not found.', 'error' => 'not_found'], 404);
         }
         if (\App\Domain\Marketplace\Models\SellerProduct::query()
@@ -463,7 +467,7 @@ class SellerPortalController extends Controller
 
         foreach (array_values(array_unique(array_map('intval', $data['product_ids']))) as $pid) {
             $product = Product::query()->find($pid);
-            if (! $product) {
+            if (! $product || ! $this->isPlatformCatalogProduct($product)) {
                 $skipped++;
                 $errors[] = ['productId' => $pid, 'error' => 'not_found'];
                 continue;
@@ -555,6 +559,7 @@ class SellerPortalController extends Controller
             $files,
             ($coverIndex === null || $coverIndex === '') ? null : (int) $coverIndex,
         );
+        $this->sellers->resubmitAfterMediaChange($seller, $product);
 
         return response()->json([
             'product' => $this->productCatalog->present($seller, $product->fresh()),
@@ -566,6 +571,7 @@ class SellerPortalController extends Controller
         $seller = $this->seller($request);
         $this->ownedProduct($seller, $product);
         $this->productCatalog->deleteImage($seller, $product, $image);
+        $this->sellers->resubmitAfterMediaChange($seller, $product);
 
         return response()->json([
             'product' => $this->productCatalog->present($seller, $product->fresh()),
@@ -590,6 +596,7 @@ class SellerPortalController extends Controller
                 $this->productCatalog->setCoverImage($seller, $product, $cover);
             }
         }
+        $this->sellers->resubmitAfterMediaChange($seller, $product);
 
         return response()->json([
             'product' => $this->productCatalog->present($seller, $product->fresh()),
@@ -681,7 +688,8 @@ class SellerPortalController extends Controller
             $sort = 'id';
         }
         if ($sort === 'customer') {
-            $sort = 'customer_email';
+            // Security: sorting by a hidden column would still reveal the shoppers' email order.
+            $sort = SellerCustomerPrivacy::visible() ? 'customer_email' : 'id';
         }
         $dir = strtolower((string) $request->input('dir', 'desc')) === 'asc' ? 'asc' : 'desc';
 
@@ -694,7 +702,9 @@ class SellerPortalController extends Controller
             'cancelled' => $seller->orders()->where('status', 'cancelled')->count(),
         ];
 
-        $query = $seller->orders()->with(['items', 'shipments', 'order.paymentMethod:id,name']);
+        // Security: only the parent order's payment method is needed here; never the whole
+        // parent row (payment_details, addresses, other sellers' totals).
+        $query = $seller->orders()->with(['items', 'shipments', 'order:id,number,status,payment_method_id', 'order.paymentMethod:id,name']);
 
         if ($statusTab !== '' && $statusTab !== 'all') {
             $query->where('status', $statusTab);
@@ -702,7 +712,7 @@ class SellerPortalController extends Controller
         if ($number !== '') {
             $query->where('number', 'like', '%'.$number.'%');
         }
-        if ($customer !== '') {
+        if ($customer !== '' && SellerCustomerPrivacy::visible()) {
             $query->where('customer_email', 'like', '%'.$customer.'%');
         }
         if ($paymentStatus !== '') {
@@ -730,7 +740,8 @@ class SellerPortalController extends Controller
         $query->orderBy($sort, $dir);
 
         return response()->json([
-            'orders' => $query->paginate(20)->withQueryString(),
+            'orders' => $query->paginate(20)->withQueryString()
+                ->through(fn ($order) => SellerCustomerPrivacy::presentOrder($order)),
             'counts' => $counts,
         ]);
     }
@@ -772,11 +783,12 @@ class SellerPortalController extends Controller
         $fulfillment = app(\App\Domain\Marketplace\Services\SellerFulfillmentService::class);
         $returns = app(\App\Domain\Marketplace\Services\SellerReturnService::class);
 
-        $orderPayload = $row->toArray();
         $shippingAddress = $row->order?->shipping_address;
-        if (! MarketplaceSettings::canViewCustomers()) {
-            $orderPayload['customer_email'] = $this->maskEmail((string) ($row->customer_email ?? ''));
-            $orderPayload['customer_name'] = $this->maskName((string) ($row->customer_name ?? ''));
+        // Security: scrub the seller order's own address columns and the nested parent order too.
+        $orderPayload = SellerCustomerPrivacy::presentOrder($row);
+        if (! SellerCustomerPrivacy::visible()) {
+            $orderPayload['customer_email'] = SellerCustomerPrivacy::maskEmail((string) ($row->customer_email ?? ''));
+            $orderPayload['customer_name'] = SellerCustomerPrivacy::maskName((string) ($row->customer_name ?? ''));
             $shippingAddress = null;
         }
 
@@ -808,7 +820,7 @@ class SellerPortalController extends Controller
         }
 
         return response()->json([
-            'order' => $this->sellers->updateSellerOrderStatus($seller, $row, $data['status']),
+            'order' => SellerCustomerPrivacy::presentOrder($this->sellers->updateSellerOrderStatus($seller, $row, $data['status'])),
         ]);
     }
 
@@ -828,7 +840,7 @@ class SellerPortalController extends Controller
         $returns = app(\App\Domain\Marketplace\Services\SellerReturnService::class);
 
         return response()->json([
-            'order' => $returns->cancelItems($seller, $row, $data['items']),
+            'order' => SellerCustomerPrivacy::presentOrder($returns->cancelItems($seller, $row, $data['items'])),
         ]);
     }
 
@@ -985,7 +997,7 @@ class SellerPortalController extends Controller
 
         return response()->json([
             'shipment' => $fulfillment->presentShipment($shipment),
-            'order' => $seller->orders()->with(['items', 'shipments.items'])->whereKey($order)->first(),
+            'order' => SellerCustomerPrivacy::presentOrder($seller->orders()->with(['items', 'shipments.items'])->whereKey($order)->firstOrFail()),
         ], 201);
     }
 
@@ -1228,6 +1240,8 @@ class SellerPortalController extends Controller
                 'commission_rule_id' => $row->commission_rule_id,
                 'commission_total' => (float) $row->commission_total,
                 'earning_total' => (float) $row->earning_total,
+                // Commission, earnings and ledger are in this currency (the shop default).
+                'earning_currency_code' => $row->earning_currency_code ?: $row->currency_code,
                 'grand_total' => (float) $row->grand_total,
                 'commissionable_gross' => $row->commissionableGross(),
             ],
@@ -1397,7 +1411,9 @@ class SellerPortalController extends Controller
         $rows = $seller->orders()->orderByDesc('id')->get();
 
         return $this->csv('seller-orders.csv', ['id', 'number', 'email', 'status', 'total', 'earning'], $rows->map(fn ($row) => [
-            $row->id, $row->number, $row->customer_email, $row->status, $row->grand_total, $row->earning_total,
+            $row->id, $row->number,
+            SellerCustomerPrivacy::visible() ? $row->customer_email : SellerCustomerPrivacy::maskEmail((string) $row->customer_email),
+            $row->status, $row->grand_total, $row->earning_total,
         ]));
     }
 
@@ -2868,6 +2884,20 @@ class SellerPortalController extends Controller
         return $seller;
     }
 
+    /**
+     * Catalog offers may only target platform-owned catalog products (the same
+     * set searchCatalogProducts lists), never a product another seller owns.
+     */
+    protected function isPlatformCatalogProduct(Product $product): bool
+    {
+        // Security: store gift cards are not offered by sellers (see SellerProductCatalogService::selectableTypes()).
+        if ((string) $product->type === 'gift_card') {
+            return false;
+        }
+
+        return $product->seller_id === null || (int) $product->seller_id === 0;
+    }
+
     protected function ownedProduct(Seller $seller, Product $product): void
     {
         if ((int) $product->seller_id !== (int) $seller->id) {
@@ -2946,6 +2976,11 @@ class SellerPortalController extends Controller
     /** @return array<string, mixed> */
     protected function discountData(Request $request): array
     {
+        // Security: a percent deal above 100 would discount more than the seller's lines.
+        $request->validate([
+            'value' => [Rule::when($request->input('action') === 'percent', ['max:100'])],
+        ]);
+
         return $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'code' => ['nullable', 'string', 'max:40'],
@@ -3009,25 +3044,5 @@ class SellerPortalController extends Controller
         $data['translations'] = array_values($rows);
 
         return $data;
-    }
-
-    protected function maskEmail(string $email): string
-    {
-        if ($email === '' || ! str_contains($email, '@')) {
-            return '***';
-        }
-        [$user, $domain] = explode('@', $email, 2);
-
-        return substr($user, 0, 1).'***@'.$domain;
-    }
-
-    protected function maskName(string $name): string
-    {
-        $name = trim($name);
-        if ($name === '') {
-            return '***';
-        }
-
-        return substr($name, 0, 1).str_repeat('*', max(2, mb_strlen($name) - 1));
     }
 }

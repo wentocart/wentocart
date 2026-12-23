@@ -131,13 +131,48 @@ class RemainingMustGapsTest extends TestCase
         $admin = Admin::query()->firstOrFail();
         $customer = Customer::factory()->create();
 
-        $this->actingAs($admin, 'admin')
+        // The admin gets a single-use link; nobody is signed in on the admin session.
+        $location = (string) $this->actingAs($admin, 'admin')
             ->post('/admin/customers/'.$customer->id.'/impersonate')
-            ->assertRedirect('/');
+            ->assertRedirect()
+            ->headers->get('Location');
+        $this->assertMatchesRegularExpression('#/impersonate/[A-Za-z0-9]{64}$#', $location);
+        $this->assertGuest('customer');
+        $path = (string) parse_url($location, PHP_URL_PATH);
+
+        // Inertia gets a full-page location instead of an XHR redirect.
+        $this->actingAs($admin, 'admin')
+            ->post('/admin/customers/'.$customer->id.'/impersonate', [], ['X-Inertia' => 'true'])
+            ->assertStatus(409)
+            ->assertHeader('X-Inertia-Location');
+
+        // The storefront opens it on its own session.
+        $opened = $this->get($path)->assertRedirect('/');
         $this->assertAuthenticatedAs($customer, 'customer');
+        $this->assertDatabaseHas('admin_impersonations', ['admin_id' => $admin->id, 'customer_id' => $customer->id, 'ended_at' => null]);
+
+        // Next storefront request with that session cookie, as a browser sends it.
+        $cookieName = session()->getName();
+        $cookie = $opened->getCookie($cookieName);
+        $this->assertNotNull($cookie);
+        // A new browser request: fresh session and guards, only the cookie carries over.
+        $this->flushSession();
+        auth()->forgetGuards();
+        $this->withCredentials()->withCookie($cookieName, $cookie->getValue());
         $this->getJson('/api/v1/auth/me')->assertJsonPath('customer.impersonating', true);
 
-        $this->actingAs($customer, 'customer')->postJson('/api/v1/account/stop-impersonation')->assertOk();
+        $this->postJson('/api/v1/account/stop-impersonation')->assertOk();
+        $this->assertGuest('customer');
+
+        // Single use: the same link does nothing the second time, and made-up links are refused.
+        $this->get($path)->assertForbidden();
+        $this->assertGuest('customer');
+        $this->get('/impersonate/'.str_repeat('a', 64))->assertForbidden();
+
+        // A disabled admin's link is refused when it is opened.
+        $location = (string) $this->actingAs($admin, 'admin')->post('/admin/customers/'.$customer->id.'/impersonate')->headers->get('Location');
+        $admin->forceFill(['is_enabled' => false])->save();
+        $this->get((string) parse_url($location, PHP_URL_PATH))->assertForbidden();
         $this->assertGuest('customer');
     }
 
@@ -161,6 +196,7 @@ class RemainingMustGapsTest extends TestCase
         $itemId = (int) $this->actingAs($customer, 'customer')->getJson('/api/v1/account/orders/'.$number)->json('order.items.0.id');
         $this->actingAs($customer, 'customer')->postJson('/api/v1/account/orders/'.$number.'/returns', [
             'items' => [['order_item_id' => $itemId, 'qty' => 1]],
+            'reason' => 'Wrong size', // returns require a reason by default
         ])->assertCreated();
 
         $row = ShopReturn::query()->latest('id')->firstOrFail();
@@ -282,9 +318,6 @@ class RemainingMustGapsTest extends TestCase
 
     public function test_local_catalog_installs_stripe_from_extensions_home(): void
     {
-        if (! is_dir(base_path('extensions/weblytic/wtsstripe'))) {
-            $this->markTestSkipped('Stripe is installed from the marketplace, not this source tree.');
-        }
         $this->seed();
         PluginKernel::reset();
         $admin = Admin::query()->firstOrFail();
@@ -389,9 +422,6 @@ class RemainingMustGapsTest extends TestCase
 
     public function test_weblytic_wtsstripe_is_installable_from_local_catalog(): void
     {
-        if (! is_dir(base_path('extensions/weblytic/wtsstripe'))) {
-            $this->markTestSkipped('Stripe is installed from the marketplace, not this source tree.');
-        }
         $this->seed();
         $catalog = collect(app(\App\Domain\Plugin\LocalExtensionCatalog::class)->available());
         $row = $catalog->firstWhere('id', 'weblytic/wtsstripe');

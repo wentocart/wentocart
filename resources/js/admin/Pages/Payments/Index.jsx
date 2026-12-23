@@ -9,7 +9,7 @@ import {
     Button,
     ColumnFilter,
     ColumnRangeFilter,
-    EmptyState,
+    GetStartedState,
     FilterReset,
     Icon,
     ListFooter,
@@ -51,7 +51,7 @@ function cleanQuery(payload) {
     return next;
 }
 
-export default function Index({ methods, counts = {}, filters = {} }) {
+export default function Index({ methods, counts = {}, filters = {}, getPaid = [], applePayDomainFile = null }) {
     const rows = methods.data || [];
     const [bulkBusy, setBulkBusy] = useState(false);
 
@@ -151,6 +151,9 @@ export default function Index({ methods, counts = {}, filters = {} }) {
                 )}
             />
 
+            <GetPaidCards items={getPaid} t={t} />
+            <ApplePayDomainFile info={applePayDomainFile} t={t} />
+
             <KpiCards items={kpis} />
 
             <ListPanel
@@ -242,7 +245,27 @@ export default function Index({ methods, counts = {}, filters = {} }) {
                     </THead>
                     <tbody>
                         {rows.length === 0 ? (
-                            <EmptyState colSpan={8}>{t('admin.payments.no_payment_methods_yet', 'No payment methods yet.')}</EmptyState>
+                            <GetStartedState
+                                colSpan={8}
+                                query={query}
+                                clearHref="/admin/payments"
+                                icon="card"
+                                noResults={t('admin.payments.no_payment_methods_match', 'No payment methods match these filters.')}
+                                title={t('admin.payments.empty_title', 'Choose how customers pay')}
+                                text={t('admin.payments.empty_text', 'Checkout needs at least one payment method. Connect Stripe or PayPal to take cards online, or add an offline method such as bank transfer.')}
+                                actions={(
+                                    <>
+                                        {(getPaid || []).map((item) => (
+                                            <Button key={item.id} href={item.settings_url} icon="settings">
+                                                {t('admin.payments.empty_setup_provider', 'Set up {provider}', { provider: item.label })}
+                                            </Button>
+                                        ))}
+                                        <Button variant="secondary" icon="plus" href="/admin/payments/create">
+                                            {t('admin.payments.add_payment_method', 'Add payment method')}
+                                        </Button>
+                                    </>
+                                )}
+                            />
                         ) : rows.map((method) => {
                             const canEdit = method.actions?.edit !== false;
                             const canDelete = method.actions?.delete !== false;
@@ -315,3 +338,105 @@ export default function Index({ methods, counts = {}, filters = {} }) {
         </Layout>
     );
 }
+
+/** Stripe and PayPal come with every shop; prompt until each one has keys and is switched on. */
+function ApplePayDomainFile({ info, t }) {
+    const [open, setOpen] = useState(false);
+    const [content, setContent] = useState('');
+    const [saving, setSaving] = useState(false);
+    if (!info) {
+        return null;
+    }
+    const save = (value) => {
+        setSaving(true);
+        router.post('/admin/payments/apple-pay-domain-file', { content: value }, {
+            preserveScroll: true,
+            onFinish: () => setSaving(false),
+            onSuccess: () => { setContent(''); setOpen(false); },
+        });
+    };
+
+    return (
+        <div className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setOpen(!open)}>
+                <span className="text-sm font-medium text-slate-800">
+                    {t('admin.payments.apple_pay_file_title', 'Apple Pay domain file')}
+                    <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${info.saved ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                        {info.saved ? t('admin.payments.apple_pay_file_saved', 'Saved') : t('admin.payments.apple_pay_file_none', 'Not needed unless asked')}
+                    </span>
+                </span>
+                <span className="text-xs text-slate-500">{open ? t('admin.payments.apple_pay_file_hide', 'Hide') : t('admin.payments.apple_pay_file_show', 'Show')}</span>
+            </button>
+            {open && (
+                <div className="mt-3 space-y-2">
+                    <p className="text-sm text-slate-600">
+                        {t('admin.payments.apple_pay_file_help', 'Only if your payment provider asks for it: paste the contents of the apple-developer-merchantid-domain-association file. The shop then serves it at this address. It works when the shop runs at the root of its domain.')}
+                    </p>
+                    <code className="block break-all rounded bg-slate-50 px-2 py-1 text-xs text-slate-700">{info.url}</code>
+                    <textarea
+                        className="h-28 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs"
+                        value={content}
+                        onChange={(e) => setContent(e.target.value)}
+                        placeholder={t('admin.payments.apple_pay_file_placeholder', 'Paste the file contents here')}
+                    />
+                    <div className="flex gap-2">
+                        <button type="button" disabled={saving || content.trim() === ''} onClick={() => save(content)} className="rounded-lg bg-violet-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+                            {t('admin.payments.apple_pay_file_save', 'Save file')}
+                        </button>
+                        {info.saved && (
+                            <button type="button" disabled={saving} onClick={() => save('')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700">
+                                {t('admin.payments.apple_pay_file_remove', 'Remove saved file')}
+                            </button>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function getPaidBlurb(item, t) {
+    if (item.id === 'weblytic/wtsstripe') {
+        return t('admin.payments.get_paid_blurb_stripe', 'Cards, Apple Pay, Google Pay, Link, subscriptions and refunds.');
+    }
+    if (item.id === 'weblytic/wtspaypal') {
+        return t('admin.payments.get_paid_blurb_paypal', 'PayPal, Pay Later, Venmo, cards, subscriptions and refunds.');
+    }
+    return item.blurb;
+}
+
+function GetPaidCards({ items, t }) {
+    const pending = (items || []).filter((item) => !item.ready);
+    if (pending.length === 0) {
+        return null;
+    }
+
+    return (
+        <section className="mb-5 rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5">
+            <div className="mb-3">
+                <h2 className="text-base font-semibold text-slate-900">
+                    {t('admin.payments.get_paid_title', 'Start taking online payments')}
+                </h2>
+                <p className="mt-0.5 text-sm text-slate-600">
+                    {t('admin.payments.get_paid_text', 'Stripe and PayPal are already installed. Add your keys and they appear at checkout.')}
+                </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+                {pending.map((item) => (
+                    <div key={item.id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+                        <div className="min-w-0">
+                            <div className="font-semibold text-slate-900">{item.label}</div>
+                            <div className="truncate text-sm text-slate-500">{getPaidBlurb(item, t)}</div>
+                        </div>
+                        <div className="shrink-0 whitespace-nowrap">
+                            <Button href={item.settings_url} icon="settings">
+                                {t('admin.payments.get_paid_setup', 'Set up')}
+                            </Button>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
+}
+

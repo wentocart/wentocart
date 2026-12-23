@@ -2,7 +2,9 @@
 
 namespace App\Domain\Ops\Models;
 
+use App\Domain\Ops\WebhookCatalog;
 use App\Domain\Store\Concerns\ShopOwned;
+use App\Models\Admin;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -71,9 +73,64 @@ class WebserviceKey extends Model
         return $row;
     }
 
+    /**
+     * Whether the key may use this scope now: the scope is on the key and, for keys with
+     * a recorded creator, that admin is still enabled and still holds the permission
+     * the scope stands for (WebhookCatalog::scopePermissions()).
+     */
     public function hasScope(string $scope): bool
     {
-        return in_array($scope, $this->scopes ?? [], true);
+        if (! in_array($scope, $this->scopes ?? [], true)) {
+            return false;
+        }
+        if ($this->isLegacyOwnerless()) {
+            return true;
+        }
+
+        return WebhookCatalog::adminMayUseScope($this->creatorAdmin(), $scope);
+    }
+
+    /**
+     * Security: keys made before creators were checked have no created_by. They keep
+     * working so live integrations do not break silently; the admin key list flags them
+     * and a super admin (or an admin holding every scope) can take ownership.
+     */
+    public function isLegacyOwnerless(): bool
+    {
+        return $this->created_by === null;
+    }
+
+    /** Why the key's creator can no longer vouch for it, or null when fine. */
+    public function ownerProblem(): ?string
+    {
+        if ($this->isLegacyOwnerless()) {
+            return null;
+        }
+        $admin = $this->creatorAdmin();
+        if (! $admin instanceof Admin) {
+            return 'The admin who created this key no longer exists.';
+        }
+        if (! $admin->is_enabled) {
+            return 'The admin who created this key is disabled.';
+        }
+
+        return null;
+    }
+
+    private ?Admin $creatorCache = null;
+
+    private bool $creatorLoaded = false;
+
+    public function creatorAdmin(): ?Admin
+    {
+        if (! $this->creatorLoaded) {
+            $this->creatorCache = $this->created_by
+                ? Admin::query()->with(['roles.permissions', 'profile.permissions'])->find($this->created_by)
+                : null;
+            $this->creatorLoaded = true;
+        }
+
+        return $this->creatorCache;
     }
 
     public function allowsIp(?string $ip): bool

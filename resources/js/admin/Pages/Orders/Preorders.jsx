@@ -26,7 +26,7 @@ import {
 
 function pageTabs() {
     return [
-        { key: 'all', label: t('admin.orders.all_orders', 'All Orders'), href: '/admin/orders' },
+        { key: 'all', label: t('admin.orders.all_orders', 'All orders'), href: '/admin/orders' },
         { key: 'pending', label: t('admin.orders.pending', 'Pending'), href: '/admin/orders?status=pending' },
         { key: 'processing', label: t('admin.orders.processing', 'Processing'), href: '/admin/orders?status=processing' },
         { key: 'shipped', label: t('admin.orders.shipped', 'Shipped'), href: '/admin/orders?status=shipped' },
@@ -54,10 +54,10 @@ function paymentStatusTone(status) {
 function paymentStatusLabel(status) {
     const map = {
         paid: t('admin.orders.paid', 'Paid'),
-        fully_paid: t('admin.orders.fully_paid', 'Fully Paid'),
+        fully_paid: t('admin.orders.fully_paid', 'Fully paid'),
         pending: t('admin.orders.pending', 'Pending'),
-        partial: t('admin.orders.partially_paid', 'Partially Paid'),
-        partially_paid: t('admin.orders.partially_paid', 'Partially Paid'),
+        partial: t('admin.orders.partially_paid', 'Partially paid'),
+        partially_paid: t('admin.orders.partially_paid', 'Partially paid'),
         failed: t('admin.orders.failed', 'Failed'),
         refunded: t('admin.orders.refunded', 'Refunded'),
         cancelled: t('admin.orders.cancelled', 'Cancelled'),
@@ -68,7 +68,7 @@ function paymentStatusLabel(status) {
 function paymentStatusOptions() {
     return [
         { value: 'paid', label: t('admin.orders.paid', 'Paid') },
-        { value: 'partial', label: t('admin.orders.partially_paid', 'Partially Paid') },
+        { value: 'partial', label: t('admin.orders.partially_paid', 'Partially paid') },
         { value: 'pending', label: t('admin.orders.pending', 'Pending') },
         { value: 'failed', label: t('admin.orders.failed', 'Failed') },
         { value: 'refunded', label: t('admin.orders.refunded', 'Refunded') },
@@ -164,7 +164,7 @@ export default function Preorders({ preorders, filters = {} }) {
                 ]}
                 actions={(
                     <div className={ui.toolbar}>
-                        <Button variant="secondary" href="/admin/orders">{t('admin.orders.all_orders', 'All Orders')}</Button>
+                        <Button variant="secondary" href="/admin/orders">{t('admin.orders.all_orders', 'All orders')}</Button>
                     </div>
                 )}
             />
@@ -191,10 +191,10 @@ export default function Preorders({ preorders, filters = {} }) {
                             <SortHeader column="customer" label={t('admin.orders.customer', 'Customer')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <SortHeader column="product" label={t('admin.orders.product', 'Product')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <SortHeader col="center" column="qty" label={t('admin.orders.quantity', 'Quantity')} sort={query.sort} dir={query.dir} onSort={sortBy} />
-                            <SortHeader column="total" label={t('admin.orders.total_amount', 'Total Amount')} sort={query.sort} dir={query.dir} onSort={sortBy} />
+                            <SortHeader column="total" label={t('admin.orders.total_amount', 'Total amount')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <Th>{t('admin.orders.paid', 'Paid')}</Th>
                             <Th>{t('admin.orders.preorder_remaining', 'Remaining')}</Th>
-                            <SortHeader column="payment_status" label={t('admin.orders.payment_status', 'Payment Status')} sort={query.sort} dir={query.dir} onSort={sortBy} />
+                            <SortHeader column="payment_status" label={t('admin.orders.payment_status', 'Payment status')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <SortHeader column="preorder_status" label={t('admin.orders.preorder_status', 'Pre-order Status')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <SortHeader column="created_at" label={t('admin.orders.date', 'Date')} sort={query.sort} dir={query.dir} onSort={sortBy} />
                             <Th actions>{t('admin.common.action', 'Action')}</Th>
@@ -329,7 +329,7 @@ export default function Preorders({ preorders, filters = {} }) {
                                     <Td actions>
                                         <RowActions
                                             viewHref={`/admin/orders/${row.order_id}`}
-                                            viewLabel={t('admin.orders.view_order', 'View Order')}
+                                            viewLabel={t('admin.orders.view_order', 'View order')}
                                             canEdit={false}
                                             canDelete={false}
                                         />

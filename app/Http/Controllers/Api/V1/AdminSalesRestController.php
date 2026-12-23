@@ -13,6 +13,7 @@ use App\Domain\Settings\DocumentCommerceSettings;
 use App\Domain\Shipping\Models\Shipment;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use Carbon\Carbon;
 use GraphQL\Error\UserError;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,13 @@ class AdminSalesRestController extends Controller
 
         $perPage = min(100, max(1, (int) $request->query('per_page', $request->query('limit', 20))));
         $page = max(1, (int) $request->query('page', 1));
-        $q = Order::query()->orderByDesc('id');
+        $q = Order::query();
+        $sort = trim((string) $request->query('sort', ''));
+        if ($sort === 'updated_at') {
+            $q->orderByDesc('updated_at')->orderByDesc('id');
+        } else {
+            $q->orderByDesc('id');
+        }
         $status = trim((string) ($request->query('status') ?? ''));
         if ($status !== '') {
             $q->where('status', $status);
@@ -46,16 +53,40 @@ class AdminSalesRestController extends Controller
                     ->orWhere('email', 'like', $like);
             });
         }
+        $updatedSince = trim((string) ($request->query('updated_since') ?? ''));
+        if ($updatedSince !== '') {
+            try {
+                $q->where('updated_at', '>=', Carbon::parse($updatedSince));
+            } catch (\Throwable) {
+            }
+        }
+        $createdFrom = trim((string) ($request->query('created_from') ?? ''));
+        if ($createdFrom !== '') {
+            try {
+                $q->where('created_at', '>=', Carbon::parse($createdFrom));
+            } catch (\Throwable) {
+            }
+        }
         $total = (clone $q)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
         $rows = $q->forPage($page, $perPage)->get()
             ->map(fn (Order $o) => $this->orderRow($o, false))
             ->values()
             ->all();
 
-        return response()->json(['data' => $rows])->withHeaders([
+        return response()->json([
+            'data' => $rows,
+            'meta' => [
+                'total' => $total,
+                'page' => $page,
+                'per_page' => $perPage,
+                'last_page' => $lastPage,
+            ],
+        ])->withHeaders([
             'X-Total-Count' => (string) $total,
             'X-Page' => (string) $page,
             'X-Per-Page' => (string) $perPage,
+            'X-Last-Page' => (string) $lastPage,
         ]);
     }
 
@@ -453,27 +484,50 @@ class AdminSalesRestController extends Controller
         $payload = [
             'id' => (int) $o->id,
             'incrementId' => (string) ($o->number ?? ''),
+            'number' => (string) ($o->number ?? ''),
             'status' => (string) ($o->status ?? ''),
             'paymentStatus' => (string) ($o->payment_status ?? ''),
+            'payment_status' => (string) ($o->payment_status ?? ''),
+            'payment_method_id' => $o->payment_method_id ? (int) $o->payment_method_id : null,
             'email' => (string) ($o->email ?? ''),
             'customerId' => $o->customer_id ? (int) $o->customer_id : null,
             'subTotal' => (float) ($o->subtotal ?? 0),
+            'subtotal' => (float) ($o->subtotal ?? 0),
+            'shipping_total' => (float) ($o->shipping_total ?? 0),
+            'discount_total' => (float) ($o->discount_total ?? 0),
+            'tax_total' => (float) ($o->tax_total ?? 0),
             'grandTotal' => (float) ($o->grand_total ?? 0),
+            'grand_total' => (float) ($o->grand_total ?? 0),
             'formattedGrandTotal' => Money::format((float) ($o->grand_total ?? 0)),
             'amountPaid' => (float) ($o->amount_paid ?? 0),
             'refundedTotal' => (float) ($o->refunded_total ?? 0),
             'currencyCode' => (string) ($o->currency_code ?? 'USD'),
+            'currency_code' => (string) ($o->currency_code ?? 'USD'),
+            'billing_address' => is_array($o->billing_address) ? $o->billing_address : [],
+            'shipping_address' => is_array($o->shipping_address) ? $o->shipping_address : [],
             'createdAt' => optional($o->created_at)?->toIso8601String(),
+            'updatedAt' => optional($o->updated_at)?->toIso8601String(),
         ];
         if ($withItems) {
-            $o->loadMissing('items');
+            $o->loadMissing(['items', 'statusHistories']);
             $payload['items'] = $o->items->map(fn ($item) => [
                 'id' => (int) $item->id,
+                'product_id' => $item->product_id ? (int) $item->product_id : null,
+                'combination_id' => $item->combination_id ? (int) $item->combination_id : null,
                 'sku' => (string) ($item->sku ?? ''),
                 'name' => (string) ($item->name ?? ''),
                 'qty' => (float) ($item->qty ?? 0),
+                'unit_price' => (float) ($item->unit_price ?? $item->price ?? 0),
                 'price' => (float) ($item->unit_price ?? $item->price ?? 0),
+                'tax_amount' => (float) ($item->tax_amount ?? 0),
                 'total' => (float) ($item->total ?? 0),
+            ])->values()->all();
+            $payload['status_history'] = $o->statusHistories->map(fn ($h) => [
+                'id' => (int) $h->id,
+                'from_status' => (string) ($h->from_status ?? ''),
+                'to_status' => (string) ($h->to_status ?? ''),
+                'comment' => (string) ($h->comment ?? ''),
+                'created_at' => optional($h->created_at)?->toIso8601String(),
             ])->values()->all();
         }
 

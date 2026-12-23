@@ -14,6 +14,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 export default function Form({ profile, groups = [] }) {
     const form = useForm({
@@ -62,8 +63,8 @@ export default function Form({ profile, groups = [] }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.profiles.delete_this_profile', 'Delete this profile?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.profiles.delete_this_profile', 'Delete this profile?'))) {
                                     router.delete(`/admin/staff/profiles/${profile.id}`);
                                 }
                             }}

@@ -117,8 +117,8 @@ function RecipientFieldRow({ label, enabled, required, onEnabled, onRequired }) 
     return (
         <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 py-2 border-b border-neutral-100 last:border-b-0">
             <span className={ui.label}>{label}</span>
-            <Checkbox label="Enabled" checked={enabled} onChange={(e) => onEnabled(e.target.checked)} />
-            <Checkbox label="Required" checked={required} disabled={!enabled} onChange={(e) => onRequired(e.target.checked)} />
+            <Checkbox label={t('admin.common.enabled', 'Enabled')} checked={enabled} onChange={(e) => onEnabled(e.target.checked)} />
+            <Checkbox label={t('admin.email.required', 'Required')} checked={required} disabled={!enabled} onChange={(e) => onRequired(e.target.checked)} />
         </div>
     );
 }
@@ -126,17 +126,17 @@ function RecipientFieldRow({ label, enabled, required, onEnabled, onRequired }) 
 function AmountEditor({ draft, onChange, onSave, onCancel, currencySymbol, errors = {} }) {
     return (
         <div className={cx(ui.fieldGrid, 'mt-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4')}>
-            <Field label="Gift card value" error={errors.value}>
+            <Field label={t('admin.products.gift_card_value', 'Gift card value')} error={errors.value}>
                 <Input wide type="number" min="0" step="0.01" value={draft.value} onChange={(e) => onChange({ ...draft, value: e.target.value })} />
             </Field>
-            <Field label="Selling price" hint="Leave empty to use gift card value." error={errors.selling_price}>
+            <Field label={t('admin.products.selling_price', 'Selling price')} hint={t('admin.products.leave_empty_to_use_gift_card_value', 'Leave empty to use gift card value.')} error={errors.selling_price}>
                 <Input wide type="number" min="0" step="0.01" value={draft.selling_price} onChange={(e) => onChange({ ...draft, selling_price: e.target.value })} />
             </Field>
             <div className="col-span-full flex items-center gap-3">
-                <Checkbox label="Enabled" checked={!!draft.is_enabled} onChange={(e) => onChange({ ...draft, is_enabled: e.target.checked })} />
+                <Checkbox label={t('admin.common.enabled', 'Enabled')} checked={!!draft.is_enabled} onChange={(e) => onChange({ ...draft, is_enabled: e.target.checked })} />
                 <div className="ml-auto flex gap-2">
-                    <Button type="button" variant="secondary" onClick={onCancel}>Cancel</Button>
-                    <Button type="button" onClick={onSave}>Save amount</Button>
+                    <Button type="button" variant="secondary" onClick={onCancel}>{t('admin.common.cancel', 'Cancel')}</Button>
+                    <Button type="button" onClick={onSave}>{t('admin.products.save_amount', 'Save amount')}</Button>
                 </div>
             </div>
         </div>
@@ -237,7 +237,7 @@ export default function GiftCardTab({
 
     return (
         <div className="space-y-4">
-            <Section title="Gift card amount type">
+            <Section title={t('admin.products.gift_card_amount_type', 'Gift card amount type')}>
                 <ChoiceCards
                     name="gift-card-amount-type"
                     options={[
@@ -250,10 +250,10 @@ export default function GiftCardTab({
             </Section>
 
             {config.amount_type === 'fixed' ? (
-                <Section title="Fixed amounts">
+                <Section title={t('admin.products.fixed_amounts', 'Fixed amounts')}>
                     <div className="flex items-center justify-between gap-3 mb-3">
-                        <p className={ui.muted}>Configure predefined gift card values. Selling price can differ from gift card value for promotions.</p>
-                        <Button type="button" icon="plus" onClick={startCreate}>Add amount</Button>
+                        <p className={ui.muted}>{t('admin.products.configure_predefined_gift_card_values_selling_pr', 'Configure predefined gift card values. Selling price can differ from gift card value for promotions.')}</p>
+                        <Button type="button" icon="plus" onClick={startCreate}>{t('admin.products.add_amount', 'Add amount')}</Button>
                     </div>
                     {editor === 'create' && draft ? (
                         <AmountEditor
@@ -269,17 +269,17 @@ export default function GiftCardTab({
                         <table className={ui.table}>
                             <thead>
                                 <tr>
-                                    <th>Order</th>
-                                    <th>Gift card value</th>
-                                    <th>Selling price</th>
-                                    <th>Status</th>
-                                    <th className="w-28">Actions</th>
+                                    <th>{t('admin.nav.order', 'Order')}</th>
+                                    <th>{t('admin.products.gift_card_value', 'Gift card value')}</th>
+                                    <th>{t('admin.products.selling_price', 'Selling price')}</th>
+                                    <th>{t('admin.common.status', 'Status')}</th>
+                                    <th className="w-28">{t('admin.common.action', 'Actions')}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {sortedAmounts.length === 0 ? (
                                     <tr>
-                                        <td colSpan="5" className={ui.muted}>No fixed amounts yet.</td>
+                                        <td colSpan="5" className={ui.muted}>{t('admin.products.no_fixed_amounts_yet', 'No fixed amounts yet.')}</td>
                                     </tr>
                                 ) : sortedAmounts.map((row, index) => (
                                     <tr
@@ -310,8 +310,8 @@ export default function GiftCardTab({
                                                     <button
                                                         type="button"
                                                         className={ui.dragHandle}
-                                                        title="Drag to reorder"
-                                                        aria-label="Reorder amount"
+                                                        title={t('admin.common.drag_to_reorder', 'Drag to reorder')}
+                                                        aria-label={t('admin.products.reorder_amount', 'Reorder amount')}
                                                         draggable
                                                         onDragStart={(e) => {
                                                             e.dataTransfer.setData('text/plain', String(index));
@@ -334,8 +334,8 @@ export default function GiftCardTab({
                                         <td>{row.is_enabled ? 'Enabled' : 'Disabled'}</td>
                                         <td>
                                             <div className="flex items-center gap-1">
-                                                <Button type="button" variant="ghost" icon="edit" aria-label="Edit" onClick={() => startEdit(row)} />
-                                                <Button type="button" variant="ghost" icon="trash" aria-label="Delete" onClick={() => removeAmount(row.key)} />
+                                                <Button type="button" variant="ghost" icon="edit" aria-label={t('admin.common.edit', 'Edit')} onClick={() => startEdit(row)} />
+                                                <Button type="button" variant="ghost" icon="trash" aria-label={t('admin.common.delete', 'Delete')} onClick={() => removeAmount(row.key)} />
                                             </div>
                                         </td>
                                     </tr>
@@ -356,25 +356,25 @@ export default function GiftCardTab({
                     {errors.gift_card_amounts ? <p className="text-sm text-red-600 mt-2">{errors.gift_card_amounts}</p> : null}
                 </Section>
             ) : (
-                <Section title="Custom amount limits">
+                <Section title={t('admin.products.custom_amount_limits', 'Custom amount limits')}>
                     <div className={ui.fieldGrid}>
-                        <Field label="Minimum amount" error={errors['gift_card.min_amount']}>
+                        <Field label={t('admin.products.minimum_amount', 'Minimum amount')} error={errors['gift_card.min_amount']}>
                             <Input wide type="number" min="0" step="0.01" value={config.min_amount} onChange={(e) => setConfig({ min_amount: e.target.value })} />
                         </Field>
-                        <Field label="Maximum amount" error={errors['gift_card.max_amount']}>
+                        <Field label={t('admin.products.maximum_amount', 'Maximum amount')} error={errors['gift_card.max_amount']}>
                             <Input wide type="number" min="0" step="0.01" value={config.max_amount} onChange={(e) => setConfig({ max_amount: e.target.value })} />
                         </Field>
-                        <Field label="Default amount" error={errors['gift_card.default_amount']}>
+                        <Field label={t('admin.products.default_amount', 'Default amount')} error={errors['gift_card.default_amount']}>
                             <Input wide type="number" min="0" step="0.01" value={config.default_amount} onChange={(e) => setConfig({ default_amount: e.target.value })} />
                         </Field>
-                        <Field label="Amount step" error={errors['gift_card.amount_step']}>
+                        <Field label={t('admin.products.amount_step', 'Amount step')} error={errors['gift_card.amount_step']}>
                             <Input wide type="number" min="0" step="0.01" value={config.amount_step} onChange={(e) => setConfig({ amount_step: e.target.value })} />
                         </Field>
                     </div>
                 </Section>
             )}
 
-            <Section title="Delivery">
+            <Section title={t('admin.products.delivery', 'Delivery')}>
                 <ChoiceCards
                     name="gift-card-delivery"
                     options={[
@@ -387,31 +387,31 @@ export default function GiftCardTab({
                 />
             </Section>
 
-            <Section title="Recipient fields">
-                <p className={cx(ui.muted, 'mb-3')}>Configure which recipient details customers can provide at checkout. Values are stored on the issued gift card, not the product.</p>
+            <Section title={t('admin.products.recipient_fields', 'Recipient fields')}>
+                <p className={cx(ui.muted, 'mb-3')}>{t('admin.products.configure_which_recipient_details_customers_can', 'Configure which recipient details customers can provide at checkout. Values are stored on the issued gift card, not the product.')}</p>
                 <RecipientFieldRow
-                    label="Recipient name"
+                    label={t('admin.gift_cards.recipient_name', 'Recipient name')}
                     enabled={config.recipient_name_enabled}
                     required={config.recipient_name_required}
                     onEnabled={(value) => setConfig({ recipient_name_enabled: value, recipient_name_required: value ? config.recipient_name_required : false })}
                     onRequired={(value) => setConfig({ recipient_name_required: value })}
                 />
                 <RecipientFieldRow
-                    label="Recipient email"
+                    label={t('admin.gift_cards.recipient_email', 'Recipient email')}
                     enabled={config.recipient_email_enabled}
                     required={config.recipient_email_required}
                     onEnabled={(value) => setConfig({ recipient_email_enabled: value, recipient_email_required: value ? config.recipient_email_required : false })}
                     onRequired={(value) => setConfig({ recipient_email_required: value })}
                 />
                 <RecipientFieldRow
-                    label="Sender name"
+                    label={t('admin.gift_cards.sender_name', 'Sender name')}
                     enabled={config.sender_name_enabled}
                     required={config.sender_name_required}
                     onEnabled={(value) => setConfig({ sender_name_enabled: value, sender_name_required: value ? config.sender_name_required : false })}
                     onRequired={(value) => setConfig({ sender_name_required: value })}
                 />
                 <RecipientFieldRow
-                    label="Gift message"
+                    label={t('admin.gift_cards.gift_message', 'Gift message')}
                     enabled={config.gift_message_enabled}
                     required={config.gift_message_required}
                     onEnabled={(value) => setConfig({ gift_message_enabled: value, gift_message_required: value ? config.gift_message_required : false })}
@@ -419,7 +419,7 @@ export default function GiftCardTab({
                 />
             </Section>
 
-            <Section title="Validity">
+            <Section title={t('admin.products.validity', 'Validity')}>
                 <ChoiceCards
                     name="gift-card-validity"
                     options={[
@@ -432,24 +432,24 @@ export default function GiftCardTab({
                 />
                 {config.validity_type === 'days' ? (
                     <div className="mt-4 max-w-xs">
-                        <Field label="Validity days" error={errors['gift_card.validity_days']}>
+                        <Field label={t('admin.products.validity_days', 'Validity days')} error={errors['gift_card.validity_days']}>
                             <Input wide type="number" min="1" value={config.validity_days} onChange={(e) => setConfig({ validity_days: e.target.value })} />
                         </Field>
                     </div>
                 ) : null}
                 {config.validity_type === 'fixed_date' ? (
                     <div className="mt-4 max-w-xs">
-                        <Field label="Expiry date" error={errors['gift_card.expiry_date']}>
+                        <Field label={t('admin.products.expiry_date', 'Expiry date')} error={errors['gift_card.expiry_date']}>
                             <Input wide type="date" value={config.expiry_date} onChange={(e) => setConfig({ expiry_date: e.target.value })} />
                         </Field>
                     </div>
                 ) : null}
             </Section>
 
-            <Section title="Redemption">
+            <Section title={t('admin.products.redemption', 'Redemption')}>
                 <div className="space-y-4">
-                    <Toggle label="Allow online redemption" value={!!config.allow_online_redemption} onChange={(value) => setConfig({ allow_online_redemption: value })} />
-                    <Toggle label="Allow offline/store redemption" value={!!config.allow_offline_redemption} onChange={(value) => setConfig({ allow_offline_redemption: value })} />
+                    <Toggle label={t('admin.products.allow_online_redemption', 'Allow online redemption')} value={!!config.allow_online_redemption} onChange={(value) => setConfig({ allow_online_redemption: value })} />
+                    <Toggle label={t('admin.products.allow_offline_store_redemption', 'Allow offline/store redemption')} value={!!config.allow_offline_redemption} onChange={(value) => setConfig({ allow_offline_redemption: value })} />
                     <ChoiceCards
                         name="gift-card-usage"
                         options={[
@@ -459,19 +459,19 @@ export default function GiftCardTab({
                         value={config.usage_type}
                         onChange={(value) => setConfig({ usage_type: value })}
                     />
-                    <Toggle label="Allow partial redemption" value={!!config.allow_partial_redemption} onChange={(value) => setConfig({ allow_partial_redemption: value })} />
+                    <Toggle label={t('admin.products.allow_partial_redemption', 'Allow partial redemption')} value={!!config.allow_partial_redemption} onChange={(value) => setConfig({ allow_partial_redemption: value })} />
                     <div className={ui.fieldGrid}>
-                        <Field label="Minimum order amount" hint="Optional redemption restriction.">
+                        <Field label={t('admin.order_settings.min_amount', 'Minimum order amount')} hint={t('admin.products.optional_redemption_restriction', 'Optional redemption restriction.')}>
                             <Input wide type="number" min="0" step="0.01" value={config.min_order_amount} onChange={(e) => setConfig({ min_order_amount: e.target.value })} />
                         </Field>
-                        <Field label="Maximum order amount" hint="Optional redemption restriction.">
+                        <Field label={t('admin.order_settings.max_amount', 'Maximum order amount')} hint={t('admin.products.optional_redemption_restriction', 'Optional redemption restriction.')}>
                             <Input wide type="number" min="0" step="0.01" value={config.max_order_amount} onChange={(e) => setConfig({ max_order_amount: e.target.value })} />
                         </Field>
                     </div>
                 </div>
             </Section>
 
-            <Section title="Restrictions">
+            <Section title={t('admin.products.restrictions', 'Restrictions')}>
                 <p className={cx(ui.muted, 'mb-3')}>
                     Limit where this gift card can be used. Include lists restrict the card to those items;
                     exclude lists block those items. Leave everything empty for no restriction.
@@ -479,11 +479,11 @@ export default function GiftCardTab({
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                     <div>
-                        <h3 className={ui.label}>Allowed categories</h3>
-                        <p className={cx(ui.muted, 'mb-2')}>Cart must only contain products from these categories.</p>
+                        <h3 className={ui.label}>{t('admin.products.allowed_categories', 'Allowed categories')}</h3>
+                        <p className={cx(ui.muted, 'mb-2')}>{t('admin.products.cart_must_only_contain_products_from_these_categ', 'Cart must only contain products from these categories.')}</p>
                         <div className="max-h-48 overflow-y-auto rounded-lg border border-neutral-200 p-3 space-y-1">
                             {categories.length === 0 ? (
-                                <p className={ui.muted}>No categories available.</p>
+                                <p className={ui.muted}>{t('admin.theme_settings.pick_empty', 'No categories available.')}</p>
                             ) : categories.map((row) => (
                                 <Checkbox
                                     key={`inc-cat-${row.id}`}
@@ -496,11 +496,11 @@ export default function GiftCardTab({
                     </div>
 
                     <div>
-                        <h3 className={ui.label}>Excluded categories</h3>
-                        <p className={cx(ui.muted, 'mb-2')}>Cart must not contain products from these categories.</p>
+                        <h3 className={ui.label}>{t('admin.products.excluded_categories', 'Excluded categories')}</h3>
+                        <p className={cx(ui.muted, 'mb-2')}>{t('admin.products.cart_must_not_contain_products_from_these_catego', 'Cart must not contain products from these categories.')}</p>
                         <div className="max-h-48 overflow-y-auto rounded-lg border border-neutral-200 p-3 space-y-1">
                             {categories.length === 0 ? (
-                                <p className={ui.muted}>No categories available.</p>
+                                <p className={ui.muted}>{t('admin.theme_settings.pick_empty', 'No categories available.')}</p>
                             ) : categories.map((row) => (
                                 <Checkbox
                                     key={`exc-cat-${row.id}`}
@@ -518,24 +518,24 @@ export default function GiftCardTab({
                 ) : null}
             </Section>
 
-            <Section title="Code generation">
-                <p className={cx(ui.muted, 'mb-3')}>Codes are generated when a gift card is issued after successful payment. They are never stored on the product.</p>
+            <Section title={t('admin.products.code_generation', 'Code generation')}>
+                <p className={cx(ui.muted, 'mb-3')}>{t('admin.products.codes_are_generated_when_a_gift_card_is_issued_a', 'Codes are generated when a gift card is issued after successful payment. They are never stored on the product.')}</p>
                 <div className={ui.fieldGrid}>
-                    <Field label="Code length">
+                    <Field label={t('admin.products.code_length', 'Code length')}>
                         <Input wide type="number" min="8" max="32" value={config.code_length} onChange={(e) => setConfig({ code_length: e.target.value })} />
                     </Field>
-                    <Field label="Prefix">
+                    <Field label={t('admin.products.prefix', 'Prefix')}>
                         <Input wide value={config.code_prefix} onChange={(e) => setConfig({ code_prefix: e.target.value })} />
                     </Field>
-                    <Field label="Character set">
+                    <Field label={t('admin.products.character_set', 'Character set')}>
                         <Select wide value={config.code_charset} onChange={(e) => setConfig({ code_charset: e.target.value })}>
-                            <option value="alphanumeric">Alphanumeric</option>
-                            <option value="numeric">Numeric</option>
-                            <option value="alpha">Alpha</option>
+                            <option value="alphanumeric">{t('admin.products.alphanumeric', 'Alphanumeric')}</option>
+                            <option value="numeric">{t('admin.products.numeric', 'Numeric')}</option>
+                            <option value="alpha">{t('admin.products.alpha', 'Alpha')}</option>
                         </Select>
                     </Field>
                     <div className="flex items-end pb-2">
-                        <Checkbox label="Uppercase codes" checked={!!config.code_uppercase} onChange={(e) => setConfig({ code_uppercase: e.target.checked })} />
+                        <Checkbox label={t('admin.products.uppercase_codes', 'Uppercase codes')} checked={!!config.code_uppercase} onChange={(e) => setConfig({ code_uppercase: e.target.checked })} />
                     </div>
                 </div>
             </Section>
@@ -647,8 +647,8 @@ function ManualIssuePanel({ productId, config, currencySymbol }) {
                 </Field>
                 <Field label={t('admin.gift_cards.status', 'Status')}>
                     <Select wide value={status} onChange={(e) => setStatus(e.target.value)}>
-                        <option value="active">Active</option>
-                        <option value="disabled">Disabled</option>
+                        <option value="active">{t('admin.common.active', 'Active')}</option>
+                        <option value="disabled">{t('admin.apps.disabled', 'Disabled')}</option>
                     </Select>
                 </Field>
                 <Field

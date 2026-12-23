@@ -123,7 +123,7 @@ class SellerCheckoutDealsRestController extends Controller
             'apply_as' => ['nullable', 'string', Rule::in(['cart', 'coupon'])],
             'coupon_type' => ['nullable', 'string', Rule::in(['none', 'specific', 'no_coupon', 'specific_coupon'])],
             'action' => ['nullable', 'string', Rule::in(['percent', 'amount', 'buy_x_get_y'])],
-            'value' => ['required', 'numeric', 'min:0'],
+            'value' => ['required', 'numeric', 'min:0', Rule::when(fn () => $request->input('action') === 'percent', ['max:100'])],
             'min_cart' => ['nullable', 'numeric', 'min:0'],
             'max_uses' => ['nullable', 'integer', 'min:0'],
             'starts_at' => ['nullable', 'date'],

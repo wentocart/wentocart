@@ -100,17 +100,35 @@ export default function OrderSuccess() {
     const shippingTotal = Number(order.shipping_total || 0);
     const subtotal = Number(order.subtotal ?? (Number(order.grand_total || 0) - shippingTotal + Number(order.discount_total || 0) - Number(order.tax_total || 0)));
     const ordersHref = store.customer ? `/account/orders/${order.number}` : '/login';
+    const paymentFailed = ['failed', 'declined', 'canceled', 'cancelled', 'voided'].includes(String(order.payment_status || '').toLowerCase());
 
     return (
         <section className="shop-thanks-stage">
             <div className="shop-container shop-thanks-shell">
                 <div className="shop-thanks-layout">
                     <div className="shop-thanks-main">
+                        {paymentFailed ? (
+                            <div className="shop-checkout-banner shop-thanks-payment-failed" role="alert">
+                                <strong>{t('storefront.checkout.payment_failed_title', 'Your payment did not go through')}</strong>
+                                <p>
+                                    {t('storefront.checkout.payment_failed_body', 'Order {number} is saved but not paid, and nothing will ship until it is. Contact us with the order number to pay another way, or place a new order with a different payment method.')
+                                        .replace('{number}', order.number)}
+                                </p>
+                                <div className="shop-thanks-payment-failed__actions">
+                                    <Link to="/contact" className="shop-btn shop-btn-primary">{t('storefront.checkout.payment_failed_contact', 'Contact us')}</Link>
+                                    <Link to="/cart" className="shop-btn">{t('storefront.checkout.payment_failed_cart', 'Go to cart')}</Link>
+                                </div>
+                            </div>
+                        ) : null}
                         <div className="shop-thanks-hero">
                             <span className="shop-thanks-check" aria-hidden="true">
-                                <Icon name="check" className="h-8 w-8" />
+                                <Icon name={paymentFailed ? 'package' : 'check'} className="h-8 w-8" />
                             </span>
-                            <p className="shop-thanks-eyebrow">{t('storefront.checkout.placed_success', 'Order placed successfully!')}</p>
+                            <p className="shop-thanks-eyebrow">
+                                {paymentFailed
+                                    ? t('storefront.checkout.placed_unpaid', 'Order saved, payment needed')
+                                    : t('storefront.checkout.placed_success', 'Order placed successfully!')}
+                            </p>
                             <h1>
                                 {name
                                     ? t('storefront.checkout.thanks_name', 'Thank you, {name}!').replace('{name}', name)

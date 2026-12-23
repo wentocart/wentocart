@@ -7,12 +7,14 @@ use App\Domain\Store\Models\Store;
 use App\Domain\Store\StoreContext;
 use App\Domain\Tax\Models\TaxClass;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 #[Fillable(['code', 'name', 'description', 'type', 'driver', 'price', 'is_enabled', 'position', 'config', 'conditions', 'rate_config', 'seller_id', 'tax_class_id'])]
+#[Hidden(['config'])]
 class ShippingMethod extends Model
 {
     use ShopAssigned;
@@ -212,7 +214,7 @@ class ShippingMethod extends Model
             $quoted = app(\App\Domain\Shipping\ShippingCarrierRegistry::class)
                 ->quote($driver, $this, $subtotal, $weight, $context);
             if ($quoted !== null) {
-                return round($quoted, 2);
+                return $this->filteredRate(round($quoted, 2), $subtotal, $weight, $context);
             }
         }
 
@@ -226,10 +228,36 @@ class ShippingMethod extends Model
         $targetCurrency = (string) ($context['currency_code'] ?? \App\Domain\Localization\Money::currentCode());
         $baseCurrency = \App\Domain\Localization\Money::defaultCode();
         if ($basePrice > 0 && $targetCurrency !== '' && strtoupper($targetCurrency) !== strtoupper($baseCurrency)) {
-            return round(\App\Domain\Localization\Money::convert($basePrice, $baseCurrency, $targetCurrency), 2);
+            return $this->filteredRate(round(\App\Domain\Localization\Money::convert($basePrice, $baseCurrency, $targetCurrency), 2), $subtotal, $weight, $context);
         }
 
-        return round($basePrice, 2);
+        return $this->filteredRate(round($basePrice, 2), $subtotal, $weight, $context);
+    }
+
+    /**
+     * Certified apps adjust a method's price through filter.shipping.rate (surcharges, free-shipping rules,
+     * table rates on top of a method). It runs here, the one place checkout and the order total both price a
+     * method, so the shopper is charged what they were shown. A negative or non-numeric result is ignored.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    public function filteredRate(float $price, float $subtotal, float $weight, array $context = []): float
+    {
+        $context = \App\Domain\Shipping\ShippingQuoteContext::enrich($context);
+        $result = \App\Support\Hooks\HookManager::fire(\App\Domain\Plugin\HookCatalog::FILTER_SHIPPING_RATE, [
+            'price' => $price,
+            'method_id' => (int) $this->id,
+            'code' => (string) ($this->code ?? ''),
+            'driver' => (string) ($this->driver ?: 'offline'),
+            'currency' => (string) ($context['currency_code'] ?? \App\Domain\Localization\Money::currentCode()),
+            'destination' => $context['destination'] ?? [],
+            'items' => $context['items'] ?? [],
+            'cart_subtotal' => $subtotal,
+            'cart_weight' => $weight,
+            'customer_group_id' => $context['customer_group_id'] ?? null,
+        ]);
+
+        return round(max(0.0, (float) ($result['price'] ?? $price)), 2);
     }
 
     protected function tierPrice(float $value): float

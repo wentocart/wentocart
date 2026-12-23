@@ -153,10 +153,10 @@ export default function Index({ files, counts = {}, filters = {}, can = {} }) {
     const unused = Number(counts.unused ?? 0);
     const linkedRate = all > 0 ? Math.round((linked / all) * 1000) / 10 : 0;
     const kpis = [
-        { key: 'total', label: t('admin.files.all_files', 'All files'), value: all.toLocaleString(), trend: 0 },
-        { key: 'linked', label: t('admin.files.in_use', 'In use'), value: linked.toLocaleString(), trend: 0 },
-        { key: 'unused', label: t('admin.files.unused', 'Unused'), value: unused.toLocaleString(), trend: 0 },
-        { key: 'rate', label: t('admin.files.linked_rate', 'Linked rate'), value: `${linkedRate}%`, trend: 0 },
+        { key: 'total', label: t('admin.files.all_files', 'All files'), value: all.toLocaleString() },
+        { key: 'linked', label: t('admin.files.in_use', 'In use'), value: linked.toLocaleString() },
+        { key: 'unused', label: t('admin.files.unused', 'Unused'), value: unused.toLocaleString() },
+        { key: 'rate', label: t('admin.files.linked_rate', 'Linked rate'), value: `${linkedRate}%` },
     ];
 
     return (

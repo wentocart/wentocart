@@ -1,11 +1,36 @@
 # WentoCart Extension Marketplace
 
-This repository ships **Main Menu** (`weblytic/mainmenu`) only. It is enabled on a fresh install so the storefront has navigation.
+Catalog for installable extensions. **Do not add packages to farm a count** — every extension needs a product plan before it ships.
 
-Other extensions (payments, shipping, and the rest of the Weblytic catalog) are not included in source. Merchants install them from **Admin → Extensions** / the official marketplace. They may be free, but they are obtained from the marketplace — not copied from this repository.
+Today the in-repo shelf is intentionally small:
+
+- `weblytic/wtsstripe` — certified Stripe payments
+- `weblytic/mainmenu` — storefront main menu (default-enabled)
+
+Public / third-party marketplace maturity is a **post-release** track, not a checklist to close by cloning banners.
 
 ## How it works
 
-1. `catalog.json` lists the bundled shelf.
-2. `GET /api/v1/extensions/marketplace` returns that list plus any packages present under `extensions/`.
-3. Marketplace downloads land in `extensions/{vendor}/{name}/` after the merchant installs them.
+1. `catalog.json` lists published extensions (vendor, name, category, description).
+2. `GET /api/v1/extensions/marketplace` returns that list plus locally discoverable packages from `extensions/`.
+3. Merchants install via **Admin → Extensions** (`LocalExtensionCatalog`).
+
+## Adding an extension
+
+Only after product sign-off:
+
+1. Implement under `extensions/{vendor}/{name}/` with a valid `app.json`.
+2. Append metadata to `catalog.json` if it should appear in the public list.
+
+```json
+{
+  "vendor": "acme",
+  "name": "gift-wrap-pro",
+  "display_name": "Gift Wrap Pro",
+  "version": "1.0.0",
+  "category": "shipping",
+  "description": "Advanced gift wrap options.",
+  "homepage": "https://example.com/gift-wrap-pro",
+  "source": "remote"
+}
+```

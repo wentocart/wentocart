@@ -7,6 +7,7 @@ import {
     Button, Card, ColorField, FeatureTile, Field, FormErrors, Icon, Input, LocalizedField, PageHeader, Select, Toggle, ui, t, cx,
     Table, THead, Th, Tr, Td, OrderCell, useDragReorder,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 function asLocalizedMap(value, defaultLanguage, fieldDefault = '') {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -39,7 +40,11 @@ const COLOR_FIELDS = [
     ['card', 'Card background'],
 ];
 
+// 'system' = the visitor's own device font: nothing is loaded from Google.
+const SYSTEM_FONT = 'system';
+const SYSTEM_STACK = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const FONT_OPTIONS = [
+    SYSTEM_FONT,
     'Plus Jakarta Sans',
     'Heebo',
     'DM Sans',
@@ -227,8 +232,8 @@ export default function ThemeSettings({ settings, presets = [], modules = [] }) 
         if (id !== 'custom') {
             const map = {
                 azure: {
-                    accent: '#4545E6', accent_soft: '#EEEEFE', header: '#FFFFFF', footer: '#1A1D23', sale: '#E11D28',
-                    ink: '#111111', muted: '#6B7280', surface: '#F4F6F8', card: '#FFFFFF', highlight: '#F97316',
+                    accent: '#4F46E5', accent_soft: '#EEF2FF', header: '#FFFFFF', footer: '#0F172A', sale: '#E11D48',
+                    ink: '#0F172A', muted: '#64748B', surface: '#FAFAFA', card: '#FFFFFF', highlight: '#F59E0B',
                 },
                 forest: {
                     accent: '#1C523B', accent_soft: '#E8F0EC', header: '#1C523B', footer: '#1C523B', sale: '#FF4D4D',
@@ -611,7 +616,9 @@ export default function ThemeSettings({ settings, presets = [], modules = [] }) 
                             <Field label={t('admin.theme_settings.font', 'Font')} error={form.errors.font}>
                                 <Select wide value={form.data.font} onChange={(e) => form.setData('font', e.target.value)}>
                                     {FONT_OPTIONS.map((font) => (
-                                        <option key={font} value={font}>{font}</option>
+                                        <option key={font} value={font}>
+                                            {font === SYSTEM_FONT ? t('admin.theme_settings.font_system', 'System fonts (no Google, fastest)') : font}
+                                        </option>
                                     ))}
                                 </Select>
                             </Field>
@@ -744,8 +751,11 @@ export default function ThemeSettings({ settings, presets = [], modules = [] }) 
                         <Button
                             type="button"
                             variant="secondary"
-                            onClick={() => {
-                                if (window.confirm(t('admin.theme_settings.reset_confirm', 'Reset to theme defaults? Your customizations will be cleared.'))) {
+                            onClick={async () => {
+                                if (await confirmDialog({
+                                    message: t('admin.theme_settings.reset_confirm', 'Reset to theme defaults? Your customizations will be cleared.'),
+                                    confirmLabel: t('admin.theme_settings.reset', 'Reset'),
+                                })) {
                                     router.post('/admin/themes/settings/reset');
                                 }
                             }}
@@ -905,7 +915,11 @@ function HexColorField({ label, value, onChange, disabled = false }) {
 }
 
 function FontPreview({ font, size, radius }) {
+    const isSystem = font === SYSTEM_FONT;
     useEffect(() => {
+        if (isSystem) {
+            return;
+        }
         const id = 'wento-theme-font-preview';
         let link = document.getElementById(id);
         if (!link) {
@@ -916,19 +930,24 @@ function FontPreview({ font, size, radius }) {
         }
         const family = encodeURIComponent(font).replace(/%20/g, '+');
         link.href = `https://fonts.googleapis.com/css2?family=${family}:wght@400;600;700&display=swap`;
-    }, [font]);
+    }, [font, isSystem]);
 
     return (
         <div
             className="rounded-xl border border-slate-200 bg-slate-50 p-4"
-            style={{ fontFamily: `'${font}', ui-sans-serif, system-ui, sans-serif`, fontSize: size }}
+            style={{ fontFamily: isSystem ? SYSTEM_STACK : `'${font}', ui-sans-serif, system-ui, sans-serif`, fontSize: size }}
         >
             <p className="text-xs uppercase tracking-wide text-slate-500">
                 {t('admin.theme_settings.font_preview', 'Preview')}
             </p>
             <p className="mt-2 font-semibold text-slate-900" style={{ fontSize: `calc(${size} + 4px)` }}>
-                {font}
+                {isSystem ? t('admin.theme_settings.font_system', 'System fonts (no Google, fastest)') : font}
             </p>
+            {isSystem ? (
+                <p className="mt-1 text-xs text-slate-500">
+                    {t('admin.theme_settings.font_system_hint', 'Each visitor sees their device font (Segoe UI on Windows, San Francisco on Apple, Roboto on Android). Nothing is loaded from Google.')}
+                </p>
+            ) : null}
             <p className="mt-1 text-slate-600">
                 {t('admin.theme_settings.font_preview_sample', 'The quick brown fox jumps over the lazy dog. 0123456789')}
             </p>

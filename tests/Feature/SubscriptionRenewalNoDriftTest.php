@@ -13,6 +13,7 @@ use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Tests\Support\ChargeableRenewal;
 use Tests\TestCase;
 
 class SubscriptionRenewalNoDriftTest extends TestCase
@@ -102,6 +103,8 @@ class SubscriptionRenewalNoDriftTest extends TestCase
             'next_renewal_at' => $due,
             'cycles_completed' => 0,
         ]);
+        // Renewals only advance once the saved payment method is charged.
+        ChargeableRenewal::attach($subscription);
 
         // Process 70 seconds after the scheduled due time.
         Carbon::setTestNow($due->copy()->addSeconds(70));

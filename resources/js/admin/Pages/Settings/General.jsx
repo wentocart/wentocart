@@ -130,7 +130,7 @@ export default function General() {
         {
             icon: 'store',
             tone: 'bg-violet-100 text-violet-600',
-            title: t('admin.store.enable_multishop', 'Enable Multishop'),
+            title: t('admin.store.enable_multishop', 'Enable multishop'),
             hint: shop?.multishop && !shop?.can_disable
                 ? t('admin.store.cannot_disable', 'Turn off extra shops before disabling multishop.')
                 : t('admin.store.enable_hint', 'Stay on one shop until you need another URL, catalog, or brand.'),
@@ -139,20 +139,20 @@ export default function General() {
             onChange: setMultishop,
             extra: shop?.multishop ? (
                 <Button type="button" variant="link" href="/admin/shops" className="mt-1 px-0">
-                    {t('admin.store.manage_shops', 'Manage Multishop')}
+                    {t('admin.store.manage_shops', 'Manage multishop')}
                 </Button>
             ) : null,
         },
         {
             icon: 'shield',
             tone: 'bg-emerald-100 text-emerald-600',
-            title: t('admin.store.enable_multivendor', 'Enable Multivendor'),
+            title: t('admin.store.enable_multivendor', 'Enable multivendor'),
             hint: t('admin.store.multivendor_hint', 'Enable marketplace features, seller management, seller portal, seller catalog and multi-vendor commerce functionality.'),
             value: !!shop?.multivendor,
             onChange: setMultivendor,
             extra: shop?.multivendor ? (
                 <Button type="button" variant="link" href="/admin/multivendor/dashboard" className="mt-1 px-0">
-                    {t('admin.store.manage_multivendor', 'Manage Multivendor')}
+                    {t('admin.store.manage_multivendor', 'Manage multivendor')}
                 </Button>
             ) : null,
         },
@@ -165,7 +165,7 @@ export default function General() {
             onChange: (on) => setCommunity('contact_form', on),
             extra: (
                 <Button type="button" variant="link" href="/admin/support" className="mt-1 px-0">
-                    {t('admin.store.view_contact_messages', 'View Messages')}
+                    {t('admin.store.view_contact_messages', 'View messages')}
                 </Button>
             ),
         },
@@ -307,7 +307,7 @@ export default function General() {
                 <Card>
                     <SettingsSectionHead
                         icon="store"
-                        title={t('admin.store.store_features', 'Store Features')}
+                        title={t('admin.store.store_features', 'Store features')}
                         hint={t('admin.store.store_features_hint', 'Enable or disable features for your store')}
                         extra={(
                             <SettingsCount>
@@ -382,15 +382,15 @@ export default function General() {
                                             wide
                                             value={twilioSid}
                                             onChange={(e) => setTwilioSid(e.target.value)}
-                                            placeholder="Account SID"
-                                            aria-label="Twilio account SID"
+                                            placeholder={t('admin.settings.account_sid', 'Account SID')}
+                                            aria-label={t('admin.settings.twilio_account_sid', 'Twilio account SID')}
                                         />
                                         <Input
                                             wide
                                             value={twilioFrom}
                                             onChange={(e) => setTwilioFrom(e.target.value)}
                                             placeholder="+15550001111"
-                                            aria-label="Twilio from number"
+                                            aria-label={t('admin.settings.twilio_from_number', 'Twilio from number')}
                                         />
                                         <Input
                                             wide
@@ -398,7 +398,7 @@ export default function General() {
                                             value={twilioToken}
                                             onChange={(e) => setTwilioToken(e.target.value)}
                                             placeholder={shop?.community?.sms_twilio_token_set ? '•••••• (saved)' : 'Auth token'}
-                                            aria-label="Twilio auth token"
+                                            aria-label={t('admin.settings.twilio_auth_token', 'Twilio auth token')}
                                         />
                                     </div>
                                     <div className="mt-2">

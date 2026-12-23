@@ -66,8 +66,8 @@ class MarketplaceStoreTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -135,6 +135,7 @@ class MarketplaceStoreTest extends MarketplaceTestCase
         $this->seed();
         Language::query()->whereIn('code', ['en', 'hi'])->update(['is_enabled' => true]);
         Language::query()->whereNotIn('code', ['en', 'hi'])->update(['is_enabled' => false]);
+        Language::forgetMemos(); // enabled-language list is memoized per process
         [$seller, $customer] = $this->approvedSeller('shop.i18n@example.com', [
             'email' => 'shop.i18n.seller@example.com',
             'shop_slug' => 'shop-i18n-market',
@@ -179,7 +180,7 @@ class MarketplaceStoreTest extends MarketplaceTestCase
             'store_policy' => '<p>Hindi store policy</p>',
         ]);
 
-        $this->getJson('/api/v1/catalog/seller/shop-i18n-market?locale=hi')
+        $this->getJson('/api/v1/catalog/seller/shop-i18n-market', ['X-Wento-Locale' => 'hi'])
             ->assertOk()
             ->assertJsonPath('shop.description', '<p>Hindi description</p>')
             ->assertJsonPath('shop.store_policy', '<p>Hindi store policy</p>');
@@ -239,7 +240,7 @@ class MarketplaceStoreTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/logout');
         $this->postJson('/api/v1/auth/login', [
             'email' => 'a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->patchJson('/api/v1/account/seller/shop', $this->shopPayload([
             'seller_id' => $sellerB->id,

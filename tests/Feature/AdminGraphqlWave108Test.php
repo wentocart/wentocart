@@ -118,6 +118,7 @@ class AdminGraphqlWave108Test extends TestCase
         $pendingTitles = collect($pending->json('data.productReviews.edges') ?? [])
             ->pluck('node.title')
             ->all();
-        $this->assertContains('Wave108 pending', $pendingTitles);
+        // Security: shop GraphQL ignores the status argument; pending reviews stay hidden.
+        $this->assertNotContains('Wave108 pending', $pendingTitles);
     }
 }

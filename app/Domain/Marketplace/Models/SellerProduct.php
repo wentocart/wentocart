@@ -36,6 +36,7 @@ class SellerProduct extends Model
             'price' => 'decimal:2',
             'compare_price' => 'decimal:2',
             'is_enabled' => 'boolean',
+            'admin_locked' => 'boolean',
             'is_catalog_offer' => 'boolean',
             'is_draft' => 'boolean',
             'reviewed_at' => 'datetime',

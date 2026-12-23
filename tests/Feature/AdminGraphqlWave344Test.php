@@ -12,7 +12,7 @@ use App\Models\Admin;
 
 class AdminGraphqlWave344Test extends MarketplaceTestCase
 {
-    public function test_paypal_plan_purchase_stays_pending_until_confirm(): void
+    public function test_paypal_plan_purchase_stays_pending_until_admin_approves(): void
     {
         $this->seed();
         MarketplaceSubscriptionPlanSchema::ensure();
@@ -81,12 +81,23 @@ class AdminGraphqlWave344Test extends MarketplaceTestCase
         $confirm = $this->postJson('/api/v1/account/seller/plans/paypal/confirm', [
             'token' => $token,
         ]);
-        $confirm->assertOk();
-        $this->assertSame(MarketplaceSellerSubscription::STATUS_ACTIVE, (string) ($confirm->json('data.status') ?? ''));
+        // The seller's own token proves nothing: the plan stays pending (any mode).
+        $confirm->assertStatus(402)->assertJsonPath('error', 'payment_unverified');
+        $this->getJson('/api/v1/account/seller/plans/paypal/return?token='.$token)->assertStatus(402);
+        $this->assertSame(
+            MarketplaceSellerSubscription::STATUS_PENDING,
+            MarketplaceSellerSubscription::query()->find($subId)?->status
+        );
+
+        // An admin who has checked the payment approves it.
+        $this->flushSession();
+        auth('customer')->logout();
+        $this->actingAs($admin, 'admin')
+            ->postJson('/api/v1/console/marketplace/subscriptions/'.$subId.'/approve')
+            ->assertOk();
         $this->assertSame(
             MarketplaceSellerSubscription::STATUS_ACTIVE,
             MarketplaceSellerSubscription::query()->find($subId)?->status
         );
-        $this->assertNull(MarketplaceSellerSubscription::query()->find($subId)?->paypal_token);
     }
 }

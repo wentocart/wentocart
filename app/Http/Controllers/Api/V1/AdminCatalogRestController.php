@@ -27,7 +27,10 @@ use App\Domain\Catalog\Services\FeatureService;
 use App\Domain\Catalog\Services\InventoryService;
 use App\Domain\Catalog\Services\ProductService;
 use App\Domain\Catalog\Services\ServiceProductService;
+use App\Domain\Catalog\Support\CatalogMediaUrl;
+use App\Domain\Catalog\Support\DefaultImage;
 use App\Domain\Localization\Models\Language;
+use Carbon\Carbon;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use Illuminate\Http\JsonResponse;
@@ -49,7 +52,15 @@ class AdminCatalogRestController extends Controller
         $perPage = min(100, max(1, (int) $request->query('per_page', $request->query('limit', 20))));
         $page = max(1, (int) $request->query('page', 1));
         $locale = app()->getLocale();
-        $q = Product::query()->with('translations')->orderByDesc('id');
+        $includeDetails = filter_var($request->query('include_details', false), FILTER_VALIDATE_BOOLEAN);
+        $with = $includeDetails ? ['translations', 'images'] : ['translations'];
+        $q = Product::query()->with($with);
+        $sort = trim((string) $request->query('sort', ''));
+        if ($sort === 'updated_at') {
+            $q->orderByDesc('updated_at')->orderByDesc('id');
+        } else {
+            $q->orderByDesc('id');
+        }
         $term = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
         if ($term !== '') {
             $like = '%'.$term.'%';
@@ -69,9 +80,24 @@ class AdminCatalogRestController extends Controller
         if ($type !== '') {
             $q->where('type', $type);
         }
+        $updatedSince = trim((string) ($request->query('updated_since') ?? ''));
+        if ($updatedSince !== '') {
+            try {
+                $q->where('updated_at', '>=', Carbon::parse($updatedSince));
+            } catch (\Throwable) {
+            }
+        }
+        $createdFrom = trim((string) ($request->query('created_from') ?? ''));
+        if ($createdFrom !== '') {
+            try {
+                $q->where('created_at', '>=', Carbon::parse($createdFrom));
+            } catch (\Throwable) {
+            }
+        }
         $total = (clone $q)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
         $rows = $q->forPage($page, $perPage)->get()
-            ->map(fn (Product $p) => $this->productRow($p))
+            ->map(fn (Product $p) => $this->productRow($p, $includeDetails))
             ->values()
             ->all();
 
@@ -81,7 +107,13 @@ class AdminCatalogRestController extends Controller
                 'total' => $total,
                 'page' => $page,
                 'per_page' => $perPage,
+                'last_page' => $lastPage,
             ],
+        ])->withHeaders([
+            'X-Total-Count' => (string) $total,
+            'X-Page' => (string) $page,
+            'X-Per-Page' => (string) $perPage,
+            'X-Last-Page' => (string) $lastPage,
         ]);
     }
 
@@ -661,11 +693,20 @@ class AdminCatalogRestController extends Controller
         $url = trim((string) ($request->input('video_url') ?? $request->input('url') ?? $request->input('path') ?? $request->input('video') ?? ''));
         if ($url === '' && $request->hasFile('video')) {
             $file = $request->file('video');
-            $stored = $file->store('products/videos', 'public');
+            // Security: only MP4/WebM, saved under a fixed extension. An uploaded .html or
+            // .svg served from /storage would run script on the admin's own origin.
+            $ext = $this->allowedVideoExtension($file);
+            if ($ext === null) {
+                return response()->json(['message' => 'Upload an MP4 or WebM video.', 'error' => 'validation'], 422);
+            }
+            $stored = $file->storeAs('products/videos', Str::random(40).'.'.$ext, 'public');
             $url = '/storage/'.ltrim((string) $stored, '/');
         }
         if ($url === '') {
             return response()->json(['message' => 'video_url or video file is required.', 'error' => 'validation'], 422);
+        }
+        if (! $this->isSafeVideoUrl($url)) {
+            return response()->json(['message' => 'video_url must be an http(s) URL or a /storage path.', 'error' => 'validation'], 422);
         }
         $product->video_url = $url;
         $product->save();
@@ -685,6 +726,9 @@ class AdminCatalogRestController extends Controller
         $url = trim((string) ($request->input('video_url') ?? $request->input('url') ?? $request->input('path') ?? $request->input('video') ?? ''));
         if ($url === '') {
             return response()->json(['message' => 'video_url is required.', 'error' => 'validation'], 422);
+        }
+        if (! $this->isSafeVideoUrl($url)) {
+            return response()->json(['message' => 'video_url must be an http(s) URL or a /storage path.', 'error' => 'validation'], 422);
         }
         $product->video_url = $url;
         $product->save();
@@ -1259,13 +1303,50 @@ class AdminCatalogRestController extends Controller
         if ($denied = $this->guardCategories()) {
             return $denied;
         }
-        $limit = min(100, max(1, (int) $request->query('limit', $request->query('per_page', 50))));
-        $rows = Category::query()->with('translations')->orderBy('position')->orderBy('id')->limit($limit)->get()
+        $perPage = min(100, max(1, (int) $request->query('per_page', $request->query('limit', 50))));
+        $page = max(1, (int) $request->query('page', 1));
+        $q = Category::query()->with('translations');
+        $sort = trim((string) $request->query('sort', ''));
+        if ($sort === 'updated_at') {
+            $q->orderByDesc('updated_at')->orderByDesc('id');
+        } else {
+            $q->orderBy('position')->orderBy('id');
+        }
+        $updatedSince = trim((string) ($request->query('updated_since') ?? ''));
+        if ($updatedSince !== '') {
+            try {
+                $q->where('updated_at', '>=', Carbon::parse($updatedSince));
+            } catch (\Throwable) {
+            }
+        }
+        $createdFrom = trim((string) ($request->query('created_from') ?? ''));
+        if ($createdFrom !== '') {
+            try {
+                $q->where('created_at', '>=', Carbon::parse($createdFrom));
+            } catch (\Throwable) {
+            }
+        }
+        $total = (clone $q)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $rows = $q->forPage($page, $perPage)->get()
             ->map(fn (Category $c) => $this->categoryRow($c))
             ->values()
             ->all();
 
-        return response()->json(['data' => $rows]);
+        return response()->json([
+            'data' => $rows,
+            'meta' => [
+                'total' => $total,
+                'page' => $page,
+                'per_page' => $perPage,
+                'last_page' => $lastPage,
+            ],
+        ])->withHeaders([
+            'X-Total-Count' => (string) $total,
+            'X-Page' => (string) $page,
+            'X-Per-Page' => (string) $perPage,
+            'X-Last-Page' => (string) $lastPage,
+        ]);
     }
 
     public function categoriesTree(Request $request): JsonResponse
@@ -2289,30 +2370,69 @@ class AdminCatalogRestController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function productRow(Product $p): array
+    private function productRow(Product $p, bool $withDetails = false): array
     {
         $locale = app()->getLocale();
-        $name = $p->translation($locale)?->name;
+        $translation = $p->translation($locale);
+        $name = $translation?->name;
         $price = $p->price !== null ? (float) $p->price : null;
         $qty = $p->stock_qty !== null ? (float) $p->stock_qty : null;
 
         $type = (string) ($p->type ?? 'simple');
+        $translations = [];
+        foreach ($p->translations as $tr) {
+            $translations[(string) $tr->language_code] = [
+                'name' => (string) ($tr->name ?? ''),
+                'slug' => (string) ($tr->slug ?? ''),
+                'short_description' => $tr->short_description ?? null,
+                'description' => $tr->description ?? null,
+                'meta_title' => $tr->meta_title ?? null,
+                'meta_description' => $tr->meta_description ?? null,
+            ];
+        }
 
-        return [
+        $row = [
             'id' => (int) $p->id,
             'sku' => (string) $p->sku,
             'name' => (string) ($name ?? ''),
+            'slug' => (string) ($translation?->slug ?? ''),
             'type' => $this->productTypeKey($type),
             'typeNative' => $type,
             'price' => $price,
             'formattedPrice' => $price !== null ? number_format($price, 2, '.', '') : null,
+            'price_includes_tax' => (bool) ($p->price_includes_tax ?? $p->tax_included ?? false),
             'status' => $p->is_enabled ? 1 : 0,
             'quantity' => $qty,
             'stock_qty' => $qty,
             'defaultCategoryId' => $p->default_category_id ? (int) $p->default_category_id : null,
+            'translations' => $translations,
+            'seo' => [
+                'meta_title' => $translation?->meta_title ?? null,
+                'meta_description' => $translation?->meta_description ?? null,
+                'slug' => (string) ($translation?->slug ?? ''),
+            ],
+            'cover_url' => CatalogMediaUrl::asset($p->cover_path, DefaultImage::MD),
             'createdAt' => optional($p->created_at)?->toIso8601String(),
             'updatedAt' => optional($p->updated_at)?->toIso8601String(),
         ];
+
+        if ($withDetails) {
+            $p->loadMissing('images');
+            $row['images'] = $p->images->map(fn (ProductImage $img) => [
+                'id' => (int) $img->id,
+                'url' => CatalogMediaUrl::asset($img->path, DefaultImage::MD),
+                'alt' => $img->alt,
+                'position' => (int) ($img->position ?? 0),
+                'is_cover' => (bool) ($img->is_cover ?? false),
+            ])->values()->all();
+            if ($p->isCombination()) {
+                $row['variants'] = app(CombinationService::class)->presentVariants($p);
+            } else {
+                $row['variants'] = [];
+            }
+        }
+
+        return $row;
     }
 
     /**
@@ -2368,5 +2488,26 @@ class AdminCatalogRestController extends Controller
         }
 
         return null;
+    }
+
+    private function allowedVideoExtension(\Illuminate\Http\UploadedFile $file): ?string
+    {
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        $mime = strtolower((string) $file->getMimeType());
+        $byMime = ['video/mp4' => 'mp4', 'application/mp4' => 'mp4', 'video/webm' => 'webm'];
+        if (! isset($byMime[$mime]) || ! in_array($ext, ['mp4', 'm4v', 'webm'], true)) {
+            return null;
+        }
+
+        return $byMime[$mime];
+    }
+
+    private function isSafeVideoUrl(string $url): bool
+    {
+        if (str_starts_with($url, '/storage/') && ! str_contains($url, '..')) {
+            return true;
+        }
+
+        return (bool) preg_match('#^https?://[^\s"\'<>]+$#i', $url);
     }
 }

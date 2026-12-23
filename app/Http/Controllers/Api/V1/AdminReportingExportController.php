@@ -67,10 +67,10 @@ class AdminReportingExportController extends Controller
             if ($headers === []) {
                 $headers = ['value'];
             }
-            fputcsv($out, $headers);
+            \App\Domain\Security\CsvSafe::fputcsv($out, $headers);
             foreach ($records as $row) {
                 if (! is_array($row)) {
-                    fputcsv($out, [(string) $row]);
+                    \App\Domain\Security\CsvSafe::fputcsv($out, [(string) $row]);
                     continue;
                 }
                 $line = [];
@@ -85,7 +85,7 @@ class AdminReportingExportController extends Controller
                 if ($line === []) {
                     $line = [json_encode($row, JSON_UNESCAPED_UNICODE)];
                 }
-                fputcsv($out, $line);
+                \App\Domain\Security\CsvSafe::fputcsv($out, $line);
             }
             fclose($out);
         }, $filename, [

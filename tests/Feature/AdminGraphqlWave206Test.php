@@ -17,10 +17,10 @@ class AdminGraphqlWave206Test extends TestCase
         $admin = Admin::query()->firstOrFail();
         $qs = 'start=2026-10-01&end=2026-10-14';
 
-        $overview = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/reporting/stats?type=sales_total&'.$qs);
+        $overview = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/reporting/stats?type=total-sales&'.$qs);
         $overview->assertOk();
         $this->assertSame('overview', (string) $overview->json('entity'));
-        $this->assertSame('sales_total', (string) $overview->json('type'));
+        $this->assertSame('total-sales', (string) $overview->json('type'));
         $this->assertIsArray($overview->json('statistics'));
         $this->assertArrayHasKey('current', $overview->json('dateRange'));
 
@@ -34,11 +34,11 @@ class AdminGraphqlWave206Test extends TestCase
         $customers->assertOk();
         $this->assertSame('customers', (string) $customers->json('entity'));
 
-        $products = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/products?type=top_products-by-revenue&'.$qs);
+        $products = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/products?type=top-selling-products-by-revenue&'.$qs);
         $products->assertOk();
         $this->assertSame('products', (string) $products->json('entity'));
 
-        $viewSales = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/sales/view?type=sales_total&'.$qs);
+        $viewSales = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/sales/view?type=total-sales&'.$qs);
         $viewSales->assertOk();
         $this->assertIsArray($viewSales->json('columns'));
         $this->assertIsArray($viewSales->json('records'));
@@ -47,11 +47,11 @@ class AdminGraphqlWave206Test extends TestCase
         $viewCustomers->assertOk();
         $this->assertIsArray($viewCustomers->json('columns'));
 
-        $viewProducts = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/products/view?type=top_products-by-revenue&'.$qs);
+        $viewProducts = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/metrics/products/view?type=top-selling-products-by-revenue&'.$qs);
         $viewProducts->assertOk();
         $this->assertIsArray($viewProducts->json('records'));
 
-        $exportSales = $this->actingAs($admin, 'admin')->get('/api/v1/console/metrics/sales/export?format=csv&type=sales_total&'.$qs);
+        $exportSales = $this->actingAs($admin, 'admin')->get('/api/v1/console/metrics/sales/export?format=csv&type=total-sales&'.$qs);
         $exportSales->assertOk();
         $this->assertStringContainsString('text/csv', (string) $exportSales->headers->get('content-type'));
 
@@ -67,7 +67,7 @@ class AdminGraphqlWave206Test extends TestCase
         $guest->assertUnauthorized();
 
         $gql = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
-            'query' => '{ statsAdminReportingOverview(type: "sales_total", start: "2026-10-01", end: "2026-10-14") { entity type } }',
+            'query' => '{ statsAdminReportingOverview(type: "total-sales", start: "2026-10-01", end: "2026-10-14") { entity type } }',
         ]);
         $gql->assertOk();
         $this->assertArrayNotHasKey('errors', $gql->json() ?? [], json_encode($gql->json()));

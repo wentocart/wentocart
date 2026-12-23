@@ -32,11 +32,18 @@ class ShopReturnService
         if (ReturnSettings::reasonRequired() && $reason === '' && empty($meta['reason_id'])) {
             throw ValidationException::withMessages(['reason' => 'A return reason is required.']);
         }
-        if (! ReturnSettings::partialReturns()) {
-            $this->assertFullReturn($order, $lines);
-        }
+        // Security: one row per order item, so duplicate lines cannot each claim the full qty.
+        $lines = $this->mergeLines($lines);
 
         $row = DB::transaction(function () use ($customer, $order, $lines, $meta) {
+            // Security: serialise return requests per order and count qty already held by
+            // other open returns, so parallel requests cannot return the same units twice.
+            $order = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $order->setRelation('items', $order->items()->lockForUpdate()->get());
+            $this->applyPendingReturns($order);
+            if (! ReturnSettings::partialReturns()) {
+                $this->assertFullReturn($order, $lines);
+            }
             $built = $this->applyReturnAdjustments($order, $this->buildLines($order, $lines));
             if ($built['items'] === []) {
                 throw ValidationException::withMessages(['items' => 'Select at least one returnable item.']);
@@ -136,7 +143,9 @@ class ShopReturnService
                 if (! $item) {
                     continue;
                 }
-                $item->returned_qty = (float) $item->returned_qty + (float) $line->qty;
+                $item = OrderItem::query()->whereKey($item->id)->lockForUpdate()->with('product')->first() ?? $item;
+                // Security: never mark more than was ordered as returned.
+                $item->returned_qty = min((float) $item->qty, (float) $item->returned_qty + (float) $line->qty);
                 $item->save();
                 if ($locked->restock && $item->product) {
                     if ($item->product->isRental()) {
@@ -148,13 +157,13 @@ class ShopReturnService
                             $item->warehouse_id ? (int) $item->warehouse_id : null,
                             $item->product,
                             (float) $line->qty,
-                            $order->number ?? ('ORD-'.$order->id)
+                            InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $item->id)
                         );
                         $inventory->restock(
                             $item->product,
                             (float) $line->qty,
                             InventoryMovement::ACTION_RETURN,
-                            'return:'.$locked->number,
+                            InventoryService::lineReference('return:'.$locked->number, (int) $item->id),
                             $warehouse,
                             $item->combination_id ? (int) $item->combination_id : null,
                             is_array($item->bundle_selection) ? $item->bundle_selection : null,
@@ -163,7 +172,14 @@ class ShopReturnService
                 }
             }
 
-            $order->refunded_total = round((float) $order->refunded_total + (float) $locked->refund_total, 2);
+            // Security: refund at most what is still refundable on the order (voucher refunds
+            // become store credit, so an inflated refund_total would mint money).
+            $refundable = max(0, round((float) $order->grand_total - (float) $order->refunded_total, 2));
+            $amount = min(round((float) $locked->refund_total, 2), $refundable);
+            if ($amount < (float) $locked->refund_total) {
+                $locked->refund_total = $amount;
+            }
+            $order->refunded_total = round((float) $order->refunded_total + $amount, 2);
             if ($order->refunded_total + 0.009 >= (float) $order->grand_total) {
                 $order->payment_status = 'refunded';
             } else {
@@ -171,11 +187,12 @@ class ShopReturnService
             }
             $order->save();
 
-            if (ReturnSettings::refundMethod() === 'voucher' && $order->customer_id && (float) $locked->refund_total > 0) {
-                app(RefundVoucherIssuer::class)->issue($order, (float) $locked->refund_total);
+            if (ReturnSettings::refundMethod() === 'voucher' && $order->customer_id && $amount > 0) {
+                app(RefundVoucherIssuer::class)->issue($order, $amount);
             }
 
             $locked->update([
+                'refund_total' => $amount,
                 'status' => ShopReturn::STATUS_REFUNDED,
                 'refunded_at' => now(),
                 'refunded_by_admin_id' => $adminId,
@@ -328,6 +345,40 @@ class ShopReturnService
         $built['refund_total'] = max(0, round($built['refund_subtotal'] + $built['refund_tax'] + $extra, 2));
 
         return $built;
+    }
+
+    /**
+     * @param  list<array{order_item_id?: int, qty?: float|int}>  $lines
+     * @return list<array{order_item_id: int, qty: float}>
+     */
+    protected function mergeLines(array $lines): array
+    {
+        $merged = [];
+        foreach ($lines as $line) {
+            $id = (int) ($line['order_item_id'] ?? 0);
+            $qty = (float) ($line['qty'] ?? 0);
+            if ($id < 1 || $qty <= 0) {
+                continue;
+            }
+            $merged[$id] = ($merged[$id] ?? 0) + $qty;
+        }
+
+        return array_map(fn (int $id, float $qty) => ['order_item_id' => $id, 'qty' => $qty], array_keys($merged), array_values($merged));
+    }
+
+    /**
+     * Treat qty held by open (requested / approved / received) returns as already
+     * returned, so returnableQty() only offers what no other return claims.
+     * Security: counts both the core and the marketplace (seller) return flows, so a unit
+     * returned or held on one flow cannot be returned again on the other.
+     */
+    protected function applyPendingReturns(Order $order): void
+    {
+        $claimed = \App\Domain\Order\Support\ReturnedQuantities::claimedByOrderItem((int) $order->id);
+        foreach ($order->items as $item) {
+            // In-memory only: never saved from here.
+            $item->returned_qty = min((float) $item->qty, (float) ($claimed[$item->id] ?? 0));
+        }
     }
 
     protected function nextNumber(): string

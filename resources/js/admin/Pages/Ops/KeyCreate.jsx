@@ -117,7 +117,8 @@ function KeyHelp() {
 export default function KeyCreate({ scopes = [] }) {
     const form = useForm({
         name: '',
-        scopes: ['shop.read', 'catalog.read', 'orders.read'],
+        // Only scopes this admin holds can be granted (the server checks too).
+        scopes: ['shop.read', 'catalog.read', 'orders.read'].filter((id) => scopes.some((row) => row.id === id && row.allowed !== false)),
         allowed_ips: '',
         expires_at: '',
     });
@@ -174,6 +175,8 @@ export default function KeyCreate({ scopes = [] }) {
                                                     </span>
                                                 )}
                                                 checked={(form.data.scopes || []).includes(row.id)}
+                                                disabled={row.allowed === false}
+                                                title={row.allowed === false ? t('admin.ops_tools.scope_not_yours', 'You do not have this access yourself, so you cannot give it to a key.') : undefined}
                                                 onChange={() => toggleScope(row.id)}
                                             />
                                         ))}

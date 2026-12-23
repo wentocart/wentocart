@@ -24,6 +24,8 @@ class MerchantStoreCommand extends Command
         $source = trim((string) $this->option('source'));
         if ($source !== '') {
             $this->importSourceAssets($source);
+            $converted = $builder->optimisePack();
+            $this->info('Converted '.$converted.' imported photos to WebP with srcset copies.');
         }
 
         $builder->run();
@@ -62,19 +64,7 @@ class MerchantStoreCommand extends Command
             $this->copyTree($from, $to);
         }
 
-        foreach ([1, 2, 3] as $n) {
-            $src = $root.DIRECTORY_SEPARATOR.'banners'.DIRECTORY_SEPARATOR.$n.'.png';
-            if (is_file($src)) {
-                copy($src, $root.DIRECTORY_SEPARATOR.'home'.DIRECTORY_SEPARATOR.'hero-'.$n.'.png');
-            }
-        }
-        foreach ([18 => 1, 19 => 2] as $banner => $side) {
-            $src = $root.DIRECTORY_SEPARATOR.'banners'.DIRECTORY_SEPARATOR.$banner.'.png';
-            if (is_file($src)) {
-                copy($src, $root.DIRECTORY_SEPARATOR.'home'.DIRECTORY_SEPARATOR.'side-'.$side.'.png');
-            }
-        }
-
+        // Hero / side aliases (home/hero-N, home/side-N) are copied by MerchantStoreBuilder::run().
         $this->info('Imported merchant images from '.$source);
     }
 

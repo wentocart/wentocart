@@ -187,9 +187,11 @@ final class ReviewService
         }
 
         $auto = ReviewSettings::moderation() === 'automatic';
+        // Security: a guest proves nothing by typing an email, so a guest submission never
+        // edits an earlier guest review; it is always a new review (pending unless automatic).
         $existing = $customer
             ? Review::query()->where('product_id', $productId)->where('customer_id', $customer->id)->first()
-            : Review::query()->where('product_id', $productId)->whereNull('customer_id')->where('guest_email', $guestEmail)->first();
+            : null;
 
         [$images, $videoPath] = $this->mergeMediaState(
             $existing,
@@ -246,6 +248,14 @@ final class ReviewService
 
         if ($wasNew || $review->wasChanged()) {
             $this->notifySubmitted($review, $customer);
+            wento_action('review.submit', 'after', [
+                'id' => (int) $review->id,
+                'product_id' => (int) $review->product_id,
+                'customer_id' => $review->customer_id ? (int) $review->customer_id : null,
+                'rating' => (int) $review->rating,
+                'status' => (string) ($review->status ?? ''),
+                'is_new' => $wasNew,
+            ]);
         }
 
         return $review->fresh(['product', 'customer']);

@@ -16,6 +16,16 @@ class ThemeTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function tearDown(): void
+    {
+        // Installed test themes publish assets into the real public folder.
+        foreach (['dusk', 'aurora'] as $name) {
+            \Illuminate\Support\Facades\File::deleteDirectory(public_path('themes/'.$name));
+            \Illuminate\Support\Facades\File::deleteDirectory(base_path('themes/'.$name));
+        }
+        parent::tearDown();
+    }
+
     public function test_classic_is_bundled_and_shop_api_exposes_it(): void
     {
         $this->seed();
@@ -29,9 +39,12 @@ class ThemeTest extends TestCase
             ->assertJsonStructure(['currencies', 'languages', 'categories']);
 
         $this->get('/themes/classic/preview.svg')->assertOk();
-        $this->get('/themes/classic/assets/merchant/products/1.png')
+        $this->get('/themes/classic/assets/merchant/products/1.webp')
             ->assertOk()
-            ->assertHeader('content-type', 'image/png');
+            ->assertHeader('content-type', 'image/webp');
+        // 1.1.0 ships WebP masters; old PNG links redirect permanently.
+        $this->get('/themes/classic/assets/merchant/products/1.png')
+            ->assertRedirect('/themes/classic/assets/merchant/products/1.webp');
         $this->get('/themes/classic/assets/merchant/ui/logo.png')
             ->assertOk()
             ->assertHeader('content-type', 'image/png');

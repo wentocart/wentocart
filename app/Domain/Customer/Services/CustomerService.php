@@ -320,7 +320,10 @@ class CustomerService
             }
         } else {
             $customer = Customer::createTrusted($payload);
-            app(ShopMailer::class)->customerCreated($customer);
+            // Imports (web service send_welcome_email=false) must not email every migrated customer.
+            if (($data['send_welcome_email'] ?? true) !== false) {
+                app(ShopMailer::class)->customerCreated($customer);
+            }
         }
 
         if (array_key_exists('addresses', $data) && is_array($data['addresses'])) {
@@ -885,10 +888,14 @@ class CustomerService
         return (int) Cache::get('admin.customers.cache_v', 1);
     }
 
-    protected function trend(float|int $current, float|int $previous): float
+    /**
+     * Percent change against the previous 30 days, or null when there is no previous-period data
+     * (a new shop). The admin KPI cards hide the badge for null instead of showing 100% or 0.0%.
+     */
+    protected function trend(float|int $current, float|int $previous): ?float
     {
         if ($previous <= 0) {
-            return $current > 0 ? 100.0 : 0.0;
+            return null;
         }
 
         return round((($current - $previous) / $previous) * 100, 1);

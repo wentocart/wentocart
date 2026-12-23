@@ -43,6 +43,10 @@ class GraphqlController extends Controller
         if ($sizeError = GraphqlSecurityRules::assertQuerySize($query)) {
             return GraphqlTiming::withHeaders(response()->json(['errors' => [['message' => $sizeError]]], 400), $started);
         }
+        if ($methodError = GraphqlSecurityRules::assertNoMutationOverGet($request, $query)) {
+            return GraphqlTiming::withHeaders(response()->json(['errors' => [['message' => $methodError]]], 405)
+                ->header('Allow', 'POST'), $started);
+        }
 
         $variables = $request->input('variables', $request->json('variables'));
         if (! is_array($variables)) {

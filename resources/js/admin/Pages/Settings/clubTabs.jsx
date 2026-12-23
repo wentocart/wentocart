@@ -14,6 +14,11 @@ export function SettingsClubTabs({ tabs, value, base }) {
     );
 }
 
+/** Only the tabs the server says this admin may open (allowed_tabs prop). */
+export function allowedClubTabs(tabs, allowed) {
+    return Array.isArray(allowed) ? tabs.filter((tab) => allowed.includes(tab.key)) : tabs;
+}
+
 export const PRODUCT_CLUB_TABS = [
     { key: 'defaults', label: t('admin.product_settings.tab_defaults', 'Products') },
     { key: 'inventory', label: t('admin.nav.inventory_settings', 'Inventory') },
@@ -29,8 +34,8 @@ export const ORDER_CLUB_TABS = [
 ];
 
 export const CUSTOMER_CLUB_TABS = [
-    { key: 'accounts', label: t('admin.customer_settings.tab_accounts', 'Customer Accounts') },
-    { key: 'groups', label: t('admin.customer_settings.tab_groups', 'Customer Groups') },
+    { key: 'accounts', label: t('admin.customer_settings.tab_accounts', 'Customer accounts') },
+    { key: 'groups', label: t('admin.customer_settings.tab_groups', 'Customer groups') },
     { key: 'addresses', label: t('admin.customer_settings.tab_addresses', 'Addresses') },
     { key: 'reviews', label: t('admin.nav.review_settings', 'Reviews') },
 ];
@@ -64,6 +69,7 @@ export const ADVANCED_CLUB_TABS = [
     { key: 'info', label: t('admin.advanced.info', 'Shop information') },
     { key: 'maintenance', label: t('admin.advanced.maintenance', 'Maintenance') },
     { key: 'demo', label: t('admin.advanced.demo', 'Demo data') },
+    { key: 'upgrade', label: t('admin.advanced.upgrade', 'Upgrade') },
     { key: 'performance', label: t('admin.nav.performance', 'Performance') },
 ];
 

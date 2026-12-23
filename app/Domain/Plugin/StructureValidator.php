@@ -40,6 +40,9 @@ class StructureValidator
         }
 
         foreach (File::files($root) as $file) {
+            if ($this->isDirectoryGuard($file)) {
+                continue;
+            }
             $name = $file->getFilename();
             $lower = strtolower($name);
             if ($name === 'app.json' || $lower === 'readme.md' || $lower === 'changelog.txt' || $lower === 'instruction.md') {
@@ -52,16 +55,49 @@ class StructureValidator
                 continue;
             }
             throw ValidationException::withMessages([
-                'zip' => 'Unexpected file at extension root: '.$name.'. Allowed: app.json, README.md, changelog.txt, instruction.md, preview image, plus src/ and assets/.',
+                'zip' => 'Unexpected file at extension root: '.$name.'. Allowed: app.json, README.md, changelog.txt, instruction.md, preview image, plus src/, assets/, lang/ and mail/.',
             ]);
         }
 
         foreach (File::directories($root) as $dir) {
             $name = basename($dir);
-            if (! in_array($name, ['src', 'assets'], true)) {
+            if (! in_array($name, ['src', 'assets', 'lang', 'mail', 'i18n'], true)) {
                 throw ValidationException::withMessages([
-                    'zip' => 'Unexpected folder at extension root: '.$name.'/. Only src/ and assets/ are allowed.',
+                    'zip' => 'Unexpected folder at extension root: '.$name.'/. Only src/, assets/, lang/, mail/ and i18n/ are allowed.',
                 ]);
+            }
+            // i18n/ui.json carries the package UI strings that PackageI18n imports.
+            if ($name === 'i18n') {
+                if (File::directories($dir) !== []) {
+                    throw ValidationException::withMessages(['zip' => 'i18n/ must be a single level (no nested folders).']);
+                }
+                foreach (File::files($dir) as $file) {
+                    if ($this->isDirectoryGuard($file)) {
+                        continue;
+                    }
+                    if ($file->getFilename() !== 'ui.json') {
+                        throw ValidationException::withMessages(['zip' => 'i18n/ may only contain ui.json (found '.$file->getFilename().').']);
+                    }
+                }
+
+                continue;
+            }
+            // lang/{locale}.json strings and mail/{template}.json email templates: data only, one level.
+            if (in_array($name, ['lang', 'mail'], true)) {
+                if (File::directories($dir) !== []) {
+                    throw ValidationException::withMessages(['zip' => $name.'/ must be a single level (no nested folders).']);
+                }
+                foreach (File::files($dir) as $file) {
+                    if ($this->isDirectoryGuard($file)) {
+                        continue;
+                    }
+                    if (strtolower($file->getExtension()) !== 'json') {
+                        throw ValidationException::withMessages(['zip' => $name.'/ may only contain .json files (found '.$file->getFilename().').']);
+                    }
+                    if (! is_array(json_decode((string) File::get($file->getPathname()), true))) {
+                        throw ValidationException::withMessages(['zip' => $name.'/'.$file->getFilename().' is not valid JSON.']);
+                    }
+                }
             }
         }
     }
@@ -70,7 +106,7 @@ class StructureValidator
     {
         $src = $root.'/src';
         foreach (File::files($src) as $file) {
-            if ($file->getFilename() !== 'Plugin.php') {
+            if ($file->getFilename() !== 'Plugin.php' && ! $this->isDirectoryGuard($file)) {
                 throw ValidationException::withMessages([
                     'zip' => 'Only Plugin.php may sit directly under src/. Move other PHP into Http/ or Support/.',
                 ]);
@@ -90,6 +126,9 @@ class StructureValidator
                 ]);
             }
             foreach (File::files($dir) as $file) {
+                if ($this->isDirectoryGuard($file)) {
+                    continue;
+                }
                 if (strtolower($file->getExtension()) !== 'php') {
                     throw ValidationException::withMessages([
                         'zip' => 'src/'.$name.'/ may only contain PHP files.',
@@ -140,6 +179,9 @@ class StructureValidator
         }
         $expectedNs = 'Modules\\'.PluginManifest::studly($manifest->vendor).'\\'.PluginManifest::studly($manifest->name).'\\Http';
         foreach (File::files($http) as $file) {
+            if ($this->isDirectoryGuard($file)) {
+                continue;
+            }
             $code = (string) File::get($file->getPathname());
             $class = pathinfo($file->getFilename(), PATHINFO_FILENAME);
             if (! preg_match('/namespace\s+'.preg_quote($expectedNs, '/').'\s*;/', $code)) {
@@ -153,5 +195,13 @@ class StructureValidator
                 ]);
             }
         }
+    }
+
+    /**
+     * The stock index.php that only redirects a directory listing away (see SecurityScanner) may sit in any folder.
+     */
+    protected function isDirectoryGuard(\SplFileInfo $file): bool
+    {
+        return app(SecurityScanner::class)->isDirectoryGuard($file->getFilename(), (string) File::get($file->getPathname()));
     }
 }

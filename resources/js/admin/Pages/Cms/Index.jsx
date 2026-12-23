@@ -32,6 +32,7 @@ import {
     t,
     KpiCards,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 function pageTabs() {
     return [
@@ -113,10 +114,10 @@ export default function Index({ pages, counts = {}, filters = {}, categories = [
     const tabItems = pageTabs().map((tab) => ({ ...tab, count: counts[tab.key] ?? 0 }));
 
     const kpis = [
-        { key: 'total', label: t('admin.common.all', 'All'), value: (counts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'published', label: t('admin.cms.published', 'Published'), value: (counts.published ?? 0).toLocaleString(), trend: 0 },
-        { key: 'draft', label: t('admin.cms.draft', 'Draft'), value: (counts.draft ?? 0).toLocaleString(), trend: 0 },
-        { key: 'archived', label: t('admin.cms.archived', 'Archived'), value: (counts.archived ?? 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.common.all', 'All'), value: (counts.all ?? 0).toLocaleString() },
+        { key: 'published', label: t('admin.cms.published', 'Published'), value: (counts.published ?? 0).toLocaleString() },
+        { key: 'draft', label: t('admin.cms.draft', 'Draft'), value: (counts.draft ?? 0).toLocaleString() },
+        { key: 'archived', label: t('admin.cms.archived', 'Archived'), value: (counts.archived ?? 0).toLocaleString() },
     ];
 
     return (
@@ -320,8 +321,8 @@ export default function Index({ pages, counts = {}, filters = {}, categories = [
                                             editHref={canEdit ? `/admin/cms/${page.id}/edit` : undefined}
                                             canEdit={canEdit}
                                             canDelete={canDelete}
-                                            onDelete={canDelete ? () => {
-                                                if (window.confirm(`Delete “${page.title}”?`)) {
+                                            onDelete={canDelete ? async () => {
+                                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: page.title }))) {
                                                     router.delete(`/admin/cms/${page.id}`);
                                                 }
                                             } : undefined}

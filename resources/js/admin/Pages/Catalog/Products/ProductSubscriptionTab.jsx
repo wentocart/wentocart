@@ -25,6 +25,7 @@ import {
     useGrowl,
     useListSelection,
 } from '../../../ui';
+import { confirmDialog, t } from '../../../ui';
 
 function nextKey(prefix) {
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -260,39 +261,39 @@ export function PlanDetailRows({ plan }) {
     return (
         <div className={ui.sectionSplitTight}>
             <div className={ui.detailRow}>
-                <span className={ui.detailLabel}>Cycle</span>
+                <span className={ui.detailLabel}>{t('admin.products.cycle', 'Cycle')}</span>
                 <span className={ui.detailValue}>{plan.cycle ?? '—'}</span>
             </div>
             <div className={ui.detailRow}>
-                <span className={ui.detailLabel}>Frequency</span>
+                <span className={ui.detailLabel}>{t('admin.products.frequency', 'Frequency')}</span>
                 <span className={ui.detailValue}>{planFrequencyLabel(plan.frequency)}</span>
             </div>
             <div className={ui.detailRow}>
-                <span className={ui.detailLabel}>Billing</span>
+                <span className={ui.detailLabel}>{t('admin.addresses.billing', 'Billing')}</span>
                 <span className={ui.detailValue}>{plan.billing_summary || '—'}</span>
             </div>
             <div className={ui.detailRow}>
-                <span className={ui.detailLabel}>Trial</span>
+                <span className={ui.detailLabel}>{t('admin.subscriptions.status_trial', 'Trial')}</span>
                 <span className={ui.detailValue}>{trialOn ? (plan.trial_summary || 'Yes') : 'No'}</span>
             </div>
             {trialOn ? (
                 <>
                     <div className={ui.detailRow}>
-                        <span className={ui.detailLabel}>Trial duration</span>
+                        <span className={ui.detailLabel}>{t('admin.products.trial_duration', 'Trial duration')}</span>
                         <span className={ui.detailValue}>{plan.trial_duration ?? '—'}</span>
                     </div>
                     <div className={ui.detailRow}>
-                        <span className={ui.detailLabel}>Trial cycle</span>
+                        <span className={ui.detailLabel}>{t('admin.products.trial_cycle', 'Trial cycle')}</span>
                         <span className={ui.detailValue}>{plan.trial_cycle ?? '—'}</span>
                     </div>
                     <div className={ui.detailRow}>
-                        <span className={ui.detailLabel}>Trial frequency</span>
+                        <span className={ui.detailLabel}>{t('admin.products.trial_frequency', 'Trial frequency')}</span>
                         <span className={ui.detailValue}>{planFrequencyLabel(plan.trial_frequency)}</span>
                     </div>
                 </>
             ) : null}
             <div className={ui.detailRow}>
-                <span className={ui.detailLabel}>Duration</span>
+                <span className={ui.detailLabel}>{t('admin.orders.rental_duration', 'Duration')}</span>
                 <span className={ui.detailValue}>{plan.duration_summary || '—'}</span>
             </div>
         </div>
@@ -325,10 +326,10 @@ function PlanPicker({ available, onAdd, onClose, createHref }) {
             >
                 <div className={ui.modalHead}>
                     <div>
-                        <h2 id="add-plan-title" className={ui.modalTitle}>Add subscription plan</h2>
-                        <p className={ui.modalSub}>Choose one or more active plans. Billing rules stay on the plan, not this product.</p>
+                        <h2 id="add-plan-title" className={ui.modalTitle}>{t('admin.products.add_subscription_plan', 'Add subscription plan')}</h2>
+                        <p className={ui.modalSub}>{t('admin.products.choose_one_or_more_active_plans_billing_rules_st', 'Choose one or more active plans. Billing rules stay on the plan, not this product.')}</p>
                     </div>
-                    <Button type="button" variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
+                    <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={onClose} />
                 </div>
                 {available.length === 0 ? (
                     <div className={ui.modalBody}>
@@ -363,12 +364,12 @@ function PlanPicker({ available, onAdd, onClose, createHref }) {
                                                 ariaLabel="Select all plans"
                                             />
                                         </Th>
-                                        <Th>Plan name</Th>
-                                        <Th col="center">Cycle</Th>
-                                        <Th>Frequency</Th>
-                                        <Th>Billing</Th>
-                                        <Th>Trial</Th>
-                                        <Th>Duration</Th>
+                                        <Th>{t('admin.products.plan_name', 'Plan name')}</Th>
+                                        <Th col="center">{t('admin.products.cycle', 'Cycle')}</Th>
+                                        <Th>{t('admin.products.frequency', 'Frequency')}</Th>
+                                        <Th>{t('admin.addresses.billing', 'Billing')}</Th>
+                                        <Th>{t('admin.subscriptions.status_trial', 'Trial')}</Th>
+                                        <Th>{t('admin.orders.rental_duration', 'Duration')}</Th>
                                     </Tr>
                                 </THead>
                                 <tbody>
@@ -433,7 +434,7 @@ function PlanPicker({ available, onAdd, onClose, createHref }) {
                         {available.length === 0 ? '' : selectedPlansLabel(selectedCount)}
                     </p>
                     <div className="flex flex-wrap justify-end gap-2">
-                        <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+                        <Button type="button" variant="secondary" onClick={onClose}>{t('admin.common.cancel', 'Cancel')}</Button>
                         {available.length > 0 ? (
                             <Button
                                 type="button"
@@ -489,28 +490,28 @@ function PlanEditor({ draft, regular, currencySymbol, onChange, onClose, onSave,
                 <div className={ui.modalHead}>
                     <div>
                         <h2 id="edit-plan-title" className={ui.modalTitle}>{draft.name || 'Subscription plan'}</h2>
-                        <p className={ui.modalSub}>Set the product price for this plan. Billing rules stay on the plan.</p>
+                        <p className={ui.modalSub}>{t('admin.products.set_the_product_price_for_this_plan_billing_rule', 'Set the product price for this plan. Billing rules stay on the plan.')}</p>
                     </div>
-                    <Button type="button" variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
+                    <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={onClose} />
                 </div>
                 <div className={ui.modalBody}>
                     <PlanDetailRows plan={draft} />
                     <FormErrors errors={errors} />
                     <p className={`${ui.metaK} mb-3`}>Regular product price: {currencySymbol}{roundMoney(regular).toFixed(2)}</p>
                     <div className={ui.fieldGrid}>
-                        <Field label="Discount type">
+                        <Field label={t('admin.products.discount_type', 'Discount type')}>
                             <Select
                                 wide
                                 value={draft.discount_type || ''}
                                 onChange={(e) => set({ discount_type: e.target.value || null, discount_value: e.target.value ? draft.discount_value : '' })}
                             >
-                                <option value="">None — set a price</option>
-                                <option value="percent">Percentage</option>
-                                <option value="fixed">Fixed amount</option>
+                                <option value="">{t('admin.products.none_set_a_price', 'None — set a price')}</option>
+                                <option value="percent">{t('admin.products.percentage', 'Percentage')}</option>
+                                <option value="fixed">{t('admin.products.fixed_amount', 'Fixed amount')}</option>
                             </Select>
                         </Field>
                         {draft.discount_type ? (
-                            <Field label="Discount value" error={errors.discount_value}>
+                            <Field label={t('admin.purchase_orders.discount_value', 'Discount value')} error={errors.discount_value}>
                                 <Input
                                     wide
                                     type="number"
@@ -523,7 +524,7 @@ function PlanEditor({ draft, regular, currencySymbol, onChange, onClose, onSave,
                                 />
                             </Field>
                         ) : (
-                            <Field label="Subscription price" error={errors.price}>
+                            <Field label={t('admin.products.subscription_price', 'Subscription price')} error={errors.price}>
                                 <Input
                                     wide
                                     type="number"
@@ -538,17 +539,17 @@ function PlanEditor({ draft, regular, currencySymbol, onChange, onClose, onSave,
                     </div>
                     <p className={`${ui.muted} mt-3`}>Final subscription price: {currencySymbol}{finalPrice.toFixed(2)}</p>
                     <div className="mt-4 grid gap-3">
-                        <Toggle label="Enabled for this product" value={!!draft.is_enabled} onChange={(next) => set({ is_enabled: next })} />
+                        <Toggle label={t('admin.products.enabled_for_this_product', 'Enabled for this product')} value={!!draft.is_enabled} onChange={(next) => set({ is_enabled: next })} />
                         <Checkbox
-                            label="Default plan"
+                            label={t('admin.products.default_plan', 'Default plan')}
                             checked={!!draft.is_default}
                             onChange={(e) => set({ is_default: e.target.checked })}
                         />
                     </div>
                 </div>
                 <div className={ui.modalFoot}>
-                    <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-                    <Button type="button" icon="check" busy={busy} onClick={commit}>Save</Button>
+                    <Button type="button" variant="secondary" onClick={onClose}>{t('admin.common.cancel', 'Cancel')}</Button>
+                    <Button type="button" icon="check" busy={busy} onClick={commit}>{t('admin.currencies.save', 'Save')}</Button>
                 </div>
             </div>
         </div>,
@@ -690,8 +691,11 @@ export default function ProductSubscriptionTab({
         });
     };
 
-    const removeRow = (row) => {
-        if (!window.confirm(`Remove “${row.name}” from this product? The global plan is not deleted.`)) {
+    const removeRow = async (row) => {
+        if (!await confirmDialog({
+            message: t('admin.products.subscription_remove_confirm', 'Remove “{name}” from this product? The global plan is not deleted.', { name: row.name }),
+            confirmLabel: t('admin.common.remove', 'Remove'),
+        })) {
             return;
         }
         let next = rows.filter((item) => item.key !== row.key);
@@ -710,10 +714,10 @@ export default function ProductSubscriptionTab({
         <section className={ui.sectionCard}>
             <div className={ui.sectionHead}>
                 <div>
-                    <h2 className={ui.sectionTitle}>Subscription</h2>
-                    <p className={cx(ui.muted, 'mt-1')}>Assign reusable billing plans and set this product’s subscription prices.</p>
+                    <h2 className={ui.sectionTitle}>{t('admin.products.tab.subscription', 'Subscription')}</h2>
+                    <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.assign_reusable_billing_plans_and_set_this_produ', 'Assign reusable billing plans and set this product’s subscription prices.')}</p>
                 </div>
-                <Field label="Enable subscription" error={errors?.subscription_enabled}>
+                <Field label={t('admin.products.enable_subscription', 'Enable subscription')} error={errors?.subscription_enabled}>
                     <div className="flex justify-end">
                         <Toggle
                             value={!!enabled}
@@ -731,19 +735,19 @@ export default function ProductSubscriptionTab({
                 </Alert>
             ) : null}
             {!enabled ? (
-                <p className={ui.muted}>Turn this on to offer subscription purchase options. Assigned plans are kept if you disable it later.</p>
+                <p className={ui.muted}>{t('admin.products.turn_this_on_to_offer_subscription_purchase_opti', 'Turn this on to offer subscription purchase options. Assigned plans are kept if you disable it later.')}</p>
             ) : (
                 <>
                     <div className="mb-5">
-                        <div className={ui.label}>Purchase options</div>
+                        <div className={ui.label}>{t('admin.products.purchase_options', 'Purchase options')}</div>
                         <div className="mt-2 grid gap-2">
                             <Checkbox
-                                label="One-time purchase"
+                                label={t('admin.products.one_time_purchase', 'One-time purchase')}
                                 checked={oneTime}
                                 onChange={(e) => setPurchase(e.target.checked, e.target.checked ? subscription : true)}
                             />
                             <Checkbox
-                                label="Subscription"
+                                label={t('admin.products.tab.subscription', 'Subscription')}
                                 checked={subscription}
                                 onChange={(e) => setPurchase(e.target.checked ? oneTime : true, e.target.checked)}
                             />
@@ -760,8 +764,8 @@ export default function ProductSubscriptionTab({
                     {languages.length ? (
                         <div className="mb-5">
                             <LocalizedField
-                                label="Customer message"
-                                hint="Shown on the product page when a subscription is available. Leave blank to hide it."
+                                label={t('admin.products.customer_message', 'Customer message')}
+                                hint={t('admin.products.shown_on_the_product_page_when_a_subscription_is', 'Shown on the product page when a subscription is available. Leave blank to hide it.')}
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
                                 onLanguageChange={onLanguageChange}
@@ -779,7 +783,7 @@ export default function ProductSubscriptionTab({
                     ) : null}
 
                     <div className={cx(ui.row, 'justify-between mb-3')}>
-                        <h3 className={ui.sectionTitle}>Subscription plans</h3>
+                        <h3 className={ui.sectionTitle}>{t('admin.nav.subscription_plans', 'Subscription plans')}</h3>
                         {catalogHasPlans ? (
                             <Button type="button" variant="secondary" icon="plus" onClick={() => setPickerOpen(true)}>
                                 Add subscription plan
@@ -801,13 +805,13 @@ export default function ProductSubscriptionTab({
                             <Table>
                                 <THead>
                                     <Tr>
-                                        <Th>Plan</Th>
-                                        <Th>Billing interval</Th>
-                                        <Th>Subscription price</Th>
-                                        <Th>Discount</Th>
-                                        <Th col="status">Status</Th>
-                                        <Th>Default</Th>
-                                        <Th actions>Actions</Th>
+                                        <Th>{t('admin.subscriptions.plan', 'Plan')}</Th>
+                                        <Th>{t('admin.products.billing_interval', 'Billing interval')}</Th>
+                                        <Th>{t('admin.products.subscription_price', 'Subscription price')}</Th>
+                                        <Th>{t('admin.orders.discount', 'Discount')}</Th>
+                                        <Th col="status">{t('admin.common.status', 'Status')}</Th>
+                                        <Th>{t('admin.shell.store_group_fallback', 'Default')}</Th>
+                                        <Th actions>{t('admin.common.action', 'Actions')}</Th>
                                     </Tr>
                                 </THead>
                                 <tbody>
@@ -822,7 +826,7 @@ export default function ProductSubscriptionTab({
                                                     <div className={ui.cellStack}>
                                                         <div className={ui.cellStrong}>{row.name || 'Untitled plan'}</div>
                                                         {row.plan_enabled === false ? (
-                                                            <div className={ui.cellSub}>Global plan is disabled</div>
+                                                            <div className={ui.cellSub}>{t('admin.products.global_plan_is_disabled', 'Global plan is disabled')}</div>
                                                         ) : null}
                                                     </div>
                                                 </Td>
@@ -848,7 +852,7 @@ export default function ProductSubscriptionTab({
                                                 </Td>
                                                 <Td>
                                                     {row.is_default ? (
-                                                        <Badge tone="success" dot={false}>Default</Badge>
+                                                        <Badge tone="success" dot={false}>{t('admin.shell.store_group_fallback', 'Default')}</Badge>
                                                     ) : (
                                                         <Button
                                                             type="button"
@@ -865,7 +869,7 @@ export default function ProductSubscriptionTab({
                                                     <button
                                                         type="button"
                                                         className={ui.menuBtn}
-                                                        title="Edit"
+                                                        title={t('admin.common.edit', 'Edit')}
                                                         onClick={() => setDraft({ ...row, key: rowKey })}
                                                     >
                                                         <Icon name="pencil" />
@@ -873,7 +877,7 @@ export default function ProductSubscriptionTab({
                                                     <button
                                                         type="button"
                                                         className={ui.menuBtn}
-                                                        title="Remove"
+                                                        title={t('admin.common.remove', 'Remove')}
                                                         onClick={() => removeRow({ ...row, key: rowKey })}
                                                     >
                                                         <Icon name="trash" />

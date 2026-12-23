@@ -18,7 +18,7 @@ class AdminGraphqlWave76Test extends TestCase
         $this->assertNotNull($admin);
 
         $sales = $this->actingAs($admin, 'admin')->get(
-            '/api/v1/console/reporting/export?entity=sales&type=sales_total&start=2026-10-01&end=2026-10-14'
+            '/api/v1/console/reporting/export?entity=sales&type=total-sales&start=2026-10-01&end=2026-10-14'
         );
         $sales->assertOk();
         $this->assertStringContainsString('text/csv', (string) $sales->headers->get('content-type'));
@@ -27,7 +27,7 @@ class AdminGraphqlWave76Test extends TestCase
         $this->assertStringContainsString('Date', $body);
 
         $products = $this->actingAs($admin, 'admin')->get(
-            '/api/v1/console/reporting/export?entity=products&type=top_products-by-revenue&start=2026-10-01&end=2026-10-14'
+            '/api/v1/console/reporting/export?entity=products&type=top-selling-products-by-revenue&start=2026-10-01&end=2026-10-14'
         );
         $products->assertOk();
         $this->assertStringContainsString('text/csv', (string) $products->headers->get('content-type'));
@@ -44,7 +44,7 @@ class AdminGraphqlWave76Test extends TestCase
 
         Auth::guard('admin')->logout();
         $this->app['auth']->forgetGuards();
-        $guest = $this->withHeaders([])->get('/api/v1/console/reporting/export?entity=sales&type=sales_total');
+        $guest = $this->withHeaders([])->get('/api/v1/console/reporting/export?entity=sales&type=total-sales');
         $guest->assertUnauthorized();
     }
 }

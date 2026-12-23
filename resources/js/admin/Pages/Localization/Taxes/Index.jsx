@@ -31,6 +31,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 const emptyRule = {
     tax_class_id: '',
@@ -610,10 +611,10 @@ export default function Index({ classes = [], zones = [], rates = [], rules = []
     ];
 
     const kpis = [
-        { key: 'total', label: t('admin.taxes.all_rules', 'All rules'), value: Number(ruleCounts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'active', label: t('admin.common.active', 'Active'), value: Number(ruleCounts.active ?? 0).toLocaleString(), trend: 0 },
-        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: Number(ruleCounts.inactive ?? 0).toLocaleString(), trend: 0 },
-        { key: 'classes', label: t('admin.taxes.classes', 'Classes'), value: classes.length.toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.taxes.all_rules', 'All rules'), value: Number(ruleCounts.all ?? 0).toLocaleString() },
+        { key: 'active', label: t('admin.common.active', 'Active'), value: Number(ruleCounts.active ?? 0).toLocaleString() },
+        { key: 'inactive', label: t('admin.common.inactive', 'Inactive'), value: Number(ruleCounts.inactive ?? 0).toLocaleString() },
+        { key: 'classes', label: t('admin.taxes.classes', 'Classes'), value: classes.length.toLocaleString() },
     ];
 
     const classOptions = classes.map((c) => ({ value: String(c.id), label: c.name }));
@@ -854,8 +855,8 @@ export default function Index({ classes = [], zones = [], rates = [], rules = []
                                         <Td actions>
                                             <RowActions
                                                 onEdit={() => setRuleModal({ open: true, editing: r })}
-                                                onDelete={() => {
-                                                    if (confirm(t('admin.taxes.delete_rule', 'Delete rule?'))) {
+                                                onDelete={async () => {
+                                                    if (await confirmDialog(t('admin.taxes.delete_rule', 'Delete rule?'))) {
                                                         router.delete(`/admin/tax/rules/${r.id}`, { preserveScroll: true });
                                                     }
                                                 }}
@@ -966,8 +967,8 @@ export default function Index({ classes = [], zones = [], rates = [], rules = []
                                     <Td actions>
                                         <RowActions
                                             onEdit={() => setClassModal({ open: true, editing: c })}
-                                            onDelete={() => {
-                                                if (confirm(t('admin.taxes.delete_this_tax_class', 'Delete this tax class?'))) {
+                                            onDelete={async () => {
+                                                if (await confirmDialog(t('admin.taxes.delete_this_tax_class', 'Delete this tax class?'))) {
                                                     router.delete(`/admin/tax/classes/${c.id}`, { preserveScroll: true });
                                                 }
                                             }}
@@ -1112,8 +1113,8 @@ export default function Index({ classes = [], zones = [], rates = [], rules = []
                                     <Td actions>
                                         <RowActions
                                             onEdit={() => setZoneModal({ open: true, editing: z })}
-                                            onDelete={() => {
-                                                if (confirm(t('admin.taxes.delete_zone', 'Delete zone?'))) {
+                                            onDelete={async () => {
+                                                if (await confirmDialog(t('admin.taxes.delete_zone', 'Delete zone?'))) {
                                                     router.delete(`/admin/tax/zones/${z.id}`, { preserveScroll: true });
                                                 }
                                             }}
@@ -1255,8 +1256,8 @@ export default function Index({ classes = [], zones = [], rates = [], rules = []
                                     <Td actions>
                                         <RowActions
                                             onEdit={() => setRateModal({ open: true, editing: r })}
-                                            onDelete={() => {
-                                                if (confirm(t('admin.taxes.delete_rate', 'Delete rate?'))) {
+                                            onDelete={async () => {
+                                                if (await confirmDialog(t('admin.taxes.delete_rate', 'Delete rate?'))) {
                                                     router.delete(`/admin/tax/rates/${r.id}`, { preserveScroll: true });
                                                 }
                                             }}

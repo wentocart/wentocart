@@ -10,6 +10,7 @@ use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\Models\CustomerGroup;
 use App\Domain\Order\InvoiceDocument;
 use App\Domain\Order\Models\Order;
+use App\Domain\Order\Models\OrderStage;
 use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Promo\DiscountContext;
 use App\Domain\Settings\CartCheckoutSettings;
@@ -87,6 +88,7 @@ class CommerceSettingsTest extends TestCase
             'zero_price' => 'contact',
             'sale_enabled' => 0,
             'compare_at_enabled' => 1,
+            'omnibus_enabled' => 0,
             'shipping_tax' => 1,
         ])->assertRedirect();
         $this->assertSame('both', PricingSettings::storefrontDisplay());
@@ -135,7 +137,8 @@ class CommerceSettingsTest extends TestCase
             'invoices_enabled' => 1,
             'invoice_format' => 'INV-{number}',
             'invoice_start' => 5000,
-            'invoice_create_statuses' => ['pending', 'shipped'],
+            // Status choices post order stage ids.
+            'invoice_create_statuses' => OrderStage::query()->whereIn('code', ['pending', 'shipped'])->pluck('id')->map(fn ($id) => (string) $id)->all(),
             'invoice_auto_send' => 1,
             'credit_format' => 'CN-{number}',
             'packing_slips' => 0,
@@ -218,7 +221,7 @@ class CommerceSettingsTest extends TestCase
         $this->assertFalse(SearchCatalogSettings::wishlistEnabled());
         $this->assertFalse(CartCheckoutSettings::couponsEnabled());
 
-        $this->actingAs($admin, 'admin')->post('/admin/shop/purpose', ['purpose' => 'catalog'])->assertRedirect();
+        $this->actingAs($admin, 'admin')->post('/admin/store/purpose', ['purpose' => 'catalog'])->assertRedirect();
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertStatus(422);
         $this->getJson('/api/v1/store')
             ->assertOk()
@@ -232,7 +235,7 @@ class CommerceSettingsTest extends TestCase
         $admin = Admin::query()->firstOrFail();
 
         $this->actingAs($admin, 'admin')
-            ->post('/admin/shop/purpose', ['purpose' => 'catalog'])
+            ->post('/admin/store/purpose', ['purpose' => 'catalog'])
             ->assertRedirect();
 
         $this->assertSame('catalog', StorePurpose::current());
@@ -465,6 +468,7 @@ class CommerceSettingsTest extends TestCase
             'zero_price' => 'allow',
             'sale_enabled' => 1,
             'compare_at_enabled' => 1,
+            'omnibus_enabled' => 0,
             'shipping_tax' => 1,
         ])->assertRedirect();
 

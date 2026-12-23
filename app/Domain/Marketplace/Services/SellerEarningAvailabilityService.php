@@ -28,10 +28,9 @@ class SellerEarningAvailabilityService
 
     public function handleOrderPaid(Order $order): void
     {
-        if (MarketplaceSettings::earningReleaseMode() !== self::MODE_ON_PAYMENT) {
-            return;
-        }
-
+        // In every mode, try to release: canRelease() applies the mode rules
+        // (delivered / return window). This picks up seller orders that were
+        // delivered while the order was still only partly paid (deposit).
         SellerOrder::query()
             ->where('order_id', $order->id)
             ->get()
@@ -203,14 +202,40 @@ class SellerEarningAvailabilityService
             ->first();
         $ledgerBalance = round((float) ($ledgerRow->credits ?? 0) - (float) ($ledgerRow->debits ?? 0), 2);
 
+        // Security: earnings on orders with an open or paid per-order payment request are paid
+        // through that channel; keep them out of the withdrawal pool so they can't be paid twice.
+        $requested = $this->paymentRequestReserved($seller);
+
         return [
             'pending' => $pending,
             'available' => $available,
             'paid' => $paid,
             'held_payouts' => $held,
-            'available_for_payout' => round(max(0, min($available, $ledgerBalance) - $held), 2),
+            'payment_requests' => $requested,
+            'available_for_payout' => round(max(0, min($available, $ledgerBalance) - $held - $requested), 2),
             'ledger_balance' => $ledgerBalance,
         ];
+    }
+
+    /**
+     * Remaining available net on seller orders whose earnings are claimed by a per-order
+     * payment request (requested or paid out of system).
+     */
+    public function paymentRequestReserved(Seller $seller): float
+    {
+        \App\Domain\Marketplace\SellerPaymentRequestSchema::ensure();
+
+        $total = SellerEarning::query()
+            ->where('seller_id', $seller->id)
+            ->where('status', SellerEarning::STATUS_AVAILABLE)
+            ->whereIn('seller_order_id', SellerOrder::query()
+                ->select('id')
+                ->where('seller_id', $seller->id)
+                ->whereIn('seller_payout_status', SellerPaymentRequestService::CLAIMING_STATUSES))
+            ->selectRaw('COALESCE(SUM(CASE WHEN (net_amount - refunded_net - paid_net) > 0 THEN (net_amount - refunded_net - paid_net) ELSE 0 END), 0) as total')
+            ->value('total');
+
+        return round((float) $total, 2);
     }
 
     public function availableForPayout(Seller $seller): float
@@ -234,6 +259,12 @@ class SellerEarningAvailabilityService
     protected function canRelease(SellerOrder $sellerOrder): bool
     {
         if (! $this->canSchedule($sellerOrder)) {
+            return false;
+        }
+
+        // A deposit ('partial') order may be scheduled, but earnings are only
+        // released once the order is fully paid.
+        if ($sellerOrder->payment_status !== 'paid') {
             return false;
         }
 

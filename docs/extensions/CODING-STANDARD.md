@@ -193,7 +193,7 @@ Live sample: Account Manager → **Customer Information** (`wento/sample-kit`).
 
 Same `list` key, **different renderer**. Classic does not show Catalog checkboxes or Bulk actions. It shows Show entries, Search, sort, badges, and row buttons.
 
-Do **not** import admin React or ship DataTables/jQuery. Demo: Sample kit → **Store credit list**.
+Do **not** import admin React or ship DataTables/jQuery. Example to send a zip author: [examples/storefront-account-list.md](examples/storefront-account-list.md). Demo: Sample kit → **Store credit list**.
 
 Query the zip reads: `q`, `sort`, `dir`, `page`, `per_page` (10 / 25 / 50 / 100).
 
@@ -249,14 +249,14 @@ Cookbook (Add to cart look, variants, KPIs): [UI.md](UI.md).
 
 - Core upgrades keep the same `plugins` row id and never delete `plugin_settings` for that vendor/name.
 - Merchants upload a newer zip (or use marketplace one-click when connected); settings and enabled state survive.
-- Optional later: ship `upgrade.php` in the extension root for data migrations after files are replaced. Not required when you only use `plugin_settings`.
+- For data migrations after an update, override `upgraded(string $fromVersion)` on your `Plugin` class. It runs once, on the first boot after the new version is installed. See [SDK-REFERENCE.md](SDK-REFERENCE.md#lifecycle-callbacks).
 - Do not change `vendor` / `name` between versions — that creates a different extension.
 
 ## Settings
 
 - Keys: `snake_case`
 - Persist only via `$this->settings()`
-- Own tables are optional. List suffixes in `app.json` as `"tables": ["gifts"]` and create `x_{vendor}_{name}_gifts` (the shop prefix is added for you). Uninstall drops only those names.
+- Own tables are optional. Declare `tables.own` and describe each table and its columns in `app.json`; core creates `x_{vendor}_{name}_{table}` (with the shop prefix) and adds new columns on update. Uninstall drops only those tables. See [SDK-REFERENCE.md](SDK-REFERENCE.md#own-tables).
 - A save response may set `'reload' => true` to reload the admin page, or `'redirect' => '/admin/modules/...'` to open another hosted page. Do not set `reload` on the normal index response.
 - Field types: `text`, `textarea`, `toggle`, `number`, `password`, `select`, `search`, `radio`, `checkboxes`, `readonly`, **`image`**, **`file`**, **`color`**, **`date`**
 - `color` opens the shared color picker. `date` opens a date picker. Both store a string.
@@ -320,7 +320,7 @@ Rules:
 - Keys **must** start with `module.{vendor}.{name}.` (themes: `theme.{code}.`).
 - Keep the English string in the page document **and** add `title_key` / `hint_key` / `label_key` / `text_key` / `empty_key` / `delete_confirm_key` so merchants can override per language.
 - After install/update, core syncs packs into International → **Translations → Modules** (or **Themes**). Admins translate each package individually.
-- Bundled reference: `extensions/weblytic/mainmenu`. Other modules are installed from the marketplace.
+- Reference: `extensions/weblytic/mainmenu` and `extensions/weblytic/wtsstripe`.
 - Themes may ship the same file under the theme root; storefront customer-facing copy still uses storefront translation surfaces / localized content fields.
 - **Email templates** and **document designs** (invoices, credit slips, delivery slips): use the language switcher on each template editor (subject + body/design per language). That is content localization, not `ui.json`.
 - Package `ui.json` is for hosted-admin chrome labels only (tabs, fields, list columns, buttons).

@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { Card } from './Card';
 import Button from './Button';
 import KpiCards from './KpiCards';
@@ -24,6 +25,14 @@ function Cta({ slot }) {
             {moduleLabel(slot, slot.label)}
         </>
     );
+
+    if (slot.post_url) {
+        return (
+            <Button variant={variant} type="button" onClick={() => router.post(slot.post_url, slot.post_data || {}, { preserveScroll: true })}>
+                {label}
+            </Button>
+        );
+    }
 
     if (slot.href) {
         const isExternal = /^https?:\/\//i.test(slot.href);

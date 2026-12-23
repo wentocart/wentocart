@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the merchant install zip from this repository (any path).
+# Build merchant install zip from this clone (any path / any drive).
 # Output: dist/wentocart.zip (override with WENTO_ZIP_OUT=/path/to/file.zip)
 set -euo pipefail
 
@@ -115,8 +115,28 @@ rm -rf "$STAGING" "$WRAPPER"
 mkdir -p "$STAGING" "$WRAPPER" "$DIST_DIR"
 
 echo "Staging shop tree…"
+# Security: stage from the committed tree (git archive HEAD), never the working
+# directory, so untracked local files (DB dumps, backups, SQLite files, .env,
+# install drafts, logs) cannot end up in the merchant zip. Only the freshly
+# built frontend assets are taken from the working tree afterwards.
+if ! git -C "$ROOT" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+  echo "The release zip is built from git HEAD; $ROOT is not a git checkout with a commit." >&2
+  exit 1
+fi
+if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+  echo "Warning: uncommitted changes to tracked files are NOT included (zip is built from HEAD $(git -C "$ROOT" rev-parse --short HEAD))." >&2
+fi
+SOURCE="$DIST_DIR/.staging-source"
+rm -rf "$SOURCE"
+mkdir -p "$SOURCE"
+trap 'cleanup; rm -rf "$SOURCE"' EXIT
+git -C "$ROOT" archive --format=tar HEAD | tar -C "$SOURCE" -xf -
+# Built assets are generated (not committed in this exact form): take them from the build above.
+rm -rf "$SOURCE/public/build"
+mkdir -p "$SOURCE/public"
+cp -a "$ROOT/public/build" "$SOURCE/public/build"
 # tar is reliable across environments; rsync can hang under some sandboxes.
-tar -C "$ROOT" \
+tar -C "$SOURCE" \
   --exclude='node_modules' \
   --exclude='./node_modules' \
   --exclude='.git' \
@@ -132,7 +152,6 @@ tar -C "$ROOT" \
   --exclude='tests' \
   --exclude='docs' \
   --exclude='agent-skills' \
-  --exclude='api-collections' \
   --exclude='bin' \
   --exclude='extension-src' \
   --exclude='tools' \
@@ -238,17 +257,38 @@ if [[ ! -f "$STAGING/public/build/manifest.json" ]]; then
   echo "staging missing public/build/manifest.json" >&2
   exit 1
 fi
-# Official release ships no extensions. Merchants install them later from the shop.
+# The release ships only the bundled payment extensions (Stripe and PayPal). The installer installs and
+# enables them; they stay hidden at checkout until the merchant saves keys. Everything else comes from
+# the marketplace.
+BUNDLED_EXTENSIONS=(weblytic/wtsstripe weblytic/wtspaypal)
 rm -rf "$STAGING/extensions"
 mkdir -p "$STAGING/extensions"
-printf '*\n!.gitignore\n!README.md\n' > "$STAGING/extensions/.gitignore"
-if [[ -f "$ROOT/extensions/README.md" ]]; then
-  cp "$ROOT/extensions/README.md" "$STAGING/extensions/README.md"
-fi
-if find "$STAGING/extensions" -name app.json -print -quit | grep -q .; then
-  echo "release zip must not include extension packages" >&2
+printf '*\n!.gitignore\n!README.md\n!index.php\n!weblytic/\nweblytic/*\n!weblytic/index.php\n!weblytic/wtsstripe/\n!weblytic/wtspaypal/\n' > "$STAGING/extensions/.gitignore"
+for f in README.md index.php weblytic/index.php; do
+  if [[ -f "$ROOT/extensions/$f" ]]; then
+    mkdir -p "$STAGING/extensions/$(dirname "$f")"
+    cp "$ROOT/extensions/$f" "$STAGING/extensions/$f"
+  fi
+done
+for bundled in "${BUNDLED_EXTENSIONS[@]}"; do
+  if [[ ! -f "$ROOT/extensions/$bundled/app.json" ]]; then
+    echo "bundled extension $bundled is missing from extensions/" >&2
+    exit 1
+  fi
+  mkdir -p "$STAGING/extensions/$(dirname "$bundled")"
+  cp -a "$ROOT/extensions/$bundled" "$STAGING/extensions/$bundled"
+done
+# Exactly the bundled extensions, nothing more.
+shipped="$(cd "$STAGING/extensions" && find . -name app.json -printf '%h\n' | sed 's#^\./##' | sort | tr '\n' ' ')"
+expected="$(printf '%s\n' "${BUNDLED_EXTENSIONS[@]}" | sort | tr '\n' ' ')"
+if [[ "$shipped" != "$expected" ]]; then
+  echo "release zip must ship exactly: $expected (found: $shipped)" >&2
   exit 1
 fi
+
+# config/admin-path.php holds the shop's own admin address. A shop without it uses /admin, so leaving it
+# out keeps a merchant's custom address when they copy a new release over their files.
+rm -f "$STAGING/config/admin-path.php"
 
 # Pre-publish Classic so install can skip a ~60MB theme copy on first demo run.
 THEME_SRC="$STAGING/themes/classic"
@@ -265,8 +305,8 @@ if [[ -d "$THEME_SRC/assets" && -f "$THEME_SRC/theme.json" ]]; then
   done
 fi
 
-# Merchant zip must use RewriteBase / — a folder-specific value from the
-# build machine would 404 /admin/login on every other install path.
+# Never ship the packager's folder RewriteBase (e.g. /wento/4/) — Apache 404s
+# /admin/login on every other install path before Laravel can fix .htaccess.
 echo "Writing path-agnostic Apache .htaccess for the merchant zip…"
 cp "$PKG/preinstall.htaccess" "$STAGING/.htaccess"
 mkdir -p "$STAGING/app/Domain/Installer"
@@ -275,6 +315,32 @@ if [[ -f "$STAGING/public/.htaccess" ]]; then
   php -r '$f=$argv[1]; $b=file_get_contents($f); $b=preg_replace("/^\\s*RewriteBase\\s+\\S+/mi","RewriteBase /",$b,1); file_put_contents($f,$b);' \
     "$STAGING/public/.htaccess"
 fi
+
+# Security: last line of defence. Fail the build if anything secret or
+# machine-specific slipped into the staged tree.
+check_release_tree() {
+  local tree="$1" bad
+  bad="$(cd "$tree" && find . -type f \( \
+      -name '.env' -o -name '.env.*' -o -name 'auth.json' \
+      -o -iname '*.sql' -o -iname '*.sql.gz' -o -iname '*.sqlite' -o -iname '*.sqlite3' -o -iname '*.sqlite-*' -o -iname '*.db' \
+      -o -iname '*.bak' -o -iname '*.dump' -o -iname 'install-draft.json' -o -iname 'install-answers.json' \
+      -o -path './storage/framework/*.json' -o -path './storage/*.json' -o -path './storage/*.key' \
+      -o -path './storage/logs/*' -o -path './storage/app/backups/*' -o -path './storage/app/upgrade-backups/*' \
+      -o -path '*/backups/*' -o -path './storage/app/installed.lock' \
+    \) \
+    ! -path './.env.example' \
+    ! -path './database/schema/mysql-schema.sql' \
+    ! -path './storage/logs/.gitignore' \
+    ! -path './storage/logs/.htaccess' \
+    ! -path './vendor/*' \
+    -print)"
+  if [[ -n "$bad" ]]; then
+    echo "Refusing to build: the release tree contains files that must not ship:" >&2
+    echo "$bad" >&2
+    exit 1
+  fi
+}
+check_release_tree "$STAGING"
 
 INNER="$WRAPPER/shop.zip"
 echo "Compressing inner shop.zip…"
@@ -292,6 +358,15 @@ php "$PKG/zip-tree.php" pack "$WRAPPER" "$DIST"
 
 echo "Verifying…"
 php -d memory_limit=512M "$PKG/zip-tree.php" verify "$DIST"
+
+# Release signing (docs/UPGRADE.md "Signed releases"): write <zip>.sig when a signing key is set.
+rm -f "$DIST.sig"
+if [[ -n "${WENTO_RELEASE_SIGNING_KEY:-}" ]]; then
+  echo "Signing $(basename "$DIST") with $WENTO_RELEASE_SIGNING_KEY…"
+  php "$PKG/release-signing.php" sign "$WENTO_RELEASE_SIGNING_KEY" "$DIST" "$DIST.sig"
+else
+  echo "WENTO_RELEASE_SIGNING_KEY is not set: the ZIP is UNSIGNED (no $(basename "$DIST").sig written)."
+fi
 
 ls -lh "$DIST"
 echo "Send this file to the customer: $DIST"

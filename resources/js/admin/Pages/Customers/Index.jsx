@@ -8,7 +8,8 @@ import {
     Button,
     ColumnFilter,
     ColumnRangeFilter,
-    EmptyState,
+    GetStartedState,
+    openListImport,
     FilterReset,
     ListFooter,
     ListPanel,
@@ -130,10 +131,10 @@ export default function Index({ customers, stats, filters, groups: groupOptions,
     }, [bulkBusy, selection.clear, selection.selectedIds]);
 
     const kpis = [
-        { key: 'total', label: t('admin.customers.total_customers', 'Total Customers'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend ?? 0 },
-        { key: 'new', label: t('admin.customers.new_customers', 'New Customers'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend ?? 0 },
-        { key: 'active', label: t('admin.customers.active_customers', 'Active Customers'), value: stats ? stats.active.toLocaleString() : '…', trend: stats?.active_trend ?? 0 },
-        { key: 'repeat', label: t('admin.customers.repeat_customers', 'Repeat Customers'), value: stats ? `${stats.repeat_rate}%` : '…', trend: stats?.repeat_trend ?? 0 },
+        { key: 'total', label: t('admin.customers.total_customers', 'Total Customers'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend },
+        { key: 'new', label: t('admin.customers.new_customers', 'New Customers'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend },
+        { key: 'active', label: t('admin.customers.active_customers', 'Active Customers'), value: stats ? stats.active.toLocaleString() : '…', trend: stats?.active_trend },
+        { key: 'repeat', label: t('admin.customers.repeat_customers', 'Repeat Customers'), value: stats ? `${stats.repeat_rate}%` : '…', trend: stats?.repeat_trend },
     ];
 
     const tabItems = [
@@ -330,7 +331,23 @@ export default function Index({ customers, stats, filters, groups: groupOptions,
                     </THead>
                     <tbody>
                         {rows.length === 0 ? (
-                            <EmptyState colSpan={colSpan}>{t('admin.customers.no_customers_match_these_filters', 'No customers match these filters.')}</EmptyState>
+                            <GetStartedState
+                                colSpan={colSpan}
+                                query={query}
+                                clearHref="/admin/customers"
+                                icon="users"
+                                noResults={t('admin.customers.no_customers_match_these_filters', 'No customers match these filters.')}
+                                title={t('admin.customers.empty_title', 'No customers yet')}
+                                text={t('admin.customers.empty_text', 'Shoppers who create an account or check out show up here. Moving from another shop? Import your customer list to bring everyone over.')}
+                                actions={(
+                                    <>
+                                        <Button icon="plus" href="/admin/customers/create">{t('admin.customers.add_customer', 'Add Customer')}</Button>
+                                        <Button variant="secondary" icon="upload" type="button" onClick={openListImport}>
+                                            {t('admin.customers.import_customers', 'Import customers')}
+                                        </Button>
+                                    </>
+                                )}
+                            />
                         ) : rows.map((c) => {
                             const group = groupDisplay(c.customer_group, groupOptions);
                             return (
@@ -363,11 +380,24 @@ export default function Index({ customers, stats, filters, groups: groupOptions,
                                         />
                                     </Td>
                                     <Td actions>
-                                        <RowActions
-                                            editHref={`/admin/customers/${c.id}`}
-                                            confirmMessage={t('admin.customers.delete_this_customer', 'Delete this customer?')}
-                                            onDelete={() => router.delete(`/admin/customers/${c.id}`)}
-                                        />
+                                        <div className="flex items-center justify-end gap-1.5">
+                                            {(c.module_row_actions || []).map((act, idx) => (
+                                                act?.post_url ? (
+                                                    <Button key={idx} size="xs" variant="secondary" type="button" onClick={() => router.post(act.post_url, { ...(act.post_data || {}), customer_id: c.id }, { preserveScroll: true })}>
+                                                        {act.label || 'Action'}
+                                                    </Button>
+                                                ) : act?.href ? (
+                                                    <Button key={idx} size="xs" variant="secondary" href={act.href}>
+                                                        {act.label || 'Action'}
+                                                    </Button>
+                                                ) : null
+                                            ))}
+                                            <RowActions
+                                                editHref={`/admin/customers/${c.id}`}
+                                                confirmMessage={t('admin.customers.delete_this_customer', 'Delete this customer?')}
+                                                onDelete={() => router.delete(`/admin/customers/${c.id}`)}
+                                            />
+                                        </div>
                                     </Td>
                                 </Tr>
                             );

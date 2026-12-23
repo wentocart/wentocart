@@ -26,18 +26,22 @@ class ThemeController extends Controller
         protected ThemeResolver $resolver,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         $store = app(StoreContext::class)->store() ?? StoreBootstrap::ensure();
         $active = $this->themes->canonical($store->theme);
 
-        $rows = array_map(function ($theme) use ($active) {
+        $records = $this->themes->recordsByCode();
+        $rows = array_map(function ($theme) use ($active, $records) {
             $preview = $this->resolver->previewUrl($theme);
+            $record = $records[$theme->name] ?? null;
 
             return [
                 'name' => $theme->name,
                 'display_name' => $theme->displayName,
                 'version' => $theme->version,
+                'schema_version' => $theme->schemaVersion,
+                'package_type' => $theme->packageType,
                 'author' => $theme->author,
                 'parent' => $theme->parent,
                 'engine' => $theme->engine,
@@ -48,12 +52,18 @@ class ThemeController extends Controller
                 'preview' => $preview,
                 'active' => $theme->name === $active,
                 'can_delete' => ! $theme->bundled,
+                'status' => $record?->status ?? ($theme->name === $active ? 'active' : 'disabled'),
+                'previous_version' => $record?->previous_version,
+                'has_rollback' => (bool) ($record?->rollback_target && is_dir($record->rollback_target)),
+                'previewed' => (bool) $record?->previewed_at,
+                'error_log' => $record?->error_log,
             ];
         }, $this->themes->all());
 
         return Inertia::render('Design/Themes', [
             'themes' => $rows,
             'active' => $active,
+            'can_upload' => (bool) $request->user('admin')?->hasPermission('apps.manage'),
             'shop' => [
                 'id' => $store->id,
                 'name' => $store->name,
@@ -252,15 +262,26 @@ class ThemeController extends Controller
         return back()->with('success', 'Theme settings reset to theme defaults.');
     }
 
+    public function inspect(Request $request): JsonResponse
+    {
+        $maxKb = max(1, (int) config('wento.themes.max_zip_mb', 50)) * 1024;
+        $request->validate([
+            'zip' => ['required', 'file', 'mimes:zip', 'max:'.$maxKb],
+        ]);
+
+        return response()->json($this->installer->inspectZip($request->file('zip')));
+    }
+
     public function store(Request $request): RedirectResponse
     {
+        $maxKb = max(1, (int) config('wento.themes.max_zip_mb', 50)) * 1024;
         $request->validate([
-            'zip' => ['required', 'file', 'mimes:zip', 'max:25600'],
+            'zip' => ['required', 'file', 'mimes:zip', 'max:'.$maxKb],
         ]);
 
         $theme = $this->installer->install($request->file('zip'));
 
-        return back()->with('success', $theme->displayName.' is installed. Enable it on this shop when you are ready.');
+        return back()->with('success', $theme->displayName.' is installed. Preview it before enabling on this shop.');
     }
 
     public function enable(Request $request): RedirectResponse
@@ -273,8 +294,27 @@ class ThemeController extends Controller
             return back()->withErrors(['theme' => 'That theme is not installed.']);
         }
 
+        $errors = $this->themes->healthCheck($code);
+        if ($errors !== []) {
+            return back()->withErrors(['theme' => $errors[0]]);
+        }
+
+        $record = $this->themes->record($code);
+        if (config('wento.themes.require_preview_before_enable', false) && $code !== ThemeRegistry::CLASSIC && ! $record?->previewed_at) {
+            return back()->withErrors(['theme' => 'Please preview this theme before enabling it on the live shop.']);
+        }
+
         $store = app(StoreContext::class)->store() ?? StoreBootstrap::ensure();
+        $previous = $this->themes->canonical($store->theme);
         $store->update(['theme' => $code]);
+
+        if ($previous !== $code && ($prevManifest = $this->themes->get($previous))) {
+            $this->themes->syncRecord($prevManifest, status: \App\Domain\Theme\Models\Theme::STATUS_DISABLED);
+        }
+        if ($manifest = $this->themes->get($code)) {
+            $this->themes->syncRecord($manifest, status: \App\Domain\Theme\Models\Theme::STATUS_ACTIVE);
+        }
+
         FileChangeLog::record('theme.enable', 'themes/'.$code);
 
         return back()->with('success', 'This shop now uses '.$this->themes->get($code)?->displayName.'.');
@@ -289,8 +329,19 @@ class ThemeController extends Controller
         if (! $this->themes->exists($code)) {
             return back()->withErrors(['theme' => 'That theme is not installed.']);
         }
+        $this->themes->markPreviewed($code);
 
         return redirect('/')->withCookie(cookie('theme_preview', $code, 60));
+    }
+
+    public function rollback(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'theme' => ['required', 'string', 'max:80'],
+        ]);
+        $restored = $this->installer->rollback($data['theme']);
+
+        return back()->with('success', "{$restored->displayName} rolled back to version {$restored->version}.");
     }
 
     public function destroy(string $theme): RedirectResponse

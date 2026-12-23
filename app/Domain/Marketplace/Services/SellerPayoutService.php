@@ -66,7 +66,18 @@ class SellerPayoutService
             }
         }
 
-        return DB::transaction(function () use ($seller, $data, $amount, $methodId) {
+        $before = wento_action('seller.payout', 'before', [
+            'action' => 'request',
+            'seller_id' => $seller->id,
+            'amount' => $amount,
+            'seller_payment_method_id' => $methodId,
+            'note' => $data['note'] ?? null,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages(['amount' => (string) $before['abort']]);
+        }
+
+        $fresh = DB::transaction(function () use ($seller, $data, $amount, $methodId) {
             Seller::query()->whereKey($seller->id)->lockForUpdate()->firstOrFail();
             $available = $this->availablePayoutAmount($seller);
             if ($amount > $available) {
@@ -81,6 +92,8 @@ class SellerPayoutService
                 'seller_id' => $seller->id,
                 'seller_payment_method_id' => $methodId,
                 'amount' => $amount,
+                // Earnings are kept in the default currency; so is every withdrawal.
+                'currency_code' => \App\Domain\Localization\Money::defaultCode(),
                 'status' => SellerWithdrawal::STATUS_REQUESTED,
                 'note' => $data['note'] ?? null,
             ]);
@@ -96,6 +109,13 @@ class SellerPayoutService
 
             return $fresh;
         });
+
+        wento_action('seller.payout', 'after', [
+            'action' => 'request',
+            'withdrawal' => $fresh->toArray(),
+        ]);
+
+        return $fresh;
     }
 
     /**
@@ -107,6 +127,16 @@ class SellerPayoutService
         $action = $action === 'approve' ? 'review' : $action;
         if (! in_array($action, ['review', 'reject', 'process', 'pay', 'fail', 'retry'], true)) {
             abort(422, 'Unknown payout action.');
+        }
+
+        $before = wento_action('seller.payout', 'before', [
+            'action' => $action,
+            'withdrawal' => $row->toArray(),
+            'admin_id' => $adminId,
+            'note' => $note,
+        ]);
+        if (is_array($before) && ! empty($before['abort'])) {
+            throw ValidationException::withMessages(['payout' => (string) $before['abort']]);
         }
 
         $result = DB::transaction(function () use ($row, $action, $adminId, $note) {
@@ -163,7 +193,64 @@ class SellerPayoutService
             app(MarketplaceLifecycleBroker::class)->dispatch($result['event']);
         }
 
+        wento_action('seller.payout', 'after', [
+            'action' => $action,
+            'withdrawal' => $result['row']->toArray(),
+            'admin_id' => $adminId,
+        ]);
+
         return $result['row'];
+    }
+
+    /**
+     * Disburse an approved/pending payout via an automated payout gateway (Stripe Connect, PayPal Payouts, Razorpay Route).
+     *
+     * @param  array<string, mixed>  $config
+     */
+    public function dispatchAutomatedPayout(
+        SellerWithdrawal $row,
+        string $driverCode,
+        ?int $adminId = null,
+        array $config = [],
+    ): SellerWithdrawal {
+        $row->loadMissing('seller');
+        $seller = $row->seller;
+        if (! $seller) {
+            throw ValidationException::withMessages(['seller' => 'Seller not found for payout.']);
+        }
+
+        $driver = app(\App\Domain\Marketplace\Payouts\PayoutGatewayRegistry::class)->get($driverCode);
+        if (! $driver->supports($seller, $row)) {
+            throw ValidationException::withMessages([
+                'gateway_driver' => "Seller #{$seller->id} is not configured for {$driver->label()}.",
+            ]);
+        }
+
+        if ($row->status === SellerWithdrawal::STATUS_REQUESTED) {
+            $row = $this->process($row, 'review', $adminId, 'Queued for automated payout via '.$driver->label());
+        }
+        if ($row->status === SellerWithdrawal::STATUS_UNDER_REVIEW) {
+            $row = $this->process($row, 'process', $adminId);
+        }
+
+        $outcome = $driver->disburse($seller, $row, $config);
+        $row->updateTrusted([
+            'gateway_driver' => $driver->code(),
+            'gateway_reference' => $outcome['reference'] ?? null,
+            'gateway_status' => $outcome['status'],
+            'gateway_payload' => $outcome['raw'] ?? [],
+            'payout_reference' => $outcome['reference'] ?? $row->payout_reference,
+            'payout_rail' => $driver->code(),
+        ]);
+
+        if ($outcome['status'] === 'paid') {
+            return $this->process($row->fresh(), 'pay', $adminId, 'Automated payout paid via '.$driver->label());
+        }
+        if ($outcome['status'] === 'failed') {
+            return $this->process($row->fresh(), 'fail', $adminId, $outcome['error'] ?? 'Automated payout failed.');
+        }
+
+        return $row->fresh(['seller', 'paymentMethod']);
     }
 
     protected function transition(SellerWithdrawal $locked, string $to): void
@@ -260,12 +347,28 @@ class SellerPayoutService
     /**
      * @return list<int>
      */
+    /**
+     * Security: available earnings not claimed by a per-order payment request; those orders
+     * are paid through SellerPaymentRequestService and must not also be paid by a withdrawal.
+     */
+    protected function withdrawableEarnings(Seller $seller): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        \App\Domain\Marketplace\SellerPaymentRequestSchema::ensure();
+
+        return $seller->earnings()
+            ->where('status', SellerEarning::STATUS_AVAILABLE)
+            ->where(fn ($q) => $q->whereNull('seller_order_id')
+                ->orWhereNotIn('seller_order_id', \App\Domain\Marketplace\Models\SellerOrder::query()
+                    ->select('id')
+                    ->where('seller_id', $seller->id)
+                    ->whereIn('seller_payout_status', SellerPaymentRequestService::CLAIMING_STATUSES)));
+    }
+
     protected function peekAvailableEarningIds(Seller $seller, float $amount): array
     {
         $remaining = round($amount, 2);
         $ids = [];
-        $rows = $seller->earnings()
-            ->where('status', SellerEarning::STATUS_AVAILABLE)
+        $rows = $this->withdrawableEarnings($seller)
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
@@ -294,8 +397,7 @@ class SellerPayoutService
     {
         $remaining = round($amount, 2);
         $consumed = [];
-        $rows = $seller->earnings()
-            ->where('status', SellerEarning::STATUS_AVAILABLE)
+        $rows = $this->withdrawableEarnings($seller)
             ->orderBy('id')
             ->lockForUpdate()
             ->get();

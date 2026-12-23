@@ -76,6 +76,7 @@ final class SqlGuard
         $sql = self::expandSelectStars($sql);
 
         $allowed = self::allowedTableNames();
+        self::assertOnlyAllowedRelations($sql, $allowed);
         preg_match_all('/\b(?:FROM|JOIN)\s+`?([a-zA-Z0-9_]+)`?/i', $sql, $tables);
         $found = array_unique(array_map('strtolower', $tables[1] ?? []));
         if ($found === []) {
@@ -151,6 +152,101 @@ final class SqlGuard
                 ?? SchemaCatalog::tables()[$table]
                 ?? ['id'],
         };
+    }
+
+    /** Schemas / catalogs that must never be read by AI queries. */
+    private const SYSTEM_RELATIONS = [
+        'information_schema', 'mysql', 'performance_schema', 'sys',
+        'sqlite_master', 'sqlite_schema', 'sqlite_temp_master', 'sqlite_temp_schema', 'sqlite_sequence',
+        'pg_catalog', 'pg_class', 'pg_tables', 'pg_namespace', 'pg_user', 'pg_shadow', 'pg_roles', 'pg_authid',
+    ];
+
+    /** @var list<string>|null */
+    private static ?array $knownTablesCache = null;
+
+    /**
+     * Reject any reference to a relation outside the allowlist, wherever it appears
+     * (comma joins, subqueries, UNION, schema-qualified names), not only after FROM/JOIN.
+     *
+     * Every identifier outside string literals is compared with the real table list,
+     * so `FROM products p, customers c` fails on `customers`. Comments, backslashes and
+     * double quotes are refused outright: they are not needed for storefront questions
+     * and are the usual way to hide a token from a lexical check.
+     *
+     * @param  list<string>  $allowed
+     */
+    protected static function assertOnlyAllowedRelations(string $sql, array $allowed): void
+    {
+        if (preg_match('#/\*|\*/|--|\#|\\\\|"#', $sql)) {
+            throw new InvalidArgumentException('Comments, backslashes and double quotes are not allowed in AI queries.');
+        }
+
+        $allowed = array_map('strtolower', $allowed);
+        $known = self::knownTableNames();
+        foreach (self::referencedIdentifiers($sql) as $name) {
+            if (in_array($name, self::SYSTEM_RELATIONS, true) || str_starts_with($name, 'pg_')) {
+                throw new InvalidArgumentException('System tables are not allowed for AI queries.');
+            }
+            if (in_array($name, $known, true) && ! in_array($name, $allowed, true)) {
+                throw new InvalidArgumentException('Table "'.$name.'" is not allowed for AI queries.');
+            }
+        }
+    }
+
+    /**
+     * Lower-case identifiers in $sql outside single-quoted literals, with the install
+     * prefix removed (so `WENTO_customers` and `customers` compare equal).
+     *
+     * @return list<string>
+     */
+    public static function referencedIdentifiers(string $sql): array
+    {
+        // Backslashes are refused before this runs, so '' is the only escape to handle.
+        $code = preg_replace("/'(?:[^']|'')*'/", "''", $sql) ?? $sql;
+        $code = str_replace('`', ' ', $code);
+        preg_match_all('/[A-Za-z_][A-Za-z0-9_$]*/', $code, $m);
+        $prefix = strtolower(self::tablePrefix());
+        $out = [];
+        foreach ($m[0] as $token) {
+            $name = strtolower($token);
+            if ($prefix !== '' && str_starts_with($name, $prefix) && strlen($name) > strlen($prefix)) {
+                $name = substr($name, strlen($prefix));
+            }
+            $out[$name] = true;
+        }
+
+        return array_keys($out);
+    }
+
+    /**
+     * Every table that exists in the database (prefix removed, lower case), plus the
+     * catalog names, so a missing listing never makes the check weaker.
+     *
+     * @return list<string>
+     */
+    protected static function knownTableNames(): array
+    {
+        if (self::$knownTablesCache !== null) {
+            return self::$knownTablesCache;
+        }
+        $names = array_merge(SchemaCatalog::tableNames(), StorefrontSchemaCatalog::tableNames(), [
+            'customers', 'customer_addresses', 'admins', 'users', 'sessions', 'personal_access_tokens',
+            'password_reset_tokens', 'carts', 'cart_items', 'wishlists', 'shop_settings',
+        ]);
+        try {
+            $prefix = strtolower(self::tablePrefix());
+            foreach (DB::connection()->getSchemaBuilder()->getTableListing(null, false) as $table) {
+                $table = strtolower((string) $table);
+                if ($prefix !== '' && str_starts_with($table, $prefix)) {
+                    $table = substr($table, strlen($prefix));
+                }
+                $names[] = $table;
+            }
+        } catch (\Throwable) {
+            // Fall back to the static list above.
+        }
+
+        return self::$knownTablesCache = array_values(array_unique(array_map('strtolower', $names)));
     }
 
     protected static function tablePrefix(): string

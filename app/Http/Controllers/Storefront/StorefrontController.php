@@ -6,22 +6,30 @@ use App\Domain\Catalog\Models\Brand;
 use App\Domain\Catalog\Models\Category;
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Models\UrlRewrite;
-use App\Domain\Catalog\Services\ImageOptimizer;
+use App\Domain\Catalog\Services\ResponsiveImages;
 use App\Domain\Catalog\Services\UrlResolver;
 use App\Domain\Catalog\Services\UrlRewriteService;
 use App\Domain\Cms\Models\CmsPage;
+use App\Domain\Health\NotFoundRecorder;
 use App\Domain\Localization\Models\Language;
 use App\Domain\Localization\Money;
 use App\Domain\Localization\UiI18n;
+use App\Domain\Marketing\Support\StorefrontQuietPages;
+use App\Domain\Plugin\HookCatalog;
 use App\Domain\Seo\StorefrontHreflang;
 use App\Domain\Seo\StorefrontSeoPolicy;
 use App\Domain\Seo\StorefrontStructuredData;
+use App\Domain\Settings\CustomerSettings;
 use App\Domain\Settings\ProductSettings;
+use App\Domain\Settings\ReviewSettings;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Settings\ShopTools;
+use App\Domain\Store\ShopIdentity;
 use App\Domain\Store\StoreContext;
 use App\Domain\Theme\ThemeResolver;
+use App\Domain\Theme\ThemeRouteRegistry;
 use App\Http\Controllers\Controller;
+use App\Support\Hooks\HookManager;
 use App\Support\WebBase;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,6 +55,21 @@ class StorefrontController extends Controller
         }
 
         $locale = app()->getLocale();
+        $gate = HookManager::fire(HookCatalog::STOREFRONT_ACCESS_GATE, [
+            'path' => $path,
+            'locale' => $locale,
+            'authenticated' => auth('customer')->check(),
+        ]);
+        if (
+            ! empty($gate['redirect'])
+            && is_string($gate['redirect'])
+            && str_starts_with($gate['redirect'], '/')
+            && ! str_starts_with($gate['redirect'], '//')
+            && trim($gate['redirect'], '/') !== $path
+        ) {
+            return redirect($gate['redirect']);
+        }
+
         $shopName = $this->shopName();
         $seo = $this->baseSeo($request, $shopName);
         $status = 200;
@@ -54,6 +77,7 @@ class StorefrontController extends Controller
 
         if ($path === '') {
             $seo['hreflang'] = StorefrontHreflang::forHome();
+            $seo['title'] = $this->homeTitle($shopName);
         } elseif (StorefrontSeoPolicy::isUtilityPath($path)) {
             $seo = $this->utilitySeo($request, $shopName, $path);
         } else {
@@ -88,7 +112,7 @@ class StorefrontController extends Controller
                             $seo['canonical'] = $this->canonicalUrl($request, $path);
                         }
                     }
-                } elseif (! StorefrontSeoPolicy::isShellPath($path)) {
+                } elseif (! StorefrontSeoPolicy::isShellPath($path) && ! $this->isThemeDeclaredRoute($path)) {
                     $status = 404;
                     $seo = $this->notFoundSeo($request, $shopName);
                 } else {
@@ -96,11 +120,29 @@ class StorefrontController extends Controller
                 }
             } catch (Throwable) {
                 // Prefer a hard 404 for unknown paths over a soft-200 indexable shell.
-                if ($path !== '' && ! StorefrontSeoPolicy::isShellPath($path) && ! StorefrontSeoPolicy::isUtilityPath($path)) {
+                if ($path !== '' && ! StorefrontSeoPolicy::isShellPath($path) && ! StorefrontSeoPolicy::isUtilityPath($path) && ! $this->isThemeDeclaredRoute($path)) {
                     $status = 404;
                     $seo = $this->notFoundSeo($request, $shopName);
                 }
             }
+        }
+
+        if ($status === 404) {
+            $redirectHook = HookManager::fire(HookCatalog::STOREFRONT_REDIRECT_RESOLVE, [
+                'path' => '/'.$path,
+                'query' => $request->getQueryString() ?? '',
+            ]);
+            $to = trim((string) ($redirectHook['to'] ?? ''));
+            if ($to !== '' && ((str_starts_with($to, '/') && ! str_starts_with($to, '//')) || filter_var($to, FILTER_VALIDATE_URL))) {
+                $code = (int) ($redirectHook['status'] ?? 301);
+                if (! in_array($code, [301, 302, 303, 307, 308], true)) {
+                    $code = 301;
+                }
+
+                return redirect($to, $code);
+            }
+            // Store Health → Not found: count it so the merchant can add a redirect.
+            app(NotFoundRecorder::class)->record($request, $path, $locale);
         }
 
         $i18n = [
@@ -146,8 +188,43 @@ class StorefrontController extends Controller
             $currency = (string) config('wento.default_currency');
         }
 
+        if ($path === '' && $status === 200) {
+            $seo['lcp_image'] = $this->homeHeroImage($theme);
+        }
+
         $view = ($theme['engine'] ?? 'react-vite') === 'spa-dist' ? 'storefront-theme' : 'storefront';
         $localePrefix = $this->localePathMode() ? '/'.$locale : '';
+
+        if ($status === 200) {
+            $structured = HookManager::fire(HookCatalog::STOREFRONT_STRUCTURED_DATA, [
+                'root_url' => StorefrontStructuredData::absoluteUrl('/'),
+                'page_type' => (string) ($rewrite?->entity_type ?? ($path === '' ? 'home' : 'page')),
+                'entity_id' => (int) ($rewrite?->entity_id ?? 0),
+                'locale' => $locale,
+                'nodes' => [],
+            ]);
+            $nodes = array_values(array_filter((array) ($structured['nodes'] ?? []), 'is_array'));
+            if ($nodes !== []) {
+                $original = (array) ($seo['json_ld'] ?? []);
+                $graph = $original['@graph'] ?? [$original];
+                foreach ($nodes as $node) {
+                    unset($node['@context']);
+                    if (($path === '') && in_array($node['@type'] ?? '', ['Organization', 'WebSite'], true)) {
+                        foreach ($graph as &$existingNode) {
+                            if (($existingNode['@type'] ?? null) === $node['@type']) {
+                                $existingNode = array_replace($existingNode, $node);
+
+                                continue 2;
+                            }
+                        }
+                        unset($existingNode);
+                    }
+                    $graph[] = $node;
+                }
+                unset($existingNode);
+                $seo['json_ld'] = ['@context' => 'https://schema.org', '@graph' => $graph];
+            }
+        }
 
         return response()->view($view, [
             'seo' => $seo,
@@ -163,6 +240,7 @@ class StorefrontController extends Controller
                 'asset_base' => WebBase::installPath(),
                 'currency' => $currency,
                 'shop' => $shopName,
+                'home_title' => $this->homeTitle($shopName),
                 'path' => '/'.$path,
                 'not_found' => in_array($status, [404, 410], true),
                 'hreflang' => $seo['hreflang'] ?? [],
@@ -177,6 +255,7 @@ class StorefrontController extends Controller
                 ],
                 'i18n' => $i18n,
                 'theme' => $theme,
+                'marketing_quiet' => StorefrontQuietPages::prefixes(),
             ],
         ], $status);
     }
@@ -408,7 +487,7 @@ class StorefrontController extends Controller
         $ratingAvg = null;
         $ratingCount = 0;
         try {
-            if (\App\Domain\Settings\ReviewSettings::enabled()) {
+            if (ReviewSettings::enabled()) {
                 $ratingAvg = $product->reviews()->where('is_approved', true)->avg('rating');
                 $ratingCount = (int) $product->reviews()->where('is_approved', true)->count();
                 $ratingAvg = $ratingAvg !== null ? (float) $ratingAvg : null;
@@ -428,13 +507,19 @@ class StorefrontController extends Controller
 
         $body = strip_tags((string) ($t->description ?: $t->short_description ?: $description));
 
+        // Main product photo as the SPA will render it (same srcset/sizes as ProductGallery),
+        // so the browser starts the LCP download before React boots.
+        $mainImage = $product->images->sortBy([['position', 'asc'], ['id', 'asc']])->first()?->path ?: $product->cover_path;
+
         return [
             'title' => $this->productTitle((string) $t->name, $t->meta_title),
             'description' => $description,
             'canonical' => $canonical,
             'robots' => $t->robots ?: ShopTools::defaultRobots(),
             'og_image' => $og,
+            'lcp_image' => $this->lcpImage(app(ResponsiveImages::class)->present($mainImage), '(min-width: 1024px) 50vw, 100vw'),
             'og_type' => 'product',
+            'og_price' => $this->ogPrice($product),
             'twitter_card' => $og ? 'summary_large_image' : 'summary',
             'keywords' => (string) ($t->meta_keywords ?: ''),
             'crawl_html' => $this->productCrawlBlock(
@@ -491,7 +576,32 @@ class StorefrontController extends Controller
             'twitter_card' => $og ? 'summary_large_image' : 'summary',
             'keywords' => (string) ($t->meta_keywords ?: ''),
             'crawl_html' => $this->categoryCrawlBlock($category, (string) $t->name, (string) $description, $body, $canonical, $locale),
-            'json_ld' => StorefrontStructuredData::collectionPage((string) $t->name, $canonical, (string) $description),
+            'json_ld' => StorefrontStructuredData::categoryGraph($category, (string) $t->name, $canonical, (string) $description, $locale),
+        ];
+    }
+
+    /**
+     * og:price for link previews. Only when the shop shows prices publicly and the product shows one.
+     *
+     * @return array{amount: string, currency: string}|null
+     */
+    protected function ogPrice(Product $product): ?array
+    {
+        if (! ($product->show_price ?? true) || ! $this->publicPricesVisible()) {
+            return null;
+        }
+        try {
+            $price = $product->sellingPrice();
+        } catch (Throwable) {
+            return null;
+        }
+        if ($price === null || ! is_numeric($price)) {
+            return null;
+        }
+
+        return [
+            'amount' => number_format((float) $price, 2, '.', ''),
+            'currency' => StorefrontStructuredData::offerCurrency(),
         ];
     }
 
@@ -743,6 +853,18 @@ class StorefrontController extends Controller
         return $html;
     }
 
+    /** Configure → SEO "Home page title" ({shop} allowed); empty = the shop name, as before. */
+    protected function homeTitle(string $shopName): string
+    {
+        try {
+            $title = trim((string) ShopSetting::get('seo.home_title', ''));
+        } catch (Throwable) {
+            $title = '';
+        }
+
+        return $title === '' ? $shopName : strtr($title, ['{shop}' => $shopName]);
+    }
+
     protected function title(string $name, ?string $meta): string
     {
         if (filled($meta)) {
@@ -845,16 +967,18 @@ class StorefrontController extends Controller
         return $out;
     }
 
+    /**
+     * Absolute canonical address from the shop root (APP_URL), so shops installed in a
+     * subfolder keep the folder; scheme and host alone would drop it.
+     */
     protected function canonicalUrl(Request $request, string $path): string
     {
-        $root = rtrim($request->getSchemeAndHttpHost(), '/');
-        $prefix = '';
-        if ($this->localePathMode()) {
-            $prefix = '/'.app()->getLocale();
+        $path = trim($path, '/');
+        if ($path === '') {
+            return rtrim(StorefrontStructuredData::publicUrl('', app()->getLocale()), '/');
         }
-        $suffix = $path === '' ? '' : '/'.ltrim($path, '/');
 
-        return $root.$prefix.$suffix;
+        return StorefrontStructuredData::publicUrl($path, app()->getLocale());
     }
 
     protected function localePathMode(): bool
@@ -898,16 +1022,80 @@ class StorefrontController extends Controller
         if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
             return $path;
         }
-        $relative = app(ImageOptimizer::class)->publicPath($path, $type) ?: $path;
+        $relative = app(ResponsiveImages::class)->shareablePath($path, $type);
 
         return $request->getSchemeAndHttpHost().WebBase::url('storage/'.ltrim($relative, '/'));
+    }
+
+    /**
+     * @param  array{src: string, srcset: string, width: int, height: int, type: string}|null  $image
+     * @return array{href: string, srcset: string, sizes: string, type: string}|null
+     */
+    protected function lcpImage(?array $image, string $sizes): ?array
+    {
+        if ($image === null || ($image['srcset'] ?? '') === '') {
+            return null;
+        }
+
+        return [
+            'href' => (string) $image['src'],
+            'srcset' => (string) $image['srcset'],
+            'sizes' => $sizes,
+            'type' => (string) ($image['type'] ?? 'image/webp'),
+        ];
+    }
+
+    /**
+     * First slide of the first hero column (what HeroBanner.jsx paints first), with the
+     * same `sizes` the component uses. Null when the hero is hidden or has no local image.
+     *
+     * @param  array<string, mixed>  $theme
+     * @return array{href: string, srcset: string, sizes: string, type: string}|null
+     */
+    protected function homeHeroImage(array $theme): ?array
+    {
+        $home = (array) (($theme['settings'] ?? [])['home'] ?? []);
+        if ((($home['sections'] ?? [])['hero'] ?? true) === false) {
+            return null;
+        }
+        $hero = (array) ($home['hero'] ?? []);
+        $layout = in_array((int) ($hero['layout'] ?? 3), [1, 2, 3], true) ? (int) ($hero['layout'] ?? 3) : 3;
+        $columns = array_values(array_filter((array) ($hero['columns'] ?? []), function ($column) {
+            return is_array($column) && array_filter((array) ($column['slides'] ?? []), fn ($slide) => is_array($slide) && $slide !== []) !== [];
+        }));
+        if ($columns !== []) {
+            $first = $columns[0];
+            $slide = array_values(array_filter((array) $first['slides'], 'is_array'))[0] ?? [];
+            $hint = (string) ($first['width_hint'] ?? ($layout === 1 ? 'full' : 'main'));
+            $single = count(array_slice($columns, 0, 3)) === 1;
+        } else {
+            $slide = array_values(array_filter((array) ($hero['slides'] ?? []), 'is_array'))[0] ?? ['image_url' => $hero['image_url'] ?? ''];
+            $hint = $layout === 1 ? 'full' : 'main';
+            $single = $layout === 1 || array_filter((array) ($hero['sides'] ?? [])) === [];
+        }
+        $url = (string) ($slide['image_url'] ?? '');
+        if ($url === '') {
+            return null;
+        }
+        $images = (array) ($theme['images'] ?? []);
+        $image = $images[$url] ?? null;
+        if (! is_array($image)) {
+            try {
+                $image = app(ResponsiveImages::class)->presentUrl($url);
+            } catch (Throwable) {
+                $image = null;
+            }
+        }
+        $sizes = ($hint === 'full' || $single) ? '100vw' : ($hint === 'main' ? '(min-width: 1024px) 66vw, 100vw' : '(min-width: 1024px) 33vw, 100vw');
+
+        return $this->lcpImage(is_array($image) ? $image : null, $sizes);
     }
 
     protected function shopName(): string
     {
         try {
             $store = app(StoreContext::class)->store();
-            $named = \App\Domain\Store\ShopIdentity::forStorefront($store)['name'] ?? '';
+            $named = ShopIdentity::forStorefront($store)['name'] ?? '';
 
             return $named !== '' ? $named : (string) ($store?->name ?: config('app.name'));
         } catch (Throwable) {
@@ -923,7 +1111,7 @@ class StorefrontController extends Controller
         if (ProductSettings::hidePricesGuests() && ! auth('customer')->user()) {
             return false;
         }
-        if (\App\Domain\Settings\CustomerSettings::customerGroup(auth('customer')->user())?->hide_prices) {
+        if (CustomerSettings::customerGroup(auth('customer')->user())?->hide_prices) {
             return false;
         }
 
@@ -949,5 +1137,19 @@ class StorefrontController extends Controller
                 'a' => 'Open the Contact page from the footer, or email the address shown on Help and About.',
             ],
         ];
+    }
+
+    protected function isThemeDeclaredRoute(string $path): bool
+    {
+        try {
+            $resolved = app(ThemeResolver::class)->resolveActiveWithStatus(app(StoreContext::class)->store());
+            if (! $resolved['theme']) {
+                return false;
+            }
+
+            return app(ThemeRouteRegistry::class)->matches($resolved['theme'], $path);
+        } catch (Throwable) {
+            return false;
+        }
     }
 }

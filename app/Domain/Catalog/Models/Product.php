@@ -448,6 +448,11 @@ class Product extends Model
         return $this->hasMany(ProductQtyPrice::class)->orderByDesc('min_qty')->orderBy('position');
     }
 
+    public function groupPrices(): HasMany
+    {
+        return $this->hasMany(ProductGroupPrice::class)->orderByDesc('min_qty');
+    }
+
     public function stockAlerts(): HasMany
     {
         return $this->hasMany(StockAlert::class);

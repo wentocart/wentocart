@@ -472,22 +472,16 @@ class GiftCardService
     /**
      * Cards visible in a customer's wallet.
      *
-     * Ownership is matched on the linked customer or the recipient email, so a
-     * customer can never see another customer's cards.
+     * Security: ownership is the linked customer only. Account emails are not verified
+     * and can be changed, so matching on recipient_email let anyone list (and spend)
+     * cards bought for another person's address. Recipients still get the code by email.
      *
      * @return list<array<string, mixed>>
      */
     public function walletFor(\App\Domain\Customer\Models\Customer $customer): array
     {
-        $email = trim((string) $customer->email);
-
         return GiftCard::query()
-            ->where(function ($q) use ($customer, $email) {
-                $q->where('customer_id', $customer->id);
-                if ($email !== '') {
-                    $q->orWhereRaw('LOWER(recipient_email) = ?', [mb_strtolower($email)]);
-                }
-            })
+            ->where('customer_id', $customer->id)
             ->orderByDesc('id')
             ->get()
             ->map(fn (GiftCard $card) => [
@@ -1010,9 +1004,17 @@ class GiftCardService
     public function preCreditTotalForOrder(Order $order, ?float $creditFallback = null): float
     {
         $details = is_array($order->payment_details) ? $order->payment_details : [];
-        $credit = (float) ($details['gift_card_credit'] ?? $creditFallback ?? 0);
+        // Card limits are in the default currency; the order is in the shopper's.
+        $rate = (float) ($order->currency_rate ?: 1);
+        if (array_key_exists('gift_card_credit_base', $details)) {
+            $credit = (float) $details['gift_card_credit_base'];
+        } elseif (array_key_exists('gift_card_credit', $details)) {
+            $credit = \App\Domain\Localization\Money::toDefaultAtRate((float) $details['gift_card_credit'], $rate);
+        } else {
+            $credit = (float) ($creditFallback ?? 0);
+        }
 
-        return round((float) $order->grand_total + max(0, $credit), 2);
+        return round(\App\Domain\Localization\Money::toDefaultAtRate((float) $order->grand_total, $rate) + max(0, $credit), 2);
     }
 
     public function assertApplyAllowed(?string $clientKey): void
@@ -1094,6 +1096,65 @@ class GiftCardService
                 'status' => $status,
                 'restored' => false,
             ]);
+        }
+    }
+
+    /**
+     * Partial refund of an order that issued gift cards (second review R16).
+     *
+     * Rule: each card issued by the order loses the refunded share of its initial value,
+     * i.e. initial_balance x refunded_total / grand_total in total over all partial
+     * refunds. The reduction comes off the unspent balance only (never below zero; value
+     * already spent is not clawed back) and a card that reaches zero is disabled. It is
+     * cumulative and idempotent: running it again for the same refunded_total changes
+     * nothing. A full refund is handled by handleOrderRefunded() (cancel / disable).
+     * Staff can restore value with adjust() when a refund was for other goods.
+     */
+    public function handleOrderPartiallyRefunded(Order $order): void
+    {
+        $grand = round((float) $order->grand_total, 2);
+        $refunded = round((float) $order->refunded_total, 2);
+        if ($grand <= 0 || $refunded <= 0) {
+            return;
+        }
+        $share = min(1.0, $refunded / $grand);
+
+        $ids = GiftCard::query()->where('order_id', $order->id)->pluck('id');
+        foreach ($ids as $id) {
+            DB::transaction(function () use ($id, $share, $order) {
+                $card = GiftCard::query()->lockForUpdate()->find($id);
+                if (! $card || in_array($card->status, [self::STATUS_CANCELLED, self::STATUS_USED], true)) {
+                    return;
+                }
+
+                $target = round((float) $card->initial_balance * $share, 2);
+                $done = round((float) $card->transactions()
+                    ->where('type', self::TYPE_ADJUSTMENT)
+                    ->get(['amount', 'metadata'])
+                    ->filter(fn ($t) => data_get($t->metadata, 'source') === 'order_refund_partial')
+                    ->sum('amount'), 2);
+                $due = round($target - $done, 2);
+                if ($due <= 0) {
+                    return;
+                }
+
+                $before = round((float) $card->current_balance, 2);
+                $after = round(max(0, $before - $due), 2);
+                $card->update([
+                    'current_balance' => $after,
+                    'status' => $after <= 0 ? self::STATUS_DISABLED : $card->status,
+                ]);
+
+                // Record the full share as handled even when the balance could not cover
+                // it, so a later refund never takes the same share twice.
+                $this->recordTransaction($card, self::TYPE_ADJUSTMENT, $due, $before, $after, $order->id, [
+                    'source' => 'order_refund_partial',
+                    'order_number' => $order->number,
+                    'direction' => 'debit',
+                    'refunded_total' => (float) $order->refunded_total,
+                    'balance_taken' => round($before - $after, 2),
+                ]);
+            });
         }
     }
 

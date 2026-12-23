@@ -1,0 +1,22 @@
+========================================================================
+PayPal Checkout Extension (weblytic/wtspaypal) - Version History & Changelog
+========================================================================
+
+Version 1.1.0 (2026-12-20)
+--------------------------
+- Smart Buttons on checkout (PayPal, Pay Later, Venmo, card button, optional Advanced card fields) or redirect.
+- Button style and funding-source settings; Pay Later messages on product and cart pages (off by default).
+- Authorize now, capture later: capture/void from the order, void on order cancel, expiry shown.
+- Subscription renewals with PayPal Vault (saved PayPal and cards), graceful fallback when vaulting is not allowed.
+- Partial refunds tracked per refund; refunds and reversals made in PayPal sync to the order without double counting.
+- Dispute webhooks flag the order and add a note.
+- PayPal fee and net amount on orders; "Create webhook automatically"; settings regrouped.
+
+Version 1.0.0 (2026-10-27)
+--------------------------
+- Initial release of official PayPal Checkout integration for Wentocart.
+- Implemented PayPal REST API v2 Orders payment-first checkout flow.
+- Hosted PayPal approve redirect, capture-on-return, and shop order creation.
+- Refund processing via core order refund UI with capture_id stored in payment_details.
+- Optional signed webhook processing (PAYMENT.CAPTURE.*, CHECKOUT.ORDER.APPROVED).
+- Admin configuration, credential OAuth check, and transaction search/log download.

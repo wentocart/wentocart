@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Installer\DemoDataService;
 use App\Domain\Installer\MillionDataService;
+use App\Domain\Platform\Upgrade\PlatformUpgradeService;
 use App\Domain\Settings\AdminSelectQuery;
 use App\Domain\Settings\EmailLogIndex;
 use App\Domain\Settings\MaintenanceMessage;
@@ -46,7 +47,7 @@ class AdvancedSettingsController extends Controller
             ], fn ($value) => $value !== null && $value !== ''));
         }
 
-        $allowed = ['profiler', 'queries', 'files', 'info', 'maintenance', 'demo'];
+        $allowed = ['profiler', 'queries', 'files', 'info', 'maintenance', 'demo', 'upgrade'];
         if (! in_array($tab, $allowed, true)) {
             $tab = 'profiler';
         }
@@ -101,6 +102,7 @@ class AdvancedSettingsController extends Controller
             ],
             'demo' => app(DemoDataService::class)->snapshot(),
             'millions' => app(MillionDataService::class)->snapshot(),
+            'upgrade' => app(PlatformUpgradeService::class)->status(),
         ]);
     }
 
@@ -353,6 +355,7 @@ class AdvancedSettingsController extends Controller
         }
 
         return [
+            'wentocart' => (string) config('wento.version', '1.0.0'),
             'php' => PHP_VERSION,
             'laravel' => app()->version(),
             'app_name' => (string) config('app.name'),

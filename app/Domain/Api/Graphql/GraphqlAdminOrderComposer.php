@@ -143,7 +143,7 @@ final class GraphqlAdminOrderComposer
                 if ($product->manage_stock || $product->isComposite()) {
                     $warehouseId = $inventory->pickWarehouse($product, (float) $line['qty'])->id;
                 }
-                $order->items()->create(array_merge($line, ['warehouse_id' => $warehouseId]));
+                $createdItem = $order->items()->create(array_merge($line, ['warehouse_id' => $warehouseId]));
 
                 if ($product->manage_stock && empty($args['draft'])) {
                     $warehouse = $warehouseId
@@ -153,7 +153,7 @@ final class GraphqlAdminOrderComposer
                         $product,
                         (float) $line['qty'],
                         'order',
-                        $order->number ?? ('ORD-'.$order->id),
+                        InventoryService::lineReference($order->number ?? ('ORD-'.$order->id), (int) $createdItem->id),
                         $warehouse,
                     );
                 }

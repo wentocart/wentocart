@@ -259,6 +259,11 @@
         "page": "admin.shell",
         "source": "Search products, orders, customers…"
     },
+    "admin.shell.search_short": {
+        "surface": "admin",
+        "page": "admin.shell",
+        "source": "Search…"
+    },
     "admin.shell.create": {
         "surface": "admin",
         "page": "admin.shell",
@@ -1182,7 +1187,7 @@
     "admin.account.current_password_hint": {
         "surface": "admin",
         "page": "admin.account",
-        "source": "Required only when changing your password."
+        "source": "Required only when changing your email or password."
     },
     "admin.employees.new_password": {
         "surface": "admin",
@@ -5443,6 +5448,31 @@
         "surface": "admin",
         "page": "admin.customers",
         "source": "Open the storefront as this customer?"
+    },
+    "admin.customers.email_verified": {
+        "surface": "admin",
+        "page": "admin.customers",
+        "source": "Email verified"
+    },
+    "admin.customers.email_not_verified": {
+        "surface": "admin",
+        "page": "admin.customers",
+        "source": "Email not verified"
+    },
+    "admin.customers.send_verification": {
+        "surface": "admin",
+        "page": "admin.customers",
+        "source": "Send verification email"
+    },
+    "admin.customers.mark_verified": {
+        "surface": "admin",
+        "page": "admin.customers",
+        "source": "Mark email as verified"
+    },
+    "admin.customers.mark_verified_confirm": {
+        "surface": "admin",
+        "page": "admin.customers",
+        "source": "Mark this email as verified without the customer opening the link?"
     },
     "admin.customers.save_create_another": {
         "surface": "admin",
@@ -17962,7 +17992,7 @@
     "admin.performance.redis_note": {
         "surface": "admin",
         "page": "admin.performance",
-        "source": "For production scale use CACHE_STORE=redis, SESSION_DRIVER=redis, QUEUE_CONNECTION=redis, and WENTO_SERVER=octane."
+        "source": "For production scale use CACHE_STORE=redis, SESSION_DRIVER=redis, QUEUE_CONNECTION=redis, and WENTO_SERVER=octane. See docker\/README.md."
     },
     "admin.nav.pricing_settings": {
         "surface": "admin",
@@ -26298,6 +26328,31 @@
         "surface": "storefront",
         "page": "storefront.login",
         "source": "Too many sign-in tries. Wait a minute and try again."
+    },
+    "storefront.login.email_verified": {
+        "surface": "storefront",
+        "page": "storefront.login",
+        "source": "Your email is verified. You can sign in now."
+    },
+    "storefront.login.verify_invalid": {
+        "surface": "storefront",
+        "page": "storefront.login",
+        "source": "That verification link is invalid or has expired. Sign in to get a new one."
+    },
+    "storefront.login.verify_sent": {
+        "surface": "storefront",
+        "page": "storefront.login",
+        "source": "If that account needs verifying, a new link is on its way. Check your inbox."
+    },
+    "storefront.login.verify_send_failed": {
+        "surface": "storefront",
+        "page": "storefront.login",
+        "source": "Could not send the email. Try again in a minute."
+    },
+    "storefront.login.verify_resend": {
+        "surface": "storefront",
+        "page": "storefront.login",
+        "source": "Resend verification email"
     },
     "storefront.login.sms_sandbox": {
         "surface": "storefront",

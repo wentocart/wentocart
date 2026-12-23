@@ -30,7 +30,7 @@ class Plugin extends BasePlugin
         $this->pages()->front('board', StorefrontBoardController::class, true);
         $this->pages()->front('credits', StorefrontCreditsController::class, true);
 
-        $this->lists()->extend('catalog', function ($list) {
+        $this->lists()->extend('catalog.products', function ($list) {
             $list->join('suppliers')
                 ->select('suppliers.name', 'supplier')
                 ->column('supplier', ['label' => 'Supplier', 'after' => 'name']);

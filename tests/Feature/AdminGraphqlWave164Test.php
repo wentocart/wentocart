@@ -8,6 +8,7 @@ class AdminGraphqlWave164Test extends TestCase
 {
     public function test_wento_graphql_agent_skill_is_present(): void
     {
+        $this->requireRepoPath('agent-skills');
         $path = base_path('agent-skills/wento-graphql/SKILL.md');
         $this->assertFileExists($path);
         $body = (string) file_get_contents($path);

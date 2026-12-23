@@ -2,6 +2,7 @@
 
 /**
  * Rebuild database/schema/*.sql from the current Laravel migrations.
+ * Pre-release: after this, database/migrations/*.php can be deleted.
  *
  *   php package/rebuild-install-schema.php
  */

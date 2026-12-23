@@ -327,6 +327,7 @@ class AccountPreorderTest extends TestCase
             'email' => $customer->email,
             'customer_id' => $customer->id,
             'status' => $order->status,
+            'order_stage_id' => $order->order_stage_id,
             'currency_code' => $order->currency_code ?: 'USD',
             'payment_status' => 'paid',
             'payment_method_id' => $order->payment_method_id,
@@ -356,7 +357,7 @@ class AccountPreorderTest extends TestCase
                 'discount' => 0,
                 'discount_type' => 'amount',
             ]],
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $fresh = $order->fresh('items');
         $this->assertSame('paid', $fresh->payment_status);

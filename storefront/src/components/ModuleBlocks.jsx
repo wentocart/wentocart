@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import api, { csrf } from '../api.js';
 import { FormErrorBanner, FormField } from './Form.jsx';
 import { parseApiErrors } from '../lib/formErrors.js';
 import ExtensionIcon from './ExtensionIcon.jsx';
+import { isMarketingQuietPath } from '../lib/marketingQuiet.js';
 
 function shopButtonClass(variant = 'primary', look = 'default') {
     if (look === 'cart') {
@@ -183,8 +184,54 @@ function ModuleModalButton({ slot, inline = false }) {
     );
 }
 
+/**
+ * An extension widget: an empty mount point the extension's own script fills in. The script is added again each
+ * time the widget mounts, because the storefront swaps pages without reloading. Scripts may also listen for the
+ * `wento:widget` window event, which carries the mount id.
+ */
+function ModuleWidget({ slot }) {
+    const key = JSON.stringify([slot.id, slot.css || [], slot.js || []]);
+
+    useEffect(() => {
+        const doc = window.document;
+        (slot.css || []).forEach((href) => {
+            if (!doc.head.querySelector(`link[data-wento-widget-css="${CSS.escape(href)}"]`)) {
+                const link = doc.createElement('link');
+                link.rel = 'stylesheet';
+                link.href = href;
+                link.dataset.wentoWidgetCss = href;
+                doc.head.appendChild(link);
+            }
+        });
+        const scripts = (slot.js || []).map((src) => {
+            doc.querySelectorAll(`script[data-wento-widget-js="${CSS.escape(src)}"]`).forEach((old) => old.remove());
+            const script = doc.createElement('script');
+            script.src = src;
+            script.async = false;
+            script.dataset.wentoWidgetJs = src;
+            doc.body.appendChild(script);
+            return script;
+        });
+        window.dispatchEvent(new CustomEvent('wento:widget', { detail: { id: slot.id } }));
+
+        return () => scripts.forEach((script) => script.remove());
+    }, [key]);
+
+    const data = {};
+    Object.entries(slot.data || {}).forEach(([name, value]) => {
+        data[`data-${name}`] = value;
+    });
+
+    return <div id={slot.id} className="shop-module-widget" data-wento-marketing={slot.marketing ? '1' : undefined} {...data} />;
+}
+
 export default function ModuleBlocks({ slots = [], inline = false }) {
-    if (!slots?.length) {
+    const location = useLocation();
+    const quiet = isMarketingQuietPath(location.pathname);
+    // meta and json_ld blocks belong in <head> (see ModuleHead), never in the page body.
+    // Marketing widgets (popups, toasts, promo bars) are not mounted on cart, checkout, order or account pages.
+    slots = (slots || []).filter((slot) => slot?.type !== 'meta' && slot?.type !== 'json_ld' && !(quiet && slot?.marketing));
+    if (!slots.length) {
         return null;
     }
 
@@ -251,6 +298,9 @@ export default function ModuleBlocks({ slots = [], inline = false }) {
                                 </table>
                             </div>
                         );
+                    }
+                    if (slot.type === 'widget') {
+                        return <ModuleWidget key={`${slot.id}-${i}`} slot={slot} />;
                     }
                     if (slot.type === 'button' && slot.modal) {
                         return <ModuleModalButton key={i} slot={slot} inline={inline} />;

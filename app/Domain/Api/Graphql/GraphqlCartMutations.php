@@ -144,7 +144,7 @@ final class GraphqlCartMutations
         }
         $carts = app(CartService::class);
         $cart = $carts->current(auth('customer')->user());
-        $cart->items()->where('id', $itemId)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->where('id', $itemId));
 
         return ['cart' => ShopSchema::cartPayloadPublic($carts)];
     }
@@ -177,8 +177,9 @@ final class GraphqlCartMutations
         Product::query()->findOrFail($productId);
         if (! $customer->wishlist()->where('product_id', $productId)->exists()) {
             $customer->wishlist()->attach($productId);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
         }
-        $item->delete();
+        \App\Domain\Checkout\CartEvents::deleteItem($item);
 
         return [
             'status' => true,

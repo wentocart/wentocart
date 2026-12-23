@@ -22,16 +22,16 @@ export function buildAdminMenu(multishop, appNav = [], moduleNav = [], multivend
     const paymentAppNav = (appNav || []).filter((app) => app.category === 'payment');
     const generalAppNav = (appNav || []).filter((app) => !shippingAppNav.includes(app) && !paymentAppNav.includes(app));
     const configureItems = [
-        { href: '/admin/general', label: t('admin.nav.general_configuration', 'General'), permission: 'settings.store' },
+        { href: '/admin/general', label: t('admin.nav.general_configuration', 'General'), permission: 'settings.general' },
         { href: '/admin/store', label: t('admin.nav.settings', 'Store'), permission: 'settings.store' },
     ];
     if (multishop) {
         configureItems.push({ href: '/admin/shops', label: t('admin.nav.shops', 'Multishop'), permission: 'settings.shops' });
     }
     configureItems.push(
-        { href: '/admin/product-settings', label: t('admin.nav.product_settings', 'Products'), permission: 'settings.products' },
-        { href: '/admin/order-settings', label: t('admin.nav.order_settings', 'Orders'), permission: 'settings.orders' },
-        { href: '/admin/customer-settings', label: t('admin.nav.customer_settings', 'Customers'), permission: 'settings.customers' },
+        { href: '/admin/product-settings', label: t('admin.nav.product_settings', 'Products'), permission: ['settings.products', 'settings.inventory', 'settings.pricing', 'settings.search'] },
+        { href: '/admin/order-settings', label: t('admin.nav.order_settings', 'Orders'), permission: ['settings.orders', 'settings.cart', 'settings.returns', 'settings.document-rules'] },
+        { href: '/admin/customer-settings', label: t('admin.nav.customer_settings', 'Customers'), permission: ['settings.customers', 'settings.reviews'] },
         { href: '/admin/gdpr', label: t('admin.nav.gdpr', 'GDPR'), permission: 'settings.gdpr' },
         {
             href: '/admin/urls',
@@ -68,7 +68,7 @@ export function buildAdminMenu(multishop, appNav = [], moduleNav = [], multivend
                 { href: '/admin/health', label: t('admin.nav.health', 'Store health'), permission: 'ops.health', match: ['/admin/health'] },
                 { href: '/admin/automations', label: t('admin.nav.automations', 'Automations'), permission: 'ops.automations', hidden: true },
                 { href: '/admin/import-studio', label: t('admin.nav.import_studio', 'Import studio'), permission: 'ops.import', hidden: true },
-                { href: '/admin/ops-tools', label: t('admin.nav.ops_tools', 'Webhooks & web services'), permission: 'ops.tools', match: ['/admin/ops-tools'] },
+                { href: '/admin/ops-tools', label: t('admin.nav.ops_tools', 'Webhooks & web services'), permission: 'ops.tools', match: ['/admin/ops-tools', '/admin/settings/integrations'] },
             ],
         },
         {

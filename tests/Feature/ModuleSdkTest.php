@@ -45,12 +45,15 @@ class ModuleSdkTest extends TestCase
 
     public function test_hosted_admin_page_renders_page_document(): void
     {
+        // Asset URLs are cache-busted with the installed file's modification time.
+        $css = '/plugins/wento/sample-kit/assets/admin.css?v='.filemtime(base_path('extensions/wento/sample-kit/assets/admin.css'));
+
         $this->get('/admin/modules/wento/sample-kit/configuration')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Apps/ModulePage', false)
                 ->where('document.title', 'Configuration')
-                ->where('css.0', '/plugins/wento/sample-kit/assets/admin.css')
+                ->where('css.0', $css)
             );
     }
 

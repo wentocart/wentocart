@@ -307,7 +307,8 @@ final class GraphqlAdminMarketingCampaigns
             ->orderBy('id')
             ->chunkById(100, function ($rows) use ($mailer, $row, &$sent) {
                 foreach ($rows as $subscriber) {
-                    if ($mailer->sendHtml((string) $subscriber->email, (string) $row->subject, (string) $row->html_body, 'newsletter')) {
+                    $html = \App\Domain\Marketing\Support\NewsletterUnsubscribe::decorate((string) $row->html_body, $subscriber);
+                    if ($mailer->sendHtml((string) $subscriber->email, (string) $row->subject, $html, 'newsletter')) {
                         $sent++;
                     }
                 }

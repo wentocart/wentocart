@@ -118,6 +118,9 @@ function groupLabel(group) {
     if (group === 'catalog') {
         return t('admin.email.catalog', 'Catalog');
     }
+    if (group === 'store') {
+        return t('admin.email.store', 'Store health');
+    }
 
     return group;
 }
@@ -134,6 +137,9 @@ function groupHint(group) {
     }
     if (group === 'catalog') {
         return t('admin.email.catalog_hint', 'Inventory alerts for products you chose to watch.');
+    }
+    if (group === 'store') {
+        return t('admin.email.store_hint', 'Alerts when the Store health score drops or a new critical issue appears.');
     }
 
     return '';
@@ -1028,7 +1034,7 @@ function SmtpTab({ smtp }) {
                                 >
                                     <option value="log">{t('admin.email.mailer_log', 'Log (local)')}</option>
                                     <option value="smtp">SMTP</option>
-                                    <option value="sendmail">Sendmail</option>
+                                    <option value="sendmail">{t('admin.email.guide_sendmail_title', 'Sendmail')}</option>
                                 </Select>
                             )}
                         />
@@ -1173,7 +1179,7 @@ export default function Email({
     return (
         <Layout>
             <PageHeader
-                title={isTemplates ? t('admin.email.email_templates', 'Email Templates') : t('admin.email.email', 'Email')}
+                title={isTemplates ? t('admin.email.email_templates', 'Email templates') : t('admin.email.email', 'Email')}
                 crumbs={[
                     { href: '/admin', label: t('admin.nav.dashboard', 'Dashboard') },
                     { label: t('admin.nav.configure', 'Configure') },

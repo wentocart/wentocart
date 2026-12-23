@@ -24,6 +24,7 @@ import {
     cx,
     useListSelection,
 } from '../../../ui';
+import { confirmDialog, t, notify } from '../../../ui';
 
 const STOCK_STATUS_OPTIONS = [
     { value: 'in_stock', label: 'In stock' },
@@ -231,16 +232,16 @@ function CombinationVariantEditor({
                         </h2>
                         <p className={ui.modalSub}>{draft.label || 'Configure SKU, pricing, inventory, and media for this variant.'}</p>
                     </div>
-                    <Button type="button" variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
+                    <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={onClose} />
                 </div>
                 <div className={ui.modalBody}>
                     <FormErrors errors={errors} />
-                    <Field label="Combination">
+                    <Field label={t('admin.products.combination', 'Combination')}>
                         <div className="rounded-lg border border-neutral-200 p-3 space-y-2">
                             {valueDetails.map((detail) => (
                                 <div key={`${detail.attribute_name}-${detail.value}`} className="flex items-center justify-between gap-2 text-sm">
                                     <span><span className={ui.muted}>{detail.attribute_name}:</span> {detail.value}</span>
-                                    {!detail.is_enabled ? <Badge tone="warning">Disabled</Badge> : null}
+                                    {!detail.is_enabled ? <Badge tone="warning">{t('admin.apps.disabled', 'Disabled')}</Badge> : null}
                                 </div>
                             ))}
                         </div>
@@ -253,10 +254,10 @@ function CombinationVariantEditor({
                         </div>
                     ) : null}
                     <div className={ui.fieldGrid}>
-                        <Field label="SKU" error={errors.sku}>
-                            <Input wide value={draft.sku || ''} onChange={(e) => set({ sku: e.target.value })} placeholder="e.g. TS-BLK-M" />
+                        <Field label={t('admin.common.sku', 'SKU')} error={errors.sku}>
+                            <Input wide value={draft.sku || ''} onChange={(e) => set({ sku: e.target.value })} placeholder={t('admin.products.e_g_ts_blk_m', 'e.g. TS-BLK-M')} />
                         </Field>
-                        <Field label="Barcode" error={errors.barcode}>
+                        <Field label={t('admin.products.barcode', 'Barcode')} error={errors.barcode}>
                             <Input wide value={draft.barcode || ''} onChange={(e) => set({ barcode: e.target.value })} />
                         </Field>
                     </div>
@@ -269,10 +270,10 @@ function CombinationVariantEditor({
                         </Field>
                     </div>
                     <div className={ui.fieldGrid}>
-                        <Field label="Sale price type">
+                        <Field label={t('admin.products.sale_price_type', 'Sale price type')}>
                             <Select wide value={draft.sale_price_type || 'fixed'} onChange={(e) => set({ sale_price_type: e.target.value })}>
-                                <option value="fixed">Fixed amount</option>
-                                <option value="percent">Percent off</option>
+                                <option value="fixed">{t('admin.products.fixed_amount', 'Fixed amount')}</option>
+                                <option value="percent">{t('admin.discounts.percent_off', 'Percent off')}</option>
                             </Select>
                         </Field>
                         <Field label={draft.sale_price_type === 'percent' ? 'Sale price (%)' : `Sale price (${currencySymbol})`} error={errors.sale_price}>
@@ -281,17 +282,17 @@ function CombinationVariantEditor({
                     </div>
                     <div className={ui.fieldGrid}>
                         <div>
-                            <span className={ui.label}>Track inventory</span>
+                            <span className={ui.label}>{t('admin.products.track_inventory', 'Track inventory')}</span>
                             <div className="mt-1">
                                 <Toggle value={draft.manage_stock !== false} onChange={(next) => set({ manage_stock: next })} />
                             </div>
                         </div>
-                        <Field label="Stock quantity" error={errors.stock_qty}>
+                        <Field label={t('admin.products.stock_quantity', 'Stock quantity')} error={errors.stock_qty}>
                             <Input wide type="number" min="0" value={draft.stock_qty ?? 0} onChange={(e) => set({ stock_qty: e.target.value })} />
                         </Field>
                     </div>
                     <div className={ui.fieldGrid}>
-                        <Field label="Stock status">
+                        <Field label={t('admin.products.stock_status', 'Stock status')}>
                             <Select wide value={draft.stock_status || 'in_stock'} onChange={(e) => set({ stock_status: e.target.value })}>
                                 {STOCK_STATUS_OPTIONS.map((opt) => (
                                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -299,29 +300,29 @@ function CombinationVariantEditor({
                             </Select>
                         </Field>
                         <div>
-                            <span className={ui.label}>Allow backorders</span>
+                            <span className={ui.label}>{t('admin.products.allow_backorders', 'Allow backorders')}</span>
                             <div className="mt-1">
                                 <Toggle value={!!draft.allow_backorder} onChange={(next) => set({ allow_backorder: next })} />
                             </div>
                         </div>
                     </div>
                     <div className={ui.fieldGrid}>
-                        <Field label="Weight adjustment (kg)" hint={baseProduct.weight ? `Base product weight: ${baseProduct.weight}${baseProduct.weight_class || 'kg'}` : undefined} error={errors.weight}>
+                        <Field label={t('admin.products.weight_adjustment_kg', 'Weight adjustment (kg)')} hint={baseProduct.weight ? `Base product weight: ${baseProduct.weight}${baseProduct.weight_class || 'kg'}` : undefined} error={errors.weight}>
                             <Input wide type="number" min="0" step="0.001" value={draft.weight ?? ''} onChange={(e) => set({ weight: e.target.value })} />
                         </Field>
-                        <Field label="Length adjustment" error={errors.length}>
+                        <Field label={t('admin.products.length_adjustment', 'Length adjustment')} error={errors.length}>
                             <Input wide type="number" min="0" step="0.001" value={draft.length ?? ''} onChange={(e) => set({ length: e.target.value })} />
                         </Field>
-                        <Field label="Width adjustment" error={errors.width}>
+                        <Field label={t('admin.products.width_adjustment', 'Width adjustment')} error={errors.width}>
                             <Input wide type="number" min="0" step="0.001" value={draft.width ?? ''} onChange={(e) => set({ width: e.target.value })} />
                         </Field>
-                        <Field label="Height adjustment" error={errors.height}>
+                        <Field label={t('admin.products.height_adjustment', 'Height adjustment')} error={errors.height}>
                             <Input wide type="number" min="0" step="0.001" value={draft.height ?? ''} onChange={(e) => set({ height: e.target.value })} />
                         </Field>
                     </div>
                     <ProductMediaField
-                        label="Combination image"
-                        hint="Pick an image from this product’s media library."
+                        label={t('admin.media.combination_image', 'Combination image')}
+                        hint={t('admin.products.pick_an_image_from_this_product_s_media_library', 'Pick an image from this product’s media library.')}
                         images={productImages}
                         valueId={selectedImage?.id || draft.cover_image_id || null}
                         valueUrl={selectedImage?.url || draft.cover_url || null}
@@ -335,7 +336,7 @@ function CombinationVariantEditor({
                     />
                     <div className={ui.fieldGrid}>
                         <div>
-                            <span className={ui.label}>Enabled</span>
+                            <span className={ui.label}>{t('admin.common.enabled', 'Enabled')}</span>
                             <div className="mt-1">
                                 <Toggle
                                     value={draft.is_enabled !== false}
@@ -347,7 +348,7 @@ function CombinationVariantEditor({
                             </div>
                         </div>
                         <div>
-                            <span className={ui.label}>Default combination</span>
+                            <span className={ui.label}>{t('admin.products.default_combination', 'Default combination')}</span>
                             <div className="mt-1">
                                 <Toggle
                                     value={!!draft.is_default}
@@ -359,7 +360,7 @@ function CombinationVariantEditor({
                     </div>
                 </div>
                 <div className={ui.modalFoot}>
-                    <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+                    <Button type="button" variant="secondary" onClick={onClose}>{t('admin.common.cancel', 'Cancel')}</Button>
                     <Button
                         type="button"
                         onClick={() => {
@@ -466,7 +467,7 @@ export default function CombinationsTab({
         }));
     };
 
-    const generateCombinations = (removeMissing = false) => {
+    const generateCombinations = async (removeMissing = false) => {
         if (previewCount === 0) {
             return;
         }
@@ -488,9 +489,15 @@ export default function CombinationsTab({
         const orphanCount = variants.filter((variant) => !nextKeys.has(combinationKey(variant.attribute_value_ids || []))).length;
 
         if (orphanCount > 0 && !removeMissing) {
-            const keep = window.confirm(
-                `${orphanCount} existing combination${orphanCount === 1 ? '' : 's'} no longer match the selected attribute values. They will be kept. Generate missing combinations now?`,
-            );
+            const keep = await confirmDialog({
+                tone: 'info',
+                message: t(
+                    'admin.combinations.orphans_confirm',
+                    '{count} existing combination(s) no longer match the selected attribute values. They will be kept. Generate the missing combinations now?',
+                    { count: orphanCount },
+                ),
+                confirmLabel: t('admin.combinations.generate', 'Generate'),
+            });
             if (!keep) {
                 return;
             }
@@ -554,12 +561,12 @@ export default function CombinationsTab({
         onVariantsChange(moveItem(variants, from, to).map((variant, position) => ({ ...variant, position })));
     };
 
-    const deleteVariant = (variant) => {
+    const deleteVariant = async (variant) => {
         if (variant.can_delete === false) {
-            window.alert('This combination is used by existing records and cannot be deleted.');
+            notify('warning', t('admin.combinations.delete_in_use', 'This combination is used by existing records and cannot be deleted.'));
             return;
         }
-        if (!window.confirm(`Delete combination "${variant.label}"?`)) {
+        if (!await confirmDialog(t('admin.combinations.delete_confirm', 'Delete combination “{name}”?', { name: variant.label }))) {
             return;
         }
         const key = variant.combination_key || combinationKey(variant.attribute_value_ids || []);
@@ -582,14 +589,14 @@ export default function CombinationsTab({
         selection.clear();
     };
 
-    const bulkDelete = () => {
+    const bulkDelete = async () => {
         const selected = new Set(selection.selectedIds.map(String));
         const blocked = variants.filter((variant) => selected.has(String(variantRowId(variant))) && variant.can_delete === false);
         if (blocked.length) {
-            window.alert('Some selected combinations are used by existing records and cannot be deleted.');
+            notify('warning', t('admin.combinations.bulk_delete_in_use', 'Some selected combinations are used by existing records and cannot be deleted.'));
             return;
         }
-        if (!window.confirm(`Delete ${selection.selectedCount} selected combination${selection.selectedCount === 1 ? '' : 's'}?`)) {
+        if (!await confirmDialog(t('admin.combinations.bulk_delete_confirm', 'Delete {count} selected combination(s)?', { count: selection.selectedCount }))) {
             return;
         }
         const deletedIds = variants
@@ -611,8 +618,8 @@ export default function CombinationsTab({
             <section className={ui.sectionCard}>
                 <div className={ui.sectionHead}>
                     <div>
-                        <h2 className={ui.sectionTitle}>Combination attributes</h2>
-                        <p className={ui.muted}>Select existing attributes and values. Manage attributes under Catalog → Attributes.</p>
+                        <h2 className={ui.sectionTitle}>{t('admin.products.combination_attributes', 'Combination attributes')}</h2>
+                        <p className={ui.muted}>{t('admin.products.select_existing_attributes_and_values_manage_att', 'Select existing attributes and values. Manage attributes under Catalog → Attributes.')}</p>
                     </div>
                     <Button type="button" variant="link" href="/admin/attributes" native target="_blank" rel="noreferrer">
                         Manage attributes
@@ -621,7 +628,7 @@ export default function CombinationsTab({
                 {errors.combination_axes ? <p className={ui.fieldError}>{errors.combination_axes}</p> : null}
                 <div className={cx(ui.row, 'flex-wrap mb-4')}>
                     <Select value={pickerId} onChange={(e) => setPickerId(e.target.value)}>
-                        <option value="">Select attribute</option>
+                        <option value="">{t('admin.products.select_attribute', 'Select attribute')}</option>
                         {availableAttributes.map((item) => (
                             <option key={item.id} value={item.id}>{item.name}</option>
                         ))}
@@ -632,7 +639,7 @@ export default function CombinationsTab({
                 </div>
 
                 {axes.length === 0 ? (
-                    <p className={ui.empty}>No combination attributes yet.</p>
+                    <p className={ui.empty}>{t('admin.products.no_combination_attributes_yet', 'No combination attributes yet.')}</p>
                 ) : axes.map((axis, index) => {
                     const attribute = catalogById[axis.attribute_id] || axis;
                     const catalogValues = attribute.values || [];
@@ -673,7 +680,7 @@ export default function CombinationsTab({
                                         <button
                                             type="button"
                                             className={ui.dragHandle}
-                                            title="Drag to reorder"
+                                            title={t('admin.common.drag_to_reorder', 'Drag to reorder')}
                                             aria-label={`Reorder ${attribute.name || axis.name}`}
                                             draggable
                                             onDragStart={(e) => {
@@ -705,12 +712,12 @@ export default function CombinationsTab({
                                             <span className="inline-flex items-center gap-2">
                                                 <span className="inline-block h-4 w-4 rounded border border-neutral-200" style={{ backgroundColor: value.color_code }} />
                                                 {value.value}
-                                                {value.is_enabled === false ? <Badge tone="warning">Disabled</Badge> : null}
+                                                {value.is_enabled === false ? <Badge tone="warning">{t('admin.apps.disabled', 'Disabled')}</Badge> : null}
                                             </span>
                                         ) : (
                                             <span className="inline-flex items-center gap-2">
                                                 {value.value}
-                                                {value.is_enabled === false ? <Badge tone="warning">Disabled</Badge> : null}
+                                                {value.is_enabled === false ? <Badge tone="warning">{t('admin.apps.disabled', 'Disabled')}</Badge> : null}
                                             </span>
                                         )}
                                         checked={(axis.value_ids || []).includes(value.id)}
@@ -726,7 +733,7 @@ export default function CombinationsTab({
             <section className={ui.sectionCard}>
                 <div className={ui.sectionHead}>
                     <div>
-                        <h2 className={ui.sectionTitle}>Generate combinations</h2>
+                        <h2 className={ui.sectionTitle}>{t('admin.products.generate_combinations', 'Generate combinations')}</h2>
                         <p className={ui.muted}>
                             {previewCount > 0
                                 ? `${previewCount} combination${previewCount === 1 ? '' : 's'} can be generated from the selected values.`
@@ -739,7 +746,7 @@ export default function CombinationsTab({
                         </Button>
                     </div>
                 </div>
-                <p className={ui.muted}>Existing combinations keep their SKU, price, stock, image, and other data. Only missing combinations are added.</p>
+                <p className={ui.muted}>{t('admin.products.existing_combinations_keep_their_sku_price_stock', 'Existing combinations keep their SKU, price, stock, image, and other data. Only missing combinations are added.')}</p>
             </section>
 
             {variants.length > 0 ? (
@@ -749,9 +756,9 @@ export default function CombinationsTab({
                     </div>
                     {selection.selectedCount > 0 ? (
                         <BulkBar count={selection.selectedCount} onClear={selection.clear}>
-                            <Button type="button" variant="secondary" onClick={() => bulkPatch({ is_enabled: true })}>Enable selected</Button>
-                            <Button type="button" variant="secondary" onClick={() => bulkPatch({ is_enabled: false, is_default: false })}>Disable selected</Button>
-                            <Button type="button" variant="danger" onClick={bulkDelete}>Delete selected</Button>
+                            <Button type="button" variant="secondary" onClick={() => bulkPatch({ is_enabled: true })}>{t('admin.apps.enable_selected', 'Enable selected')}</Button>
+                            <Button type="button" variant="secondary" onClick={() => bulkPatch({ is_enabled: false, is_default: false })}>{t('admin.apps.disable_selected', 'Disable selected')}</Button>
+                            <Button type="button" variant="danger" onClick={bulkDelete}>{t('admin.products.delete_selected_2', 'Delete selected')}</Button>
                         </BulkBar>
                     ) : null}
                     <div className={ui.tableWrap}>
@@ -766,19 +773,19 @@ export default function CombinationsTab({
                                             ariaLabel="Select all combinations"
                                         />
                                     </Th>
-                                    <Th>Order</Th>
-                                    <Th>Combination</Th>
+                                    <Th>{t('admin.nav.order', 'Order')}</Th>
+                                    <Th>{t('admin.products.combination', 'Combination')}</Th>
                                     <Th>SKU</Th>
-                                    <Th>Barcode</Th>
-                                    <Th>Price</Th>
-                                    <Th>Sale price</Th>
-                                    <Th>Cost</Th>
-                                    <Th>Stock</Th>
-                                    <Th>Stock status</Th>
-                                    <Th>Status</Th>
-                                    <Th>Default</Th>
-                                    <Th>Image</Th>
-                                    <Th actions>Action</Th>
+                                    <Th>{t('admin.products.barcode', 'Barcode')}</Th>
+                                    <Th>{t('admin.orders.price', 'Price')}</Th>
+                                    <Th>{t('admin.products.sale_price', 'Sale price')}</Th>
+                                    <Th>{t('admin.products.cost', 'Cost')}</Th>
+                                    <Th>{t('admin.purchase_orders.stock', 'Stock')}</Th>
+                                    <Th>{t('admin.products.stock_status', 'Stock status')}</Th>
+                                    <Th>{t('admin.common.status', 'Status')}</Th>
+                                    <Th>{t('admin.shell.store_group_fallback', 'Default')}</Th>
+                                    <Th>{t('admin.common.image', 'Image')}</Th>
+                                    <Th actions>{t('admin.discounts.action', 'Action')}</Th>
                                 </tr>
                             </THead>
                             <tbody>
@@ -826,7 +833,7 @@ export default function CombinationsTab({
                                                         <button
                                                             type="button"
                                                             className={ui.dragHandle}
-                                                            title="Drag to reorder"
+                                                            title={t('admin.common.drag_to_reorder', 'Drag to reorder')}
                                                             aria-label={`Reorder ${variant.label}`}
                                                             draggable
                                                             onDragStart={(e) => {

@@ -13,7 +13,7 @@ class ApiCollectionsController extends Controller
 {
     public function index(): JsonResponse
     {
-        $base = rtrim((string) request()->getSchemeAndHttpHost(), '/');
+        $base = rtrim(url('/'), '/'); // keeps the shop folder (subfolder installs)
 
         return response()->json([
             'store' => $base.'/api/v1/collections/store',

@@ -67,7 +67,7 @@ class AdminGraphqlWave91Test extends TestCase
 
         $compareAdd = $this->actingAs($customer, 'customer')->postJson('/api/v1/graphql', [
             'query' => 'mutation ($id: ID!) {
-                createCompareItem(productId: $id) { compared product_ids }
+                createCompareItem(productId: $id) { compared product_id ids }
             }',
             'variables' => ['id' => (string) $product->id],
         ]);

@@ -323,7 +323,7 @@ class CustomerSubscriptionController extends Controller
         // product↔plan link has been removed or repriced since they subscribed. Without
         // this, live subscribers would silently drop out of MRR.
         if ($price <= 0) {
-            $price = (float) ($row->orderItem?->unit_price ?? 0);
+            $price = (float) ($row->renewal_unit_price ?? $row->orderItem?->unit_price ?? 0);
         }
 
         if ($price <= 0) {
@@ -378,6 +378,7 @@ class CustomerSubscriptionController extends Controller
         ];
 
         if ($detailed) {
+            $data['renewal_payment'] = \App\Domain\Payment\Support\SavedMethodView::renewalSummary($row);
             $plan = $row->plan;
             $item = $row->orderItem;
             $order = $row->order;
@@ -388,7 +389,9 @@ class CustomerSubscriptionController extends Controller
                 ->where('product_id', $row->product_id)
                 ->where('subscription_plan_id', $row->subscription_plan_id)
                 ->value('price') ?? 0);
-            if ($price <= 0 && $item && $item->unit_price !== null) {
+            if ($price <= 0 && $row->renewal_unit_price !== null) {
+                $price = (float) $row->renewal_unit_price;
+            } elseif ($price <= 0 && $item && $item->unit_price !== null) {
                 $price = (float) $item->unit_price;
             }
 

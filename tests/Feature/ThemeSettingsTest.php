@@ -174,7 +174,7 @@ class ThemeSettingsTest extends TestCase
 
         $this->get('/api/v1/store')->assertOk()
             ->assertJsonPath('shop.theme.settings.preset', 'azure')
-            ->assertJsonPath('shop.theme.settings.colors.accent', '#4545E6')
+            ->assertJsonPath('shop.theme.settings.colors.accent', '#4F46E5')
             ->assertJsonPath('shop.theme.settings.top_bar.background', '#3361cf')
             ->assertJsonStructure([
                 'shop' => [
@@ -412,7 +412,7 @@ class ThemeSettingsTest extends TestCase
             'Reset must keep posting to the existing reset route.'
         );
         $this->assertStringContainsString(
-            'window.confirm',
+            'confirmDialog(',
             $source,
             'Reset must keep its confirmation step.'
         );
@@ -826,5 +826,19 @@ class ThemeSettingsTest extends TestCase
             $this->assertCount(3, $column['slides']);
             $this->assertStringContainsString('/layout-3/', (string) ($column['slides'][0]['image_url'] ?? ''));
         }
+    }
+
+    public function test_defaults_ship_no_placeholder_contact_details(): void
+    {
+        $defaults = ThemeSettingsCatalog::defaults();
+        $this->assertSame('', $defaults['phone']);
+        $this->assertSame('', $defaults['top_bar']['contact']['phone']);
+        $this->assertSame('', ThemeSettingsCatalog::normalize([])['phone'], 'A missing phone stays empty, so the theme hides it.');
+        $this->assertSame('FREE SHIPPING ON ORDERS OF $75 OR MORE', $defaults['top_bar']['announcement']);
+
+        $json = json_encode([$defaults, \App\Domain\Cms\DemoCmsContent::pages()]);
+        $this->assertStringNotContainsString('1234-567-890', (string) $json);
+        $this->assertStringNotContainsString('Free shipping for orders over"', (string) $json);
+        $this->assertStringContainsString('Free shipping on orders of $75 or more', (string) $json);
     }
 }

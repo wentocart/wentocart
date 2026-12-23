@@ -263,7 +263,7 @@ class SubscriptionLifecycleCompletionTest extends TestCase
         $this->assertTrue($fresh->next_renewal_at->isFuture());
     }
 
-    public function test_change_plan_updates_plan_and_order_item_price(): void
+    public function test_change_plan_updates_plan_and_renewal_price_but_not_the_paid_order_item(): void
     {
         $customer = $this->customer();
         $planA = $this->plan(['code' => 'A-'.uniqid()]);
@@ -283,7 +283,9 @@ class SubscriptionLifecycleCompletionTest extends TestCase
 
         $fresh = $sub->fresh(['orderItem']);
         $this->assertSame((int) $planB->id, (int) $fresh->subscription_plan_id);
-        $this->assertSame(45.0, (float) $fresh->orderItem->unit_price);
+        // Second review R27: the paid signup line is never edited; renewals bill the new price.
+        $this->assertSame(45.0, (float) $fresh->renewal_unit_price);
+        $this->assertSame(20.0, (float) $fresh->orderItem->unit_price);
     }
 
     public function test_renewal_order_payment_does_not_spawn_another_subscription(): void

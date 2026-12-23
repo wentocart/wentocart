@@ -27,8 +27,9 @@ class ApacheHtaccessTest extends TestCase
 
     public function test_committed_htaccess_is_not_tied_to_a_developer_folder(): void
     {
-        $root = (string) file_get_contents(base_path('.htaccess'));
-        $public = (string) file_get_contents(base_path('public/.htaccess'));
+        // A local install rewrites these files (RewriteBase for its folder); check what git holds when we can.
+        $root = $this->committedFile('.htaccess');
+        $public = $this->committedFile('public/.htaccess');
 
         $this->assertSame(ApacheHtaccess::preInstallContents(), $root);
         $this->assertStringNotContainsString('RewriteBase', $root);
@@ -41,6 +42,18 @@ class ApacheHtaccessTest extends TestCase
                 realpath(public_path('storage')),
             );
         }
+    }
+
+    private function committedFile(string $path): string
+    {
+        if (is_dir(base_path('.git')) && function_exists('shell_exec')) {
+            $blob = shell_exec('git -C '.escapeshellarg(base_path()).' show '.escapeshellarg('HEAD:'.$path).' 2>'.(PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null'));
+            if (is_string($blob) && $blob !== '') {
+                return $blob;
+            }
+        }
+
+        return (string) file_get_contents(base_path($path));
     }
 
     public function test_sibling_shop_url_cannot_retarget_this_folder(): void

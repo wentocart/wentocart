@@ -113,7 +113,7 @@ export default function RequestShow({ seller }) {
                             <Field label={t('admin.sellers.notes', 'Notes')}>
                                 <Input wide value={commission.data.notes} onChange={(e) => commission.setData('notes', e.target.value)} />
                             </Field>
-                            <Button type="submit">{t('admin.sellers.save_commission', 'Save commission')}</Button>
+                            <Button type="submit" busy={commission.processing}>{t('admin.sellers.save_commission', 'Save commission')}</Button>
                         </form>
                     </section>
                 </div>

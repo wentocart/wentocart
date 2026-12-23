@@ -248,6 +248,10 @@ class SeoFixJournal
         ];
     }
 
+    /**
+     * Only SEO fix runs (self::ABILITY) are found here, and the route checks settings.seo,
+     * so the Operator rollback skips its per-ability admin check.
+     */
     public function rollback(?int $operationId, ?int $itemId = null, ?string $fix = null, bool $last = false): Operation
     {
         if ($last) {
@@ -261,7 +265,7 @@ class SeoFixJournal
                 throw new RuntimeException('There is no store-health fix to roll back.');
             }
 
-            return app(Operator::class)->rollback($operation);
+            return app(Operator::class)->rollback($operation, false);
         }
 
         $operation = Operation::query()->where('ability', self::ABILITY)->find($operationId);
@@ -288,7 +292,7 @@ class SeoFixJournal
             return $operation->fresh('items');
         }
 
-        return app(Operator::class)->rollback($operation);
+        return app(Operator::class)->rollback($operation, false);
     }
 
     /**

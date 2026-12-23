@@ -24,7 +24,7 @@ class AdminGraphqlWave73Test extends TestCase
 
         $viewSales = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'query {
-                viewStatsAdminReportingSales(type: "sales_total", start: "2026-10-01", end: "2026-10-14") {
+                viewStatsAdminReportingSales(type: "total-sales", start: "2026-10-01", end: "2026-10-14") {
                     entity type statistics
                 }
             }',
@@ -48,7 +48,7 @@ class AdminGraphqlWave73Test extends TestCase
 
         $viewProducts = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'query {
-                viewStatsAdminReportingProducts(type: "top_products-by-revenue", start: "2026-10-01", end: "2026-10-14") {
+                viewStatsAdminReportingProducts(type: "top-selling-products-by-revenue", start: "2026-10-01", end: "2026-10-14") {
                     entity statistics
                 }
             }',

@@ -146,7 +146,8 @@ class AdminStoreToolsTest extends TestCase
 
         $this->assertSame($product->id.'-demo-cotton-tee', $path);
         $this->get('/'.$path)->assertOk()->assertSee('Demo Cotton Tee', false);
-        $this->get('/demo-cotton-tee')->assertOk()->assertSee('Demo Cotton Tee', false);
+        // The bare slug resolves, but redirects to the canonical id path.
+        $this->get('/demo-cotton-tee')->assertMovedPermanently()->assertRedirect('/'.$path);
     }
 
     public function test_changing_schema_regenerates_and_keeps_a_redirect(): void

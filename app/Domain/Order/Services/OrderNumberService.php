@@ -3,8 +3,11 @@
 namespace App\Domain\Order\Services;
 
 use App\Domain\Order\Models\Order;
+use App\Domain\Plugin\HookCatalog;
 use App\Domain\Settings\Models\Setting;
 use App\Domain\Settings\OrderSettings;
+use App\Domain\Store\StoreContext;
+use App\Support\Hooks\HookManager;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
@@ -23,7 +26,17 @@ class OrderNumberService
             );
             Cache::forget('wento.settings');
 
-            return OrderSettings::formatNumber($seq);
+            $number = OrderSettings::formatNumber($seq);
+            $filtered = HookManager::fire(HookCatalog::FILTER_ORDER_NUMBER, [
+                'sequence' => $seq,
+                'number' => $number,
+                'store_id' => app(StoreContext::class)->id(),
+            ]);
+            if (! empty($filtered['number']) && is_string($filtered['number']) && preg_match('/^[A-Za-z0-9._-]{3,48}$/', $filtered['number'])) {
+                return $filtered['number'];
+            }
+
+            return $number;
         });
     }
 

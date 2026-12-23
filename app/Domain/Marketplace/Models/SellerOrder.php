@@ -16,6 +16,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class SellerOrder extends Model
 {
     /**
+     * Security: shopper contact columns. Hidden from toArray()/JSON by default so a response
+     * that forgets SellerCustomerPrivacy cannot leak them to a seller; code that may show them
+     * (seller portal when "can view customers" is on, admin, webservice, server-side hooks)
+     * calls withCustomerData() first.
+     */
+    public const CUSTOMER_DATA = ['customer_email', 'billing_address', 'shipping_address'];
+
+    /** @var list<string> */
+    protected $hidden = self::CUSTOMER_DATA;
+
+    /** Make the shopper contact columns serialisable again (trusted callers only). */
+    public function withCustomerData(): static
+    {
+        return $this->makeVisible(self::CUSTOMER_DATA);
+    }
+
+    /**
      * @param  array<string, mixed>  $attributes
      */
     public static function createTrusted(array $attributes): self

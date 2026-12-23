@@ -449,4 +449,44 @@ class ShippingSplitCheckoutTest extends TestCase
             ->assertJsonValidationErrors(['shipping_method_id']);
         $this->assertSame(0, Order::query()->where('email', 'amb@example.com')->count());
     }
+
+    public function test_split_groups_share_one_cart_discount_instead_of_repeating_the_cart(): void
+    {
+        // Audit H2: each shipment group was priced on the whole cart (2 x 60 with a 10 off
+        // cart rule captured 220 instead of 110).
+        $methodA = $this->makeMethod('split-disc-a', 0);
+        $methodB = $this->makeMethod('split-disc-b', 0);
+        $productA = $this->makeProduct('SPLIT-DISC-A', 60, $methodA);
+        $productB = $this->makeProduct('SPLIT-DISC-B', 60, $methodB);
+        \App\Domain\Promo\Models\DiscountRule::query()->create([
+            'name' => 'Ten off',
+            'apply_as' => 'cart',
+            'action' => 'amount',
+            'value' => 10,
+            'is_enabled' => true,
+        ]);
+
+        $captured = null;
+        $payment = $this->registerFakeGateway('split_disc_pay', function (Order $order, array $payload) use (&$captured) {
+            $captured = (float) ($payload['capture_amount'] ?? $order->grand_total);
+
+            return PaymentCaptureResult::paid(['txn' => 'split-disc']);
+        });
+
+        $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
+        $this->postJson('/api/v1/cart', ['product_id' => $productB->id, 'qty' => 1])->assertOk();
+        $this->postJson('/api/v1/checkout', $this->checkoutPayload($payment, $methodA, 'split-disc@example.com'))->assertCreated();
+
+        $orders = Order::query()->where('email', 'split-disc@example.com')->orderBy('id')->get();
+        $this->assertCount(2, $orders);
+        foreach ($orders as $order) {
+            $this->assertCount(1, $order->items);
+            $this->assertEqualsWithDelta(60, (float) $order->subtotal, 0.01);
+            $this->assertEqualsWithDelta(5, (float) $order->discount_total, 0.01);
+        }
+        $sum = round($orders->sum(fn (Order $order) => (float) $order->grand_total), 2);
+        $this->assertLessThanOrEqual(120.0, $sum);
+        $this->assertEqualsWithDelta(110 + (float) $orders->sum('tax_total'), $sum, 0.01);
+        $this->assertEqualsWithDelta($sum, (float) $captured, 0.01);
+    }
 }

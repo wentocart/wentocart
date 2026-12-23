@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Icon from './Icon';
 import { ui } from './classes';
 import { t } from './i18n';
+import { confirmDialog } from './ConfirmDialog';
 
 function storeGroups(stores) {
     const map = new Map();
@@ -21,12 +22,16 @@ function storeGroups(stores) {
     return [...map.values()];
 }
 
-function allowSwitch() {
+async function allowSwitch() {
     if (typeof window !== 'undefined' && window.__wentoAdminDirty) {
-        return window.confirm(t(
-            'admin.shell.switch_context_confirm',
-            'Switch context? Unsaved changes on this page will be discarded.',
-        ));
+        return await confirmDialog({
+            tone: 'warning',
+            confirmLabel: t('admin.confirm.switch', 'Switch'),
+            message: t(
+                'admin.shell.switch_context_confirm',
+                'Switch context? Unsaved changes on this page will be discarded.',
+            ),
+        });
     }
 
     return true;
@@ -95,8 +100,8 @@ export default function ShopTree({ shop, bar = false }) {
         };
     }, [open]);
 
-    const post = (payload) => {
-        if (!allowSwitch()) {
+    const post = async (payload) => {
+        if (!(await allowSwitch())) {
             return;
         }
         setOpen(false);

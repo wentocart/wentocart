@@ -12,6 +12,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 export default function Form({ role, groups = [] }) {
     const form = useForm({
@@ -44,8 +45,8 @@ export default function Form({ role, groups = [] }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.roles.delete_this_role', 'Delete this permission?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.roles.delete_this_role', 'Delete this permission?'))) {
                                     router.delete(`/admin/staff/roles/${role.id}`);
                                 }
                             }}

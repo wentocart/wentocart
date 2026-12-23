@@ -63,7 +63,7 @@ class AdminGraphqlWave168Test extends TestCase
         $book = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/customers/'.$customerId.'/addresses');
         $book->assertOk();
         $this->assertNotEmpty($book->json('data'));
-        $this->assertSame('168 Prefill St', (string) $book->json('data.0.line1'));
+        $this->assertSame('168 Prefill St', (string) $book->json('data.0.address1'));
 
         $cartId = (string) $this->actingAs($admin, 'admin')
             ->postJson('/api/v1/console/customers/'.$customerId.'/order-composer/drafts')

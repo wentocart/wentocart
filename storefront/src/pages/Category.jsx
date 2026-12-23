@@ -12,6 +12,7 @@ import { useStore } from '../state/StoreState.jsx';
 import { catalogSortOptions, defaultCatalogSort, pricesHidden } from '../lib/commerce.js';
 import { defaultImageUrl } from '../lib/format.js';
 import { applyNotFoundSeo, applySeoHead } from '../lib/seoHead.js';
+import { responsiveImgProps } from '../lib/responsiveImage.js';
 
 function hasRichText(html) {
     return String(html || '')
@@ -255,10 +256,14 @@ export default function Category({ slug, initial = null }) {
                     {categoryHeroImage ? (
                         <div className="shop-cat-hero-media" aria-hidden={!category?.name}>
                             <img
-                                src={categoryHeroImage}
+                                {...responsiveImgProps(
+                                    category?.image && categoryHeroImage === category.image ? category.image_responsive : null,
+                                    categoryHeroImage,
+                                    { sizes: '(min-width: 1024px) 40vw, 100vw', width: 640, height: 640 },
+                                )}
                                 alt={category?.name || ''}
                                 loading="eager"
-                                fetchPriority="high"
+                                decoding="async"
                             />
                         </div>
                     ) : null}
@@ -346,18 +351,20 @@ export default function Category({ slug, initial = null }) {
                         ) : null}
 
                         {meta?.last_page > 1 ? (
-                            <div className="shop-cat-pages">
+                            <nav className="shop-cat-pages" aria-label={t('storefront.catalog.pagination', 'Pages')}>
                                 {Array.from({ length: meta.last_page }).map((_, i) => (
                                     <button
                                         key={i}
                                         type="button"
+                                        aria-label={t('storefront.catalog.page_n', 'Page {n}').replace('{n}', String(i + 1))}
+                                        aria-current={String(i + 1) === String(meta.current_page) ? 'page' : undefined}
                                         className={String(i + 1) === String(meta.current_page) ? 'is-on' : ''}
                                         onClick={() => setFilter('page', String(i + 1))}
                                     >
                                         {i + 1}
                                     </button>
                                 ))}
-                            </div>
+                            </nav>
                         ) : null}
                     </div>
                 </div>

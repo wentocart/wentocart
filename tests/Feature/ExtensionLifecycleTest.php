@@ -205,7 +205,13 @@ class ExtensionLifecycleTest extends TestCase
         ]);
         $installer->install(new UploadedFile($v1, 'v1.zip', 'application/zip', null, true));
 
-        $this->post('/admin/extensions/acme/lifecycle/upgrade')->assertSessionHasErrors('app');
+        // Install/upgrade failures are flashed as an error toast instead of validation errors.
+        $this->post('/admin/extensions/acme/lifecycle/upgrade')
+            ->assertRedirect()
+            ->assertSessionHas('error', 'No staged upgrade package. Upload a newer zip via Install Extension first.')
+            ->assertSessionHas('toast', true)
+            ->assertSessionMissing('success');
+        $this->assertDatabaseHas('plugins', ['vendor' => 'acme', 'name' => 'lifecycle', 'version' => '1.0.0']);
     }
 
     public function test_uninstall_keeps_files_delete_removes_disk(): void

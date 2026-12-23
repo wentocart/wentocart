@@ -11,16 +11,9 @@ use Tests\TestCase;
  */
 class PostgresLiveRuntimeTest extends TestCase
 {
-    protected function setUp(): void
-    {
-        parent::setUp();
-        if (! is_file(base_path('tools/pgsql-paths.sh'))) {
-            $this->markTestSkipped('PostgreSQL live tooling is not part of this source tree.');
-        }
-    }
-
     public function test_pgsql_tooling_files_exist(): void
     {
+        $this->requireRepoPath('tools');
         $this->assertFileExists(base_path('tools/pgsql-paths.sh'));
         $this->assertFileExists(base_path('tools/pgsql-ephemeral.sh'));
         $this->assertFileExists(base_path('tools/php-with-pgsql'));
@@ -32,6 +25,10 @@ class PostgresLiveRuntimeTest extends TestCase
 
     public function test_pgsql_paths_resolve_initdb_and_pg_ctl(): void
     {
+        if (! $this->pgsqlBinariesPresent()) {
+            $this->markTestSkipped('initdb/pg_ctl not installed on this host');
+        }
+
         $script = <<<'BASH'
 set -euo pipefail
 source tools/pgsql-paths.sh
@@ -54,6 +51,10 @@ BASH;
         $this->assertSame(0, $compose);
         $this->assertStringContainsString('compose.pgsql.yml', Artisan::output());
 
+        // The doctor fails by design when the PostgreSQL server binaries are missing.
+        if (! $this->pgsqlBinariesPresent()) {
+            $this->markTestSkipped('initdb/pg_ctl not installed on this host');
+        }
         $doctor = Artisan::call('wento:pgsql-live', ['action' => 'doctor']);
         $output = Artisan::output();
         $this->assertSame(0, $doctor, $output);
@@ -63,11 +64,7 @@ BASH;
 
     public function test_ephemeral_cluster_start_ping_stop_when_binaries_present(): void
     {
-        $paths = base_path('tools/pgsql-paths.sh');
-        $check = trim((string) shell_exec(
-            'bash -c '.escapeshellarg('source '.escapeshellarg($paths).' && pgsql_resolve_bin initdb >/dev/null && echo yes || echo no')
-        ));
-        if ($check !== 'yes') {
+        if (! $this->pgsqlBinariesPresent()) {
             $this->markTestSkipped('initdb not available on this host');
         }
 
@@ -85,6 +82,16 @@ BASH;
 
         $stop = $this->runBash($ephemeral.' stop');
         $this->assertSame(0, $stop['code'], $stop['out']);
+    }
+
+    protected function pgsqlBinariesPresent(): bool
+    {
+        $paths = base_path('tools/pgsql-paths.sh');
+        $check = trim((string) shell_exec(
+            'bash -c '.escapeshellarg('source '.escapeshellarg($paths).' && pgsql_resolve_bin initdb >/dev/null && pgsql_resolve_bin pg_ctl >/dev/null && echo yes || echo no')
+        ));
+
+        return $check === 'yes';
     }
 
     /**

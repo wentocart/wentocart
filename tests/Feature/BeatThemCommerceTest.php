@@ -325,7 +325,11 @@ class BeatThemCommerceTest extends TestCase
         $order = $this->placeDemoOrder($customer);
         $order->forceFill(['payment_status' => 'paid'])->save();
         $this->actingAs(Admin::query()->first(), 'admin')
-            ->post('/admin/orders/'.$order->id.'/refund', ['issue_credit' => 1])
+            ->post('/admin/orders/'.$order->id.'/refund', [
+                'issue_credit' => 1,
+                // Refunds go by product lines since 1.1.0.
+                'items' => [['order_item_id' => $order->items()->firstOrFail()->id, 'qty' => 1]],
+            ])
             ->assertRedirect();
         $this->assertGreaterThan(0, app(StoreCreditService::class)->balance($customer->fresh()));
     }

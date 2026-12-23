@@ -17,7 +17,7 @@ Use this before `wento:app-pack` and before uploading to a shop.
 - [ ] No Laravel routes, Inertia, or core patches
 - [ ] Settings keys are `snake_case`
 - [ ] Page ids are `kebab-case`
-- [ ] Read [SECURE-AND-OPEN.md](SECURE-AND-OPEN.md)
+- [ ] Read [SECURE-AND-OPEN.md](SECURE-AND-OPEN.md) and [CRUD.md](CRUD.md)
 - [ ] Admin lists use `kpis` (four cards) + `list`; storefront CTAs follow [UI.md](UI.md)
 
 ## Pack and install
@@ -32,5 +32,5 @@ php artisan wento:app-pack vendor/name
 
 ## Reference
 
-Bundled reference: `extensions/weblytic/mainmenu`. Other modules come from the marketplace.
+Golden path: `extensions/weblytic/wtsstripe` (or `extensions/weblytic/wtspaypal`)  
 Handbook index: [README.md](README.md)

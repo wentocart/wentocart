@@ -50,8 +50,8 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -123,7 +123,7 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $order = Order::query()->latest('id')->firstOrFail();
         $this->assertSame(0, SellerLedgerEntry::query()->count());
 
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         $entry = SellerLedgerEntry::query()->firstOrFail();
         $this->assertSame(SellerLedgerEntry::TYPE_ORDER_EARNING, $entry->entry_type);
         $this->assertSame(SellerLedgerEntry::DIRECTION_CREDIT, $entry->direction);
@@ -150,8 +150,8 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['payment_status' => 'paid']);
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         app(\App\Domain\Marketplace\Services\SellerService::class)->markOrderPaid($order->fresh());
 
         $this->assertSame(1, SellerLedgerEntry::query()->count());
@@ -170,8 +170,8 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['payment_status' => 'paid']);
-        $order->update(['status' => 'refunded', 'payment_status' => 'refunded']);
+        $order->updateTrusted(['payment_status' => 'paid']);
+        $order->updateTrusted(['status' => 'refunded', 'payment_status' => 'refunded']);
 
         $recon = app(SellerLedgerService::class)->reconcile($seller->fresh());
         $this->assertEquals(0.0, $recon['balance']);
@@ -192,13 +192,13 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $ledger = app(SellerLedgerService::class);
         $this->assertEquals(90.0, $ledger->availableBalance($seller->fresh()));
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'Password123'])->assertOk();
         $this->postJson('/api/v1/account/seller/payouts', ['amount' => 40])->assertCreated();
 
         $this->assertEquals(50.0, $ledger->availableBalance($seller->fresh()));
@@ -232,10 +232,10 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'Password123'])->assertOk();
         $this->postJson('/api/v1/account/seller/payouts', ['amount' => 25])->assertCreated();
 
         $ledger = app(SellerLedgerService::class);
@@ -261,7 +261,7 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $entry = SellerLedgerEntry::query()->firstOrFail();
         $this->expectException(\RuntimeException::class);
@@ -279,10 +279,10 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $ownerB->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $ownerB->email, 'password' => 'Password123'])->assertOk();
         $this->getJson('/api/v1/account/seller/ledger')
             ->assertOk()
             ->assertJsonPath('balance', 0)
@@ -290,7 +290,7 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->assertSame(0, count($this->getJson('/api/v1/account/seller/ledger')->json('entries.data')));
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $ownerA->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $ownerA->email, 'password' => 'Password123'])->assertOk();
         $this->getJson('/api/v1/account/seller/ledger')
             ->assertOk()
             ->assertJsonPath('balance', 90)
@@ -307,7 +307,7 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $this->actingAs(Admin::query()->first(), 'admin')
             ->get('/admin/multivendor/ledger')
@@ -324,13 +324,13 @@ class MarketplaceLedgerTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $sellerOrder = SellerOrder::query()->where('seller_id', $seller->id)->firstOrFail();
         $this->assertEquals(180.0, (float) $sellerOrder->earning_total);
 
         $this->postJson('/api/v1/auth/logout')->assertOk();
-        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'password123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => $owner->email, 'password' => 'Password123'])->assertOk();
         $this->postJson('/api/v1/account/seller/payouts', ['amount' => 50])->assertCreated();
 
         $payout = SellerWithdrawal::query()->firstOrFail();

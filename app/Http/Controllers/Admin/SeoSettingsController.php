@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Health\Models\HealthScan;
 use App\Domain\Seo\SeoFixer;
 use App\Domain\Seo\SeoFixJournal;
 use App\Domain\Seo\SeoFixLive;
@@ -10,17 +11,42 @@ use App\Domain\Seo\ShopAudit;
 use App\Domain\Settings\Models\FileChangeLog;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Settings\ShopTools;
+use App\Domain\Store\ShopIdentity;
+use App\Domain\Store\StoreContext;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
-use InvalidArgumentException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class SeoSettingsController extends Controller
 {
+    /**
+     * Latest Store Health score, so this page and Store health do not look like two rival scores.
+     *
+     * @return array{score: ?int, seo: ?int, scanned_at: ?string, can_open: bool}|null
+     */
+    protected function storeHealth(Request $request): ?array
+    {
+        try {
+            $scan = HealthScan::query()->where('status', 'completed')->latest('id')->first();
+        } catch (\Throwable) {
+            return null;
+        }
+        $admin = $request->user('admin');
+
+        return [
+            'score' => $scan?->overall_score !== null ? (int) $scan->overall_score : null,
+            'seo' => isset($scan?->category_scores['seo']['score']) ? (int) $scan->category_scores['seo']['score'] : null,
+            'scanned_at' => $scan?->completed_at?->toDateTimeString(),
+            'can_open' => $admin !== null && method_exists($admin, 'hasPermission') ? (bool) $admin->hasPermission('ops.health') : true,
+        ];
+    }
+
     public function edit(Request $request, ShopAudit $audit, SeoPages $pages): Response
     {
         $tab = (string) $request->query('tab', 'dashboard');
@@ -35,6 +61,8 @@ class SeoSettingsController extends Controller
                 'title_pattern' => ShopTools::titlePattern(),
                 'product_title_pattern' => (string) ShopSetting::get('seo.product_title_pattern', ''),
                 'default_description' => (string) ShopSetting::get('seo.default_description', ''),
+                'home_title' => (string) ShopSetting::get('seo.home_title', ''),
+                'shop_name' => $this->storefrontShopName(),
                 'default_robots' => ShopTools::defaultRobots(),
                 'og_image' => (string) ShopSetting::get('seo.og_image', ''),
                 'robots_txt' => ShopTools::robotsTxt(),
@@ -52,10 +80,12 @@ class SeoSettingsController extends Controller
                 'merchant_feed' => ShopSetting::bool('seo.merchant_feed', true),
                 'admin_mfa' => ShopSetting::bool('privacy.admin_mfa', false),
                 'customer_mfa' => ShopSetting::bool('privacy.customer_mfa', false),
+                'can_manage_mfa' => $this->canManageMfa($request),
                 'age_gate' => ShopSetting::bool('privacy.age_gate', false),
                 'age_min' => (int) ShopSetting::get('privacy.age_min', 18),
             ],
             'pages' => null,
+            'store_health' => $this->storeHealth($request),
         ];
 
         if ($tab === 'pages') {
@@ -75,6 +105,7 @@ class SeoSettingsController extends Controller
             'title_pattern' => ['required', 'string', 'max:180'],
             'product_title_pattern' => ['nullable', 'string', 'max:180'],
             'default_description' => ['nullable', 'string', 'max:500'],
+            'home_title' => ['nullable', 'string', 'max:120'],
             'default_robots' => ['required', Rule::in(['index,follow', 'noindex,follow', 'index,nofollow', 'noindex,nofollow'])],
             'og_image' => ['nullable', 'string', 'max:255'],
             'robots_txt' => ['nullable', 'string', 'max:5000'],
@@ -99,6 +130,7 @@ class SeoSettingsController extends Controller
         ShopSetting::put('seo.title_pattern', $data['title_pattern']);
         ShopSetting::put('seo.product_title_pattern', $data['product_title_pattern'] ?? '');
         ShopSetting::put('seo.default_description', $data['default_description'] ?? '');
+        ShopSetting::put('seo.home_title', trim((string) ($data['home_title'] ?? '')));
         ShopSetting::put('seo.default_robots', $data['default_robots']);
         ShopSetting::put('seo.og_image', $data['og_image'] ?? '');
         ShopSetting::put('seo.robots_txt', $data['robots_txt'] ?? '');
@@ -128,11 +160,16 @@ class SeoSettingsController extends Controller
         if (array_key_exists('merchant_feed', $data)) {
             ShopSetting::put('seo.merchant_feed', (bool) $data['merchant_feed']);
         }
-        if (array_key_exists('admin_mfa', $data)) {
-            ShopSetting::put('privacy.admin_mfa', (bool) $data['admin_mfa']);
-        }
-        if (array_key_exists('customer_mfa', $data)) {
-            ShopSetting::put('privacy.customer_mfa', (bool) $data['customer_mfa']);
+        // Security: the shop-wide MFA switches live on this page for convenience, but
+        // settings.seo staff must not be able to weaken sign-in security. Only a super
+        // admin may change them; other values are ignored so the rest of the form saves.
+        if ($this->canManageMfa($request)) {
+            if (array_key_exists('admin_mfa', $data)) {
+                ShopSetting::put('privacy.admin_mfa', (bool) $data['admin_mfa']);
+            }
+            if (array_key_exists('customer_mfa', $data)) {
+                ShopSetting::put('privacy.customer_mfa', (bool) $data['customer_mfa']);
+            }
         }
         if (array_key_exists('age_gate', $data)) {
             ShopSetting::put('privacy.age_gate', (bool) $data['age_gate']);
@@ -203,5 +240,25 @@ class SeoSettingsController extends Controller
         $pages->save($type, $id, $data);
 
         return back()->with('success', 'Page SEO saved.');
+    }
+
+    protected function canManageMfa(Request $request): bool
+    {
+        $admin = $request->user('admin');
+
+        return $admin instanceof Admin && $admin->isSuperAdmin();
+    }
+
+    /** The name the storefront prints in titles ({shop}). */
+    protected function storefrontShopName(): string
+    {
+        try {
+            $store = app(StoreContext::class)->store();
+            $named = ShopIdentity::forStorefront($store)['name'] ?? '';
+
+            return $named !== '' ? (string) $named : (string) ($store?->name ?: config('app.name'));
+        } catch (\Throwable) {
+            return (string) config('app.name');
+        }
     }
 }

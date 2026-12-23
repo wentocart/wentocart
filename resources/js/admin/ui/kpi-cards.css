@@ -99,15 +99,23 @@
 }
 
 .kpi-value {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
     min-width: 2.5rem;
+    max-width: 100%;
     text-align: right;
-    font-size: 1.65rem;
+    font-size: 1.5rem;
     font-weight: 700;
     letter-spacing: -0.03em;
     color: #171717;
-    line-height: 1;
+    line-height: 1.1;
+    overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
+}
+
+.kpi-value--full {
+    flex: 1 1 auto;
+    text-align: left;
+    font-size: 1.25rem;
 }
 
 .kpi-badge--sky,

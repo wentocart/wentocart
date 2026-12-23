@@ -164,7 +164,7 @@ class OpsStudioTest extends TestCase
         $this->get('/admin/store')->assertOk()
             ->assertInertia(fn ($page) => $page->component('Settings/Store', false));
 
-        $this->post('/admin/shop/purpose', ['purpose' => 'catalog'])->assertRedirect();
+        $this->post('/admin/store/purpose', ['purpose' => 'catalog'])->assertRedirect();
         $this->assertTrue((bool) ShopSetting::get('products.catalog_mode'));
         $this->assertDatabaseHas('operations', [
             'ability' => 'settings.bulk',
@@ -246,6 +246,8 @@ class OpsStudioTest extends TestCase
             'event' => 'product.updated',
             'ability' => 'settings.put',
             'action_input' => ['key' => 'ops.last_product_update', 'value' => 'yes'],
+            // Automations run with their author's rights (an authorless rule is refused).
+            'author_admin_id' => Admin::query()->first()->id,
         ]);
 
         $product = $this->makeProduct('AUTO-1', 5);

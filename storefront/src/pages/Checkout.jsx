@@ -114,6 +114,7 @@ export default function Checkout() {
     }, []);
     const [options, setOptions] = useState({ payment_methods: [], shipping_methods: [], modules: {} });
     const [optionsLoading, setOptionsLoading] = useState(true);
+    const [optionsError, setOptionsError] = useState('');
     const [addresses, setAddresses] = useState([]);
     const [addressesReady, setAddressesReady] = useState(false);
     const [shipId, setShipId] = useState(null);
@@ -149,6 +150,21 @@ export default function Checkout() {
     const [error, setError] = useState('');
     const [fieldErrors, setFieldErrors] = useState({ shipping: {}, billing: {}, draft: {} });
     const [busy, setBusy] = useState(false);
+    const placingRef = useRef(false);
+    const formRef = useRef(null);
+    // Bring the first field with an error into view (the message sits under it), so phones do not
+    // leave the shopper at the Place order button wondering what went wrong.
+    useEffect(() => {
+        const all = [fieldErrors.shipping, fieldErrors.billing, fieldErrors.draft];
+        if (!all.some((group) => group && Object.values(group).some(Boolean))) {
+            return;
+        }
+        const first = formRef.current?.querySelector('[aria-invalid="true"]');
+        if (first && typeof first.focus === 'function') {
+            first.focus({ preventScroll: true });
+            first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+    }, [fieldErrors]);
     const [giftBusy, setGiftBusy] = useState(false);
     const [pendingPaymentOrder, setPendingPaymentOrder] = useState('');
     const [savingAddress, setSavingAddress] = useState(false);
@@ -300,11 +316,9 @@ export default function Checkout() {
         return () => clearTimeout(timer);
     }, [form.shipping_address.country_code, form.shipping_address.postal_code, form.shipping_address.state, options.shipping_methods, fetchCarrierRates]);
 
-    useEffect(() => {
-        if (!authReady) {
-            return;
-        }
+    const loadCheckoutOptions = useCallback(() => {
         setOptionsLoading(true);
+        setOptionsError('');
         api.get('/checkout/options').then((r) => {
             setOptions(r.data);
             setForm((current) => ({
@@ -315,9 +329,21 @@ export default function Checkout() {
             if ((r.data.shipping_methods || []).some((m) => m.calculating)) {
                 fetchCarrierRates(form.shipping_address);
             }
+        }).catch((err) => {
+            setOptionsError(
+                err?.response?.data?.message
+                    || t('storefront.checkout.options_load_failed', 'Could not load delivery and payment options. Please try again.')
+            );
         }).finally(() => {
             setOptionsLoading(false);
         });
+    }, [fetchCarrierRates, form.shipping_address, t]);
+
+    useEffect(() => {
+        if (!authReady) {
+            return;
+        }
+        loadCheckoutOptions();
         store.reloadCart();
         if (store.customer) {
             setAddressesReady(false);
@@ -484,6 +510,10 @@ export default function Checkout() {
 
     const place = async (e) => {
         e.preventDefault();
+        // A second tap before React re-renders the disabled button must not place a second order.
+        if (placingRef.current) {
+            return;
+        }
         setError('');
         const maxItems = Number(store.shop?.commerce?.cart?.max_cart_items || 0);
         const cartQty = items.reduce((sum, item) => sum + Number(item.qty || 0), 0);
@@ -518,6 +548,7 @@ export default function Checkout() {
                 return;
             }
         }
+        placingRef.current = true;
         setBusy(true);
         try {
             await csrf();
@@ -696,6 +727,7 @@ export default function Checkout() {
                 }
             }
         } finally {
+            placingRef.current = false;
             setBusy(false);
         }
     };
@@ -900,7 +932,7 @@ export default function Checkout() {
     const reviewBillingStreet = [reviewBillingObj?.line1, reviewBillingObj?.line2].filter(Boolean).join(', ');
     const reviewBillingCityStateZip = [reviewBillingObj?.city, reviewBillingObj?.state, reviewBillingObj?.postal_code].filter(Boolean).join(', ');
 
-    const reviewCustomerName = customerName || reviewShippingRecipient || (loggedIn ? store.customer?.name : '') || t('storefront.checkout.guest', 'Guest');
+    const reviewCustomerName = customerName || reviewShippingRecipient || (loggedIn ? store.customer?.name : '') || t('storefront.checkout.guest_label', 'Guest');
     const reviewCustomerEmail = (loggedIn ? store.customer?.email : form.email) || form.email || '';
     const reviewCustomerPhone = reviewShippingObj?.phone || store.customer?.phone || '';
 
@@ -922,7 +954,7 @@ export default function Checkout() {
     const reviewPayment = payment?.name || t('storefront.checkout.not_selected', 'Not selected');
 
     return (
-        <form className="shop-checkout-stage" onSubmit={place}>
+        <form className="shop-checkout-stage" onSubmit={place} ref={formRef}>
             <div className="shop-container shop-checkout-shell">
                 <Breadcrumbs items={[
                     { name: t('storefront.shell.home', 'Home'), url: '/' },
@@ -937,7 +969,9 @@ export default function Checkout() {
                             <p>
                                 {t('storefront.checkout.guest', 'Guest checkout is allowed. Create an account anytime.')}
                                 {' '}
-                                <Link to="/login" className="shop-checkout-signin">{t('storefront.login.submit', 'Sign in')}</Link>
+                                {t('storefront.checkout.have_account', 'Already have an account?')}
+                                {' '}
+                                <Link to="/login" className="shop-checkout-signin" state={{ from: '/checkout' }}>{t('storefront.login.submit', 'Sign in')}</Link>
                             </p>
                         ) : null}
                         {mustCreateAccount ? (
@@ -972,6 +1006,15 @@ export default function Checkout() {
 
                 <div className="shop-checkout-grid">
                     <div className="shop-checkout-main">
+                        {/* Phones stack the summary under the form: keep the total and a jump link in view. */}
+                        <a href="#checkout-summary" className="shop-checkout-mobile-total">
+                            <span>
+                                {t('storefront.checkout.mobile_summary', 'Order summary')}
+                                {' · '}
+                                {t('storefront.checkout.mobile_items', '{count} items').replace('{count}', String(items.reduce((sum, item) => sum + Number(item.qty || 0), 0)))}
+                            </span>
+                            {hidePrices ? null : <strong>{money(grand)}</strong>}
+                        </a>
                         <section className="shop-checkout-panel" id="checkout-panel-personal" hidden={stepped && wizard !== 0}>
                             <h2 className="shop-checkout-panel-title">
                                 <span className="shop-checkout-step-num">1</span>
@@ -993,6 +1036,7 @@ export default function Checkout() {
                                         <input
                                             required
                                             type="email"
+                                            autoComplete="email"
                                             className="shop-input"
                                             placeholder={t('storefront.checkout.email_ph', 'Enter your email address')}
                                             value={form.email}
@@ -1201,7 +1245,7 @@ export default function Checkout() {
                                                     ))}
                                                 </div>
                                             ) : (
-                                                <AddressFields value={form.billing_address} onChange={setBillField} countries={countries} addressSettings={addressSettings} requiredAddress={requireBilling} errors={fieldErrors.billing} />
+                                                <AddressFields value={form.billing_address} onChange={setBillField} countries={countries} addressSettings={addressSettings} requiredAddress={requireBilling} errors={fieldErrors.billing} section="billing" />
                                             )}
                                         </div>
                                     ) : (
@@ -1217,7 +1261,7 @@ export default function Checkout() {
                             ) : (
                                 <>
                                     <h3 className="shop-checkout-block-title">{t('storefront.checkout.shipping_address', 'Shipping address')}</h3>
-                                    <AddressFields value={form.shipping_address} onChange={setShipField} countries={countries} addressSettings={addressSettings} requiredAddress={requireShipping && !isPickup} errors={fieldErrors.shipping} />
+                                    <AddressFields value={form.shipping_address} onChange={setShipField} countries={countries} addressSettings={addressSettings} requiredAddress={requireShipping && !isPickup} errors={fieldErrors.shipping} section="shipping" />
 
                                     <label className="shop-checkout-check">
                                         <input
@@ -1239,7 +1283,7 @@ export default function Checkout() {
                                     {!form.same ? (
                                         <div className="shop-checkout-billing-block">
                                             <h3 className="shop-checkout-block-title">{t('storefront.checkout.billing', 'Billing address')}</h3>
-                                            <AddressFields value={form.billing_address} onChange={setBillField} countries={countries} addressSettings={addressSettings} requiredAddress={requireBilling} errors={fieldErrors.billing} />
+                                            <AddressFields value={form.billing_address} onChange={setBillField} countries={countries} addressSettings={addressSettings} requiredAddress={requireBilling} errors={fieldErrors.billing} section="billing" />
                                         </div>
                                     ) : null}
                                 </>
@@ -1250,6 +1294,14 @@ export default function Checkout() {
                                 <div className="space-y-2.5 my-3">
                                     <div className="skeleton h-14 w-full rounded-xl" />
                                     <div className="skeleton h-14 w-full rounded-xl" />
+                                </div>
+                            ) : optionsError && (options.shipping_methods || []).length === 0 ? (
+                                <div className="shop-checkout-banner" role="alert">
+                                    <Icon name="alertTriangle" className="h-5 w-5" />
+                                    <p>{optionsError}</p>
+                                    <button type="button" className="shop-btn shop-btn-secondary" onClick={loadCheckoutOptions}>
+                                        {t('storefront.checkout.retry', 'Retry')}
+                                    </button>
                                 </div>
                             ) : (
                                 <div className="shop-checkout-options">
@@ -1309,6 +1361,19 @@ export default function Checkout() {
                                 <div className="space-y-2.5 my-3">
                                     <div className="skeleton h-12 w-full rounded-xl" />
                                     <div className="skeleton h-12 w-full rounded-xl" />
+                                </div>
+                            ) : optionsError && (options.payment_methods || []).length === 0 ? (
+                                <div className="shop-checkout-banner" role="alert">
+                                    <Icon name="alertTriangle" className="h-5 w-5" />
+                                    <p>{optionsError}</p>
+                                    <button type="button" className="shop-btn shop-btn-secondary" onClick={loadCheckoutOptions}>
+                                        {t('storefront.checkout.retry', 'Retry')}
+                                    </button>
+                                </div>
+                            ) : (options.payment_methods || []).length === 0 ? (
+                                <div className="shop-checkout-banner" role="status">
+                                    <Icon name="alertTriangle" className="h-5 w-5" />
+                                    <p>{t('storefront.checkout.no_payment_methods', 'No payment methods are currently available.')}</p>
                                 </div>
                             ) : (
                                 <div className="shop-checkout-options shop-checkout-options--pay">
@@ -1641,7 +1706,7 @@ export default function Checkout() {
                         </section>
                     </div>
 
-                    <aside className="shop-checkout-summary">
+                    <aside className="shop-checkout-summary" id="checkout-summary" aria-label={t('storefront.cart.summary', 'Order Summary')}>
                         <div className="shop-checkout-summary-head">
                             <h2>{t('storefront.cart.summary', 'Order Summary')}</h2>
                             <Link to="/cart">{t('storefront.checkout.edit_cart', 'Edit Cart')}</Link>
@@ -1802,7 +1867,7 @@ export default function Checkout() {
                             <p>{t('storefront.checkout.ssl', 'Shop with confidence. Your data is protected with 256-bit SSL encryption.')}</p>
                         </div>
 
-                        {error ? <p className="shop-checkout-error">{error}</p> : null}
+                        {error ? <p className="shop-checkout-error" role="alert">{error}</p> : null}
 
                         {payment?.driver && payment.driver !== 'offline' && !hasInlinePaymentUi ? (
                             <p className="shop-checkout-hint">{t('storefront.checkout.live_gateway', 'You will be redirected to complete payment securely.')}</p>
@@ -1823,7 +1888,7 @@ export default function Checkout() {
                             </label>
                         ) : null}
 
-                        <button type="submit" className="shop-checkout-place" disabled={busy || registrationBlocked || (needTerms && !form.accept_terms) || (stepped && wizard < 3)}>
+                        <button type="submit" className="shop-checkout-place" aria-busy={busy} disabled={busy || registrationBlocked || (needTerms && !form.accept_terms) || (stepped && wizard < 3)}>
                             <Icon name="lock" className="h-4 w-4" />
                             {busy ? t('storefront.checkout.placing', 'Placing…') : t('storefront.checkout.place', 'Place Order')}
                         </button>
@@ -2023,7 +2088,9 @@ function checkoutErrorMessage(err) {
     return payload.message || null;
 }
 
-function AddressFields({ value, onChange, countries, showLabel = false, addressSettings = {}, requiredAddress = true, errors = {} }) {
+function AddressFields({ value, onChange, countries, showLabel = false, addressSettings = {}, requiredAddress = true, errors = {}, section = '' }) {
+    // Browser autofill tokens, grouped per address so shipping and billing fill separately.
+    const ac = (token) => (section ? `${section} ${token}` : token);
     const country = (countries || []).find((row) => row.code === value.country_code) || null;
     const stateOptions = country?.regions || [];
     const stateNeeded = stateRequiredFor(country, addressSettings);
@@ -2069,27 +2136,27 @@ function AddressFields({ value, onChange, countries, showLabel = false, addressS
             ) : null}
             <div className="shop-checkout-fields-2">
                 <FormField label={t('storefront.account.first_name', 'First name')} required={must} error={errors.first_name}>
-                    <input className="shop-input" value={value.first_name} onChange={(e) => onChange('first_name', e.target.value)} required={must} />
+                    <input className="shop-input" value={value.first_name} onChange={(e) => onChange('first_name', e.target.value)} required={must} autoComplete={ac('given-name')} />
                 </FormField>
-                <FormField label={t('storefront.account.last_name', 'Last name')}>
-                    <input className="shop-input" value={value.last_name || ''} onChange={(e) => onChange('last_name', e.target.value)} />
+                <FormField label={t('storefront.account.last_name', 'Last name')} error={errors.last_name}>
+                    <input className="shop-input" value={value.last_name || ''} onChange={(e) => onChange('last_name', e.target.value)} autoComplete={ac('family-name')} />
                 </FormField>
             </div>
             {phoneMode !== 'hidden' ? (
-                <FormField label={t('storefront.account.phone', 'Phone')}>
+                <FormField label={t('storefront.account.phone', 'Phone')} error={errors.phone}>
                     <PhoneField countries={countries} value={value.phone || ''} onChange={(next) => onChange('phone', next)} required={must && phoneMode === 'required'} />
                 </FormField>
             ) : null}
             <FormField label={t('storefront.account.line1', 'Street address')} required={must} error={errors.line1}>
-                <input className="shop-input" value={value.line1} onChange={(e) => onChange('line1', e.target.value)} required={must} />
+                <input className="shop-input" value={value.line1} onChange={(e) => onChange('line1', e.target.value)} required={must} autoComplete={ac('address-line1')} />
             </FormField>
             {line2Mode !== 'hidden' ? (
-                <FormField label={line2Label}>
-                    <input className="shop-input" value={value.line2 || ''} onChange={(e) => onChange('line2', e.target.value)} required={must && line2Mode === 'required'} />
+                <FormField label={line2Label} error={errors.line2}>
+                    <input className="shop-input" value={value.line2 || ''} onChange={(e) => onChange('line2', e.target.value)} required={must && line2Mode === 'required'} autoComplete={ac('address-line2')} />
                 </FormField>
             ) : null}
-            <FormField label={t('storefront.account.country', 'Country')} required={must}>
-                <select className="shop-input" value={value.country_code} onChange={(e) => setCountry(e.target.value)} required={must}>
+            <FormField label={t('storefront.account.country', 'Country')} required={must} error={errors.country_code}>
+                <select className="shop-input" value={value.country_code} onChange={(e) => setCountry(e.target.value)} required={must} autoComplete={ac('country')}>
                     {(countries.length ? countries : [{ code: 'US', name: 'United States' }]).map((c) => (
                         <option key={c.code} value={c.code}>{c.name}</option>
                     ))}
@@ -2098,19 +2165,19 @@ function AddressFields({ value, onChange, countries, showLabel = false, addressS
             <div className={`shop-checkout-fields-${stateOptions.length > 0 ? '3' : '2'}`}>
                 <FormField label={t('storefront.account.city', 'City')} required={must} error={errors.city}>
                     {cityOptions.length ? (
-                        <select className="shop-input" value={value.city} onChange={(e) => onChange('city', e.target.value)} required={must}>
+                        <select className="shop-input" value={value.city} onChange={(e) => onChange('city', e.target.value)} required={must} autoComplete={ac('address-level2')}>
                             <option value="">{t('storefront.account.select_city', 'Select city')}</option>
                             {cityOptions.map((city) => (
                                 <option key={city.name} value={city.name}>{city.name}</option>
                             ))}
                         </select>
                     ) : (
-                        <input className="shop-input" value={value.city} onChange={(e) => onChange('city', e.target.value)} required={must} />
+                        <input className="shop-input" value={value.city} onChange={(e) => onChange('city', e.target.value)} required={must} autoComplete={ac('address-level2')} />
                     )}
                 </FormField>
                 {stateOptions.length > 0 ? (
                     <FormField label={t('storefront.account.state', 'State / Province')} required={must && stateNeeded} error={errors.state}>
-                        <select className="shop-input" value={value.state || ''} onChange={(e) => onChange('state', e.target.value)}>
+                        <select className="shop-input" value={value.state || ''} onChange={(e) => onChange('state', e.target.value)} autoComplete={ac('address-level1')}>
                             <option value="">{t('storefront.account.select_state', 'Select state')}</option>
                             {stateOptions.map((region) => (
                                 <option key={region.code} value={region.name}>{region.name}</option>
@@ -2127,7 +2194,7 @@ function AddressFields({ value, onChange, countries, showLabel = false, addressS
                         className="shop-input"
                         value={value.postal_code || ''}
                         onChange={(e) => onChange('postal_code', e.target.value)}
-                        autoComplete="postal-code"
+                        autoComplete={ac('postal-code')}
                         inputMode={postal.pattern && postal.pattern.includes('\\d') && !postal.pattern.includes('[A-Z]') ? 'numeric' : 'text'}
                     />
                 </FormField>

@@ -129,11 +129,12 @@ class StorefrontAccountSubscriptionTest extends TestCase
         $this->assertStringContainsString('shop-od-card', $detail);
         $this->assertStringContainsString('subscription_information', $detail);
         $this->assertStringContainsString('billing_information', $detail);
-        $this->assertStringContainsString('order_information', $detail);
+        // The single order card became a renewal-invoices table listing every order.
+        $this->assertStringContainsString('renewal_invoices', $detail);
         $this->assertStringContainsString('shop-od-action is-compact', $detail);
         $this->assertStringContainsString("'View order'", $detail);
         $this->assertStringContainsString('name="eye"', $detail);
-        $this->assertStringContainsString('/account/orders/${number}', $detail);
+        $this->assertStringContainsString('/account/orders/${order.number}', $detail);
 
         $actions = file_get_contents(base_path('storefront/src/components/SubscriptionActions.jsx'));
         $this->assertStringContainsString('tone="primary"', $actions);

@@ -33,9 +33,9 @@ class AdminUsersExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['id', 'name', 'email', 'is_enabled', 'role', 'created_at']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'name', 'email', 'is_enabled', 'role', 'created_at']);
             foreach ($rows as $user) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $user->id,
                     (string) $user->name,
                     (string) $user->email,

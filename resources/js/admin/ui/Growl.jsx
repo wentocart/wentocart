@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import Icon from './Icon';
 import { ui, cx } from './classes';
 import { t } from './i18n';
+import { ConfirmHost } from './ConfirmDialog';
 
 const GrowlContext = createContext(null);
 
@@ -46,6 +47,22 @@ const toneMap = {
 };
 
 let growlSeq = 0;
+let growlHosts = 0;
+let growlListOwners = 0;
+const GROWL_EVENT = 'wento:growl';
+
+/**
+ * Show a toast from anywhere (event handlers, app.jsx, plain modules).
+ * Returns false when no admin Layout is mounted (sign-in screens).
+ */
+export function notify(type, message) {
+    if (typeof window === 'undefined' || growlHosts < 1) {
+        return false;
+    }
+    window.dispatchEvent(new CustomEvent(GROWL_EVENT, { detail: { type, message } }));
+
+    return true;
+}
 
 function GrowlToast({ type, message, onDismiss }) {
     const tone = toneMap[type] || toneMap.success;
@@ -85,11 +102,42 @@ export function GrowlProvider({ children }) {
         return id;
     }, [dismiss]);
 
+    useEffect(() => {
+        growlHosts += 1;
+        const onNotify = (event) => push(event.detail || {});
+        window.addEventListener(GROWL_EVENT, onNotify);
+
+        // Failed validation on any admin form: one summary toast; the details stay
+        // next to each field. List pages that already toast each error opt out.
+        const forget = router.on('error', (event) => {
+            if (growlListOwners > 0) {
+                return;
+            }
+            const count = Object.keys(event.detail?.errors || {}).length;
+            if (count < 1) {
+                return;
+            }
+            push({
+                type: 'error',
+                message: count === 1
+                    ? t('admin.common.validation_summary_one', 'Not saved. Check the highlighted field.')
+                    : t('admin.common.validation_summary', 'Not saved. Check the {count} highlighted fields.', { count }),
+            });
+        });
+
+        return () => {
+            growlHosts -= 1;
+            window.removeEventListener(GROWL_EVENT, onNotify);
+            forget();
+        };
+    }, [push]);
+
     const value = useMemo(() => ({ push, dismiss }), [push, dismiss]);
 
     return (
         <GrowlContext.Provider value={value}>
             {children}
+            <ConfirmHost />
             <div className={ui.growlStack} aria-live="polite" aria-atomic="true">
                 {items.map((item) => (
                     <GrowlToast
@@ -156,6 +204,14 @@ export function FormErrorsGrowl({ errors, replayKey }) {
     const growl = useGrowl();
     const { url } = usePage();
     const seenRef = useRef('');
+
+    useEffect(() => {
+        growlListOwners += 1;
+
+        return () => {
+            growlListOwners -= 1;
+        };
+    }, []);
 
     useEffect(() => {
         const forget = router.on('start', () => {

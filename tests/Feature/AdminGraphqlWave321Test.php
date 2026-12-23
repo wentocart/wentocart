@@ -56,7 +56,7 @@ class AdminGraphqlWave321Test extends MarketplaceTestCase
         $prodRole = (int) $this->postJson('/api/v1/account/seller/roles', [
             'name' => 'Catalog',
             'permission_type' => SellerRole::TYPE_CUSTOM,
-            'permissions' => ['catalog'],
+            'permissions' => ['catalog.products'],
         ])->assertCreated()->json('data.id');
         $orderRole = (int) $this->postJson('/api/v1/account/seller/roles', [
             'name' => 'Sales',

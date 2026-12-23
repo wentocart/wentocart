@@ -57,12 +57,12 @@ class AdminOrdersExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'number', 'email', 'customer', 'status', 'payment_status',
                 'payment_method', 'grand_total', 'currency', 'created_at',
             ]);
             foreach ($rows as $order) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $order->id,
                     $order->number,
                     (string) ($order->email ?? ''),

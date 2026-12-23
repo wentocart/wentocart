@@ -33,11 +33,11 @@ final class UpgradePatchRegistry
             }
         }
 
-        usort($patches, fn (UpgradePatch $a, UpgradePatch $b) => version_compare($a->version(), $b->version()));
+        usort($patches, fn (UpgradePatch $a, UpgradePatch $b) => version_compare($a->version(), $b->version()) ?: strcmp(get_class($a), get_class($b)));
 
         $unique = [];
         foreach ($patches as $patch) {
-            $unique[$patch->version()] = $patch;
+            $unique[get_class($patch)] = $patch;
         }
 
         return array_values($unique);

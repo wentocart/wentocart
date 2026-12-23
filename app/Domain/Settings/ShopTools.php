@@ -70,6 +70,20 @@ final class ShopTools
         return (string) ShopSetting::get('seo.title_pattern', '{name} | {shop}');
     }
 
+    /**
+     * True when a product with no meta title of its own still gets a real title:
+     * the product title pattern (or the shop title pattern) contains {name}.
+     */
+    public static function productTitlePatternCoversName(): bool
+    {
+        $pattern = trim((string) ShopSetting::get('seo.product_title_pattern', ''));
+        if ($pattern === '') {
+            $pattern = self::titlePattern();
+        }
+
+        return str_contains($pattern, '{name}');
+    }
+
     public static function defaultRobots(): string
     {
         return (string) ShopSetting::get('seo.default_robots', 'index,follow');

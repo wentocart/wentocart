@@ -9,7 +9,7 @@ import {
     Button,
     ColumnFilter,
     ColumnRangeFilter,
-    EmptyState,
+    GetStartedState,
     FilterReset,
     ListFooter,
     ListPanel,
@@ -133,6 +133,7 @@ function cleanQuery(payload) {
 export default function Index({ orders, counts = {}, stats, filters = {}, moduleList = { columns: [] }, invoices_enabled = true }) {
     const rows = orders.data || [];
     const selection = useListSelection(rows);
+    const shopUrl = usePage().props.shop?.url || '';
 
     const query = useMemo(() => ({
         status: filters.status || 'all',
@@ -176,10 +177,10 @@ export default function Index({ orders, counts = {}, stats, filters = {}, module
     const tabItems = pageTabs();
 
     const kpis = [
-        { key: 'total', label: t('admin.orders.total_orders', 'Total Orders'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend ?? 0 },
-        { key: 'new', label: t('admin.orders.new_orders', 'New Orders'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend ?? 0 },
-        { key: 'pending', label: t('admin.orders.pending_orders', 'Pending Orders'), value: stats ? stats.pending.toLocaleString() : '…', trend: stats?.pending_trend ?? 0 },
-        { key: 'paid', label: t('admin.orders.paid_orders', 'Paid Orders'), value: stats ? `${stats.paid_rate}%` : '…', trend: stats?.paid_trend ?? 0 },
+        { key: 'total', label: t('admin.orders.total_orders', 'Total Orders'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend },
+        { key: 'new', label: t('admin.orders.new_orders', 'New Orders'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend },
+        { key: 'pending', label: t('admin.orders.pending_orders', 'Pending Orders'), value: stats ? stats.pending.toLocaleString() : '…', trend: stats?.pending_trend },
+        { key: 'paid', label: t('admin.orders.paid_orders', 'Paid Orders'), value: stats ? `${stats.paid_rate}%` : '…', trend: stats?.paid_trend },
     ];
 
     const moduleCols = moduleList.columns || [];
@@ -385,9 +386,27 @@ export default function Index({ orders, counts = {}, stats, filters = {}, module
                     </THead>
                     <tbody>
                         {rows.length === 0 ? (
-                            <EmptyState colSpan={10 + moduleCols.length}>
-                                {t('admin.orders.no_orders_match_filters', 'No orders match these filters.')}
-                            </EmptyState>
+                            <GetStartedState
+                                colSpan={10 + moduleCols.length}
+                                query={query}
+                                clearHref="/admin/orders"
+                                icon="orders"
+                                noResults={t('admin.orders.no_orders_match_filters', 'No orders match these filters.')}
+                                title={t('admin.orders.empty_title', 'No orders yet')}
+                                text={t('admin.orders.empty_text', 'Orders appear here as soon as a shopper checks out. Share your shop link to bring in the first one, or create an order for a customer yourself.')}
+                                actions={(
+                                    <>
+                                        {shopUrl ? (
+                                            <Button icon="send" href={shopUrl} native target="_blank" rel="noopener noreferrer">
+                                                {t('admin.orders.share_shop', 'Share your shop')}
+                                            </Button>
+                                        ) : null}
+                                        <Button variant="secondary" icon="plus" href="/admin/orders/create">
+                                            {t('admin.orders.create_order', 'Create Order')}
+                                        </Button>
+                                    </>
+                                )}
+                            />
                         ) : rows.map((order) => {
                             const name = customerName(order);
                             const created = new Date(order.created_at);

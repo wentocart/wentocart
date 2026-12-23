@@ -13,9 +13,11 @@ Install rejects any Safe zip that does not match this tree. See `App\Domain\Plug
 │   ├── Plugin.php           # required — only boot entry
 │   ├── Http/                # optional — *Controller.php only (one level)
 │   └── Support/             # optional — pure helpers, no Laravel
-└── assets/                  # optional — only with admin.assets or storefront.pages
-    ├── admin.css
-    └── admin.js
+├── assets/                  # optional — only with admin.assets or storefront.pages
+│   ├── admin.css
+│   └── admin.js
+├── lang/                    # optional — en.json, de.json … ($this->t())
+└── mail/                    # optional — {template}.json email templates
 ```
 
 `app.json` may sit at the zip root **or** inside a single wrapper folder. Prefer root.
@@ -23,7 +25,9 @@ Install rejects any Safe zip that does not match this tree. See `App\Domain\Plug
 ### Allowed top-level only
 
 - Files: `app.json`, `README.md`, and the preview image (`preview.svg` / `.png` / `.jpg` / `.jpeg` / `.webp`)
-- Directories: `src/`, `assets/`
+- Directories: `src/`, `assets/`, `lang/`, `mail/`
+
+`lang/` and `mail/` hold `.json` files only, with no sub-folders. See [SDK-REFERENCE.md](SDK-REFERENCE.md#language-files).
 
 Anything else (tests/, node_modules/, React/, random PHP at root) → **reject**.
 

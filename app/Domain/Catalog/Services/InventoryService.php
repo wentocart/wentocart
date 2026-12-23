@@ -196,7 +196,7 @@ class InventoryService
         if ($reference) {
             $prior = InventoryMovement::query()
                 ->where('product_id', $product->id)
-                ->where('reference', $reference)
+                ->whereIn('reference', array_values(array_filter([$reference, self::legacyReference($reference)])))
                 ->whereNotNull('warehouse_id')
                 ->latest('id')
                 ->first();
@@ -876,7 +876,7 @@ class InventoryService
 
     public function record(Product $product, string $action, float $qty, ?string $reference = null, ?int $warehouseId = null): InventoryMovement
     {
-        return InventoryMovement::query()->create([
+        $movement = InventoryMovement::query()->create([
             'product_id' => $product->id,
             'seller_id' => $product->seller_id ? (int) $product->seller_id : null,
             'warehouse_id' => $warehouseId,
@@ -884,6 +884,16 @@ class InventoryService
             'qty' => $qty,
             'reference' => $reference,
         ]);
+        \App\Support\Hooks\HookManager::fire('action.inventory.changed', [
+            'product_id' => (int) $product->id,
+            'sku' => (string) ($product->sku ?? ''),
+            'action' => $action,
+            'qty' => $qty,
+            'reference' => $reference,
+            'warehouse_id' => $warehouseId,
+        ]);
+
+        return $movement;
     }
 
     public function history(Product $product, int $limit = 50)
@@ -942,16 +952,45 @@ class InventoryService
         return $stock;
     }
 
+    /**
+     * Reference for a stock movement of one order line (second review R29).
+     *
+     * Movements are de-duplicated by product + action + reference + qty, so an
+     * order-level reference made two lines of the same product with the same qty look
+     * like one retried movement: only one was deducted. Every order-line movement
+     * (place, payment, status change, release, cancel/refund/return restock) therefore
+     * carries the line id: "{order ref}#line:{order item id}".
+     */
+    public static function lineReference(string $orderReference, ?int $orderItemId): string
+    {
+        return $orderItemId ? $orderReference.'#line:'.$orderItemId : $orderReference;
+    }
+
+    /**
+     * The order-level reference a line reference replaces (movements written before
+     * line references existed), or null when $reference is not a line reference.
+     */
+    protected static function legacyReference(string $reference): ?string
+    {
+        $legacy = preg_replace('/#line:\d+/', '', $reference, 1);
+
+        return is_string($legacy) && $legacy !== $reference ? $legacy : null;
+    }
+
     protected function alreadyRecorded(int $productId, string $action, string $reference, float $qty): bool
     {
         if ($reference === '') {
             return false;
         }
 
+        // An order placed before line references existed recorded its movements under
+        // the bare order reference: honour those so an upgrade never moves stock twice.
+        $references = array_values(array_filter([$reference, self::legacyReference($reference)]));
+
         return InventoryMovement::query()
             ->where('product_id', $productId)
             ->where('action', $action)
-            ->where('reference', $reference)
+            ->whereIn('reference', $references)
             ->where('qty', round($qty, 3))
             ->exists();
     }

@@ -76,10 +76,8 @@ class AdminGraphqlWave248Test extends TestCase
 
         $landing = $this->getJson('/api/json');
         $landing->assertOk();
-        $highlights = $landing->json('highlights_wento') ?? [];
-        $this->assertTrue(
-            collect($highlights)->contains(fn ($h) => str_contains((string) $h, 'reset-passwords')),
-            'landing should highlight headless reset-passwords'
-        );
+        // The per-feature `highlights_wento` list was replaced by a fixed `highlights` summary.
+        $this->assertNull($landing->json('highlights_wento'));
+        $this->assertNotEmpty($landing->json('highlights'));
     }
 }

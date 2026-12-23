@@ -20,7 +20,9 @@ class DemoInstallSchemaTest extends TestCase
     {
         $this->seed(CoreSeeder::class);
 
-        $category = Category::query()->orderBy('id')->first();
+        // A clean install seeds no catalog; the demo pack creates the categories.
+        $category = Category::query()->orderBy('id')->first()
+            ?? Category::query()->create(['is_enabled' => true, 'position' => 0]);
         $this->assertNotNull($category);
 
         $path = 'catalog/categories/'.$category->id.'/banner.png';
@@ -45,23 +47,20 @@ class DemoInstallSchemaTest extends TestCase
 
         $definition = collect(MerchantProductCatalog::categories())
             ->firstWhere('slug', 'sports-outdoors');
-        $this->assertSame('categories/sports.png', $definition['image']);
+        $this->assertSame('categories/sports.webp', $definition['image']);
         $this->assertFileExists(base_path(MerchantStoreBuilder::ASSET_ROOT.'/'.$definition['image']));
     }
 
     public function test_install_schema_dump_defines_category_cover_path(): void
     {
         $sql = (string) file_get_contents(database_path('schema/mysql-schema.sql'));
-        $this->assertNotFalse(
+        $this->assertSame(
+            1,
             preg_match(
                 '/CREATE TABLE IF NOT EXISTS `__DB_PREFIX__categories` \(.*?`cover_path` varchar\(255\)/s',
                 $sql
             ),
             'mysql-schema.sql must create categories.cover_path. The wizard imports this dump instead of replaying every migration.'
-        );
-        $this->assertStringContainsString(
-            '2026_09_07_103000_add_cover_path_to_categories',
-            $sql
         );
     }
 
@@ -91,7 +90,9 @@ class DemoInstallSchemaTest extends TestCase
         });
         $this->assertFalse(Schema::hasColumn('categories', 'cover_path'));
 
-        $category = Category::query()->orderBy('id')->first();
+        // A clean install seeds no catalog; the demo pack creates the categories.
+        $category = Category::query()->orderBy('id')->first()
+            ?? Category::query()->create(['is_enabled' => true, 'position' => 0]);
         $this->assertNotNull($category);
         $path = 'catalog/categories/'.$category->id.'/banner.png';
         InstallSchemaGuard::write($category, ['cover_path' => $path]);

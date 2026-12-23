@@ -40,10 +40,10 @@ export default function Index({ counts = {}, packs = [], defaults = {}, default_
         defaultForm.post('/admin/localization/defaults', { preserveScroll: true });
     };
     const kpis = [
-        { key: 'countries', label: t('admin.localization.countries_enabled', 'Countries enabled'), value: (counts.countries ?? 0).toLocaleString(), trend: 0 },
-        { key: 'currencies', label: t('admin.localization.currencies_enabled', 'Currencies enabled'), value: (counts.currencies ?? 0).toLocaleString(), trend: 0 },
-        { key: 'languages', label: t('admin.localization.languages_enabled', 'Languages enabled'), value: (counts.languages ?? 0).toLocaleString(), trend: 0 },
-        { key: 'tax_rules', label: t('admin.localization.tax_rules', 'Tax rules'), value: (counts.tax_rules ?? 0).toLocaleString(), trend: 0 },
+        { key: 'countries', label: t('admin.localization.countries_enabled', 'Countries enabled'), value: (counts.countries ?? 0).toLocaleString() },
+        { key: 'currencies', label: t('admin.localization.currencies_enabled', 'Currencies enabled'), value: (counts.currencies ?? 0).toLocaleString() },
+        { key: 'languages', label: t('admin.localization.languages_enabled', 'Languages enabled'), value: (counts.languages ?? 0).toLocaleString() },
+        { key: 'tax_rules', label: t('admin.localization.tax_rules', 'Tax rules'), value: (counts.tax_rules ?? 0).toLocaleString() },
     ];
 
     const links = [

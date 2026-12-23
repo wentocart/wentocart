@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Domain\Customer\Models\Customer;
 use App\Domain\Payment\Models\PaymentMethod;
+use App\Domain\Settings\ShopSetting;
 use App\Domain\Shipping\Models\ShippingMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -37,8 +38,8 @@ class AccountStorefrontTest extends TestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Lovelace',
             'email' => 'ada@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         $ada = Customer::query()->where('email', 'ada@example.com')->first();
@@ -47,15 +48,20 @@ class AccountStorefrontTest extends TestCase
 
         $this->patchJson('/api/v1/account', [
             'name' => 'Ada L',
+            'first_name' => 'Ada',
+            'last_name' => 'L',
+            'email' => 'ada@example.com',
             'phone' => '+1 555 2222',
             'newsletter' => true,
-        ])->assertOk()->assertJsonPath('customer.phone', '+1 555 2222');
+        ])->assertOk()->assertJsonPath('customer.phone', '+15552222');
 
         $this->postJson('/api/v1/account/addresses', [
             'first_name' => 'Ada',
             'last_name' => 'Lovelace',
             'line1' => '12 Analytical Engine Rd',
             'city' => 'London',
+            'state' => 'England',
+            'postal_code' => 'NW1 6XE',
             'country_code' => 'GB',
             'is_default_shipping' => true,
             'is_default_billing' => true,
@@ -66,6 +72,8 @@ class AccountStorefrontTest extends TestCase
             'first_name' => 'Ada',
             'line1' => '13 Analytical Engine Rd',
             'city' => 'London',
+            'state' => 'England',
+            'postal_code' => 'NW1 6XE',
             'country_code' => 'GB',
         ])->assertOk()->assertJsonPath('address.line1', '13 Analytical Engine Rd');
 
@@ -77,13 +85,15 @@ class AccountStorefrontTest extends TestCase
     public function test_register_saves_first_and_last_name_exactly(): void
     {
         $this->seed();
+        // Date of birth is hidden by default; this test covers a shop that collects it.
+        ShopSetting::put('customers.dob_mode', 'optional');
 
         $this->postJson('/api/v1/auth/register', [
             'first_name' => 'Mary Jane',
             'last_name' => 'Watson',
             'email' => 'mj@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
             'phone' => '+1 555 0100',
             'date_of_birth' => '1990-05-12',
             'gender' => 'female',
@@ -93,7 +103,8 @@ class AccountStorefrontTest extends TestCase
         $this->assertSame('Mary Jane', $customer?->first_name);
         $this->assertSame('Watson', $customer?->last_name);
         $this->assertSame('Mary Jane Watson', $customer?->name);
-        $this->assertSame('+1 555 0100', $customer?->phone);
+        // Phone numbers are stored without spaces.
+        $this->assertSame('+15550100', $customer?->phone);
         $this->assertSame('1990-05-12', $customer?->date_of_birth?->toDateString());
         $this->assertSame('female', $customer?->gender);
     }

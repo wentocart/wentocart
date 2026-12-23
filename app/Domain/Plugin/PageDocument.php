@@ -54,7 +54,7 @@ final class PageDocument
             'values' => self::overlayValues($allFields, is_array($doc['values'] ?? null) ? $doc['values'] : []),
             'list' => self::list($doc['list'] ?? null),
             'kpis' => self::kpis($doc['kpis'] ?? (is_array($doc['list'] ?? null) ? ($doc['list']['kpis'] ?? []) : [])),
-            'back' => self::navLink($doc['back'] ?? null),
+            'back' => self::navLink($doc['back'] ?? null, 'arrow-left'),
             'crumbs' => self::crumbs($doc['crumbs'] ?? []),
             'form_title' => self::plain((string) ($doc['form_title'] ?? '')),
             'save_label' => self::plain((string) ($doc['save_label'] ?? '')),
@@ -108,6 +108,10 @@ final class PageDocument
                 'tone' => $tone,
                 'trend' => round((float) ($item['trend'] ?? 0), 1),
             ];
+            // No trend given means no previous period to compare with: show the number without a badge.
+            if (! empty($item['hide_trend']) || ! isset($item['trend']) || ! is_numeric($item['trend'])) {
+                $kpi['hide_trend'] = true;
+            }
             if (($labelKey = self::i18nKey($item['label_key'] ?? null)) !== null) {
                 $kpi['label_key'] = $labelKey;
             }
@@ -229,7 +233,7 @@ final class PageDocument
      * @param  mixed  $link
      * @return array{label: string, href: string, icon: string}|null
      */
-    public static function navLink(mixed $link): ?array
+    public static function navLink(mixed $link, string $defaultIcon = 'download'): ?array
     {
         if (! is_array($link)) {
             return null;
@@ -243,7 +247,7 @@ final class PageDocument
         $item = [
             'label' => $label,
             'href' => $href,
-            'icon' => self::iconName($link['icon'] ?? 'download', 'download'),
+            'icon' => self::iconName($link['icon'] ?? $defaultIcon, $defaultIcon),
         ];
         if (($key = self::i18nKey($link['label_key'] ?? null)) !== null) {
             $item['label_key'] = $key;
@@ -541,15 +545,24 @@ final class PageDocument
                 continue;
             }
             $label = self::plain((string) ($action['label'] ?? ''));
-            $href = self::safeHref((string) ($action['href'] ?? ''));
-            if ($label === '' || $href === '') {
+            $coreAction = self::safeCoreAction($action['action'] ?? null, $action['customer_id'] ?? null);
+            $href = $coreAction === null ? self::safeHref((string) ($action['href'] ?? '')) : '';
+            $postUrl = $coreAction === null ? self::safeModulePost((string) ($action['post_url'] ?? '')) : '';
+            if ($label === '' || ($href === '' && $postUrl === '' && $coreAction === null)) {
                 continue;
             }
             $item = self::withIcon([
                 'label' => $label,
-                'href' => $href,
                 'variant' => self::buttonVariant($action['variant'] ?? 'secondary'),
             ], $action['icon'] ?? null);
+            if ($coreAction !== null) {
+                $item = array_merge($item, $coreAction);
+            } elseif ($postUrl !== '') {
+                $item['post_url'] = $postUrl;
+                $item['post_data'] = self::hiddenFields($action['post_data'] ?? []);
+            } else {
+                $item['href'] = $href;
+            }
             if (($key = self::i18nKey($action['label_key'] ?? null)) !== null) {
                 $item['label_key'] = $key;
             }
@@ -681,6 +694,69 @@ final class PageDocument
      * @param  mixed  $blocks
      * @return list<array<string, mixed>>
      */
+    /**
+     * Widget blocks come out of ModuleBuses already resolved. Asset URLs must point at the same app's
+     * assets/ folder, so a block built by hand cannot load another app's or an outside script.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array<string, mixed>|null
+     */
+    protected static function parseWidgetBlock(array $block): ?array
+    {
+        $id = (string) ($block['id'] ?? '');
+        if (preg_match('/^[a-z][a-z0-9-]{0,63}$/', $id) !== 1) {
+            return null;
+        }
+        $base = preg_quote(rtrim(\App\Support\WebBase::url('/plugins'), '/'), '#');
+        $files = ['css' => [], 'js' => []];
+        foreach (['css', 'js'] as $kind) {
+            foreach (array_slice(array_values((array) ($block[$kind] ?? [])), 0, 5) as $url) {
+                if (is_string($url) && ! str_contains($url, '..')
+                    && preg_match('#^'.$base.'/[a-z][a-z-]{1,32}/([a-z][a-z-]{1,32})/assets/[A-Za-z0-9_./-]+\.'.$kind.'(\?v=\d+)?$#', $url, $m) === 1
+                    && ($id === $m[1] || str_starts_with($id, $m[1].'-'))) {
+                    $files[$kind][] = $url;
+                }
+            }
+        }
+        $data = [];
+        foreach (is_array($block['data'] ?? null) ? array_slice($block['data'], 0, 20, true) : [] as $key => $value) {
+            if (is_string($key) && preg_match('/^[a-z][a-z0-9-]{0,31}$/', $key) === 1 && (is_scalar($value) || $value === null)) {
+                $data[$key] = mb_substr((string) $value, 0, 1000);
+            }
+        }
+
+        $widget = ['type' => 'widget', 'id' => $id, 'data' => $data, 'css' => $files['css'], 'js' => $files['js']];
+        // Popups, toasts and promo banners: the storefront does not mount these on cart, checkout,
+        // order and account pages (see StorefrontQuietPages) and shows them once per session on phones.
+        if (! empty($block['marketing'])) {
+            $widget['marketing'] = true;
+        }
+
+        return $widget;
+    }
+
+    /**
+     * A <meta name|property content> tag for the page head. http-equiv and charset are never allowed.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array{type: string, attribute: string, key: string, content: string}|null
+     */
+    protected static function parseMetaBlock(array $block): ?array
+    {
+        $attrs = is_array($block['attributes'] ?? null) ? $block['attributes'] : $block;
+        foreach (['property', 'name'] as $attribute) {
+            $key = $attrs[$attribute] ?? null;
+            if (is_string($key) && preg_match('/^[A-Za-z][A-Za-z0-9:_.-]{0,63}$/', $key) === 1) {
+                $content = self::plain(mb_substr((string) ($attrs['content'] ?? ''), 0, 500));
+                $blocked = in_array(strtolower($key), ['viewport', 'referrer', 'robots', 'csrf-token', 'color-scheme'], true);
+
+                return $content === '' || $blocked ? null : ['type' => 'meta', 'attribute' => $attribute, 'key' => $key, 'content' => $content];
+            }
+        }
+
+        return null;
+    }
+
     public static function blocks(mixed $blocks): array
     {
         $out = [];
@@ -808,9 +884,17 @@ final class PageDocument
                 if (($key = self::i18nKey($block['label_key'] ?? null)) !== null) {
                     $item['label_key'] = $key;
                 }
-                $href = self::safeHref((string) ($block['href'] ?? ''), true);
-                if ($href !== '') {
-                    $item['href'] = $href;
+                $coreAction = self::safeCoreAction($block['action'] ?? null, $block['customer_id'] ?? null);
+                if ($coreAction !== null) {
+                    $item = array_merge($item, $coreAction);
+                } elseif (($postUrl = self::safeModulePost((string) ($block['post_url'] ?? ''))) !== '') {
+                    $item['post_url'] = $postUrl;
+                    $item['post_data'] = self::hiddenFields($block['post_data'] ?? []);
+                } else {
+                    $href = self::safeHref((string) ($block['href'] ?? ''), true);
+                    if ($href !== '') {
+                        $item['href'] = $href;
+                    }
                 }
                 if (is_array($block['modal'] ?? null)) {
                     $submit = self::safeModuleSubmit((string) ($block['modal']['submit'] ?? ''));
@@ -849,6 +933,24 @@ final class PageDocument
                 if ($parsed !== null) {
                     $out[] = $parsed;
                 }
+            } elseif ($type === 'widget') {
+                $parsed = self::parseWidgetBlock($block);
+                if ($parsed !== null) {
+                    $out[] = $parsed;
+                }
+            } elseif ($type === 'meta') {
+                $parsed = self::parseMetaBlock($block);
+                if ($parsed !== null) {
+                    $out[] = $parsed;
+                }
+            } elseif ($type === 'json_ld') {
+                $data = $block['data'] ?? null;
+                $json = is_array($data) && $data !== []
+                    ? json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_INVALID_UTF8_SUBSTITUTE)
+                    : false;
+                if (is_string($json) && strlen($json) <= 65536) {
+                    $out[] = ['type' => 'json_ld', 'json' => $json];
+                }
             } elseif ($type === 'payment_notice') {
                 $parsed = self::parsePaymentNoticeBlock($block);
                 if ($parsed !== null) {
@@ -876,7 +978,7 @@ final class PageDocument
             if (! is_array($field)) {
                 continue;
             }
-            $name = preg_replace('/[^a-z0-9_]/', '', strtolower((string) ($field['name'] ?? ''))) ?? '';
+            $name = preg_replace('/[^a-z0-9_]/', '', strtolower((string) ($field['name'] ?? $field['key'] ?? ''))) ?? '';
             if ($name === '') {
                 continue;
             }
@@ -895,7 +997,7 @@ final class PageDocument
                 'name' => $name,
                 'type' => $type,
                 'label' => self::plain((string) ($field['label'] ?? $name)),
-                'hint' => self::plain((string) ($field['hint'] ?? '')),
+                'hint' => self::plain((string) ($field['hint'] ?? $field['help'] ?? '')),
             ];
             if (($key = self::i18nKey($field['label_key'] ?? null)) !== null) {
                 $item['label_key'] = $key;
@@ -1501,6 +1603,28 @@ final class PageDocument
         return mb_substr($value, 0, 2000);
     }
 
+    /**
+     * Allowlist core-owned POST actions (never arbitrary URLs or CSRF tokens from extensions).
+     *
+     * @return array{action: string, customer_id: int, post_url: string}|null
+     */
+    public static function safeCoreAction(mixed $action, mixed $customerId): ?array
+    {
+        if ($action !== 'customer.impersonate') {
+            return null;
+        }
+        $cid = (int) $customerId;
+        if ($cid < 1) {
+            return null;
+        }
+
+        return [
+            'action' => 'customer.impersonate',
+            'customer_id' => $cid,
+            'post_url' => route('admin.customers.impersonate', ['customer' => $cid], false),
+        ];
+    }
+
     public static function safeHref(string $href, bool $allowExternal = false): string
     {
         $href = trim($href);
@@ -1521,6 +1645,47 @@ final class PageDocument
         }
 
         return '';
+    }
+
+    /** vendor/name of the extension whose document is being cleaned; null when unknown. */
+    private static ?string $postOwner = null;
+
+    /**
+     * Clean a document on behalf of one extension. Only inside this call may its buttons POST,
+     * and only to that extension's own admin pages.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $fn
+     * @return T
+     */
+    public static function forOwner(string $ownerId, callable $fn): mixed
+    {
+        $previous = self::$postOwner;
+        self::$postOwner = $ownerId;
+        try {
+            return $fn();
+        } finally {
+            self::$postOwner = $previous;
+        }
+    }
+
+    /**
+     * A button or row action may POST (as the signed-in admin) only to its own extension's
+     * /admin/modules/{vendor}/{name}/{page}. Core admin routes such as /admin/extensions/* (enable,
+     * reset, install) and other extensions' pages are refused, and so is everything when the owner is unknown.
+     */
+    public static function safeModulePost(string $path): string
+    {
+        $path = trim($path);
+        if ($path === '' || self::$postOwner === null) {
+            return '';
+        }
+        if (! preg_match('#^/admin/modules/([a-z-]+)/([a-z-]+)/[a-z0-9-]+$#', $path, $m)) {
+            return '';
+        }
+
+        return $m[1].'/'.$m[2] === self::$postOwner ? $path : '';
     }
 
     public static function safeModuleSubmit(string $path): string

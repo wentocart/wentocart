@@ -147,6 +147,20 @@ class DemoDataService
         $this->resetOrderSequence();
     }
 
+    /**
+     * Narrow a products query to the SKUs the bundled demo pack writes.
+     *
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder  $query
+     */
+    public static function whereDemoSku($query, string $column = 'sku'): void
+    {
+        $query->where($column, 'like', 'MERCH-%')
+            ->orWhere($column, 'DEMO-001');
+        foreach (['EL', 'FA', 'HM', 'BE', 'SP', 'GR', 'TY', 'AU', 'OF'] as $prefix) {
+            $query->orWhere($column, 'like', $prefix.'-%');
+        }
+    }
+
     /** @return list<int> */
     protected function demoProductIds(): array
     {
@@ -155,19 +169,7 @@ class DemoDataService
         }
 
         return DB::table('products')
-            ->where(function ($query) {
-                $query->where('sku', 'like', 'MERCH-%')
-                    ->orWhere('sku', 'DEMO-001')
-                    ->orWhere('sku', 'like', 'EL-%')
-                    ->orWhere('sku', 'like', 'FA-%')
-                    ->orWhere('sku', 'like', 'HM-%')
-                    ->orWhere('sku', 'like', 'BE-%')
-                    ->orWhere('sku', 'like', 'SP-%')
-                    ->orWhere('sku', 'like', 'GR-%')
-                    ->orWhere('sku', 'like', 'TY-%')
-                    ->orWhere('sku', 'like', 'AU-%')
-                    ->orWhere('sku', 'like', 'OF-%');
-            })
+            ->where(fn ($query) => self::whereDemoSku($query))
             ->pluck('id')
             ->map(fn ($id) => (int) $id)
             ->all();

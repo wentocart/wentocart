@@ -35,12 +35,12 @@ class AdminDataTransferImportsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'code', 'action', 'state', 'file_name',
                 'processed_rows_count', 'invalid_rows_count', 'errors_count', 'created_at',
             ]);
             foreach ($rows as $row) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $row->id,
                     (string) ($row->code ?? ''),
                     (string) ($row->action ?? ''),

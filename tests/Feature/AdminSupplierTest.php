@@ -65,9 +65,11 @@ class AdminSupplierTest extends TestCase
             'name' => 'Demo Cotton Tee',
             'price' => 29.99,
             'sku' => 'DEMO-001',
+            'category_ids' => $product->categories()->pluck('categories.id')->all(),
+            'default_category_id' => $product->default_category_id,
             'supplier_ids' => [$supplier->id],
             'supplier_id' => $supplier->id,
-        ])->assertRedirect();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
         $product->refresh();
         $this->assertSame($supplier->id, $product->supplier_id);

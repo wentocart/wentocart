@@ -8,10 +8,10 @@ class FlutterStarterScaffoldTest extends TestCase
 {
     public function test_flutter_starter_files_exist(): void
     {
-        $root = dirname(__DIR__, 2).'/mobile/flutter_starter';
-        if (! is_dir($root)) {
-            $this->markTestSkipped('The Flutter starter is not part of this source tree.');
+        if (! is_dir(dirname(__DIR__, 2).'/mobile')) {
+            $this->markTestSkipped('mobile/ is not part of this source tree.');
         }
+        $root = dirname(__DIR__, 2).'/mobile/flutter_starter';
         $this->assertFileExists($root.'/pubspec.yaml');
         $this->assertFileExists($root.'/lib/main.dart');
         $this->assertFileExists($root.'/lib/wento_api.dart');

@@ -139,9 +139,13 @@ final class ShopOpenApiDocument
                 'properties' => [
                     'email' => ['type' => 'string'],
                     'customerEmail' => ['type' => 'string'],
+                    'token' => ['type' => 'string', 'description' => 'Unsubscribe token from a newsletter email. Not needed for the signed-in customer\'s own address.'],
                 ],
             ]),
-            'responses' => ['200' => ['description' => 'Unsubscribed']],
+            'responses' => [
+                '200' => ['description' => 'Same answer whether or not the address was subscribed'],
+                '403' => ['description' => 'Not the signed-in owner and no valid token'],
+            ],
             'security' => [['storefrontKey' => []]],
         ]);
 
@@ -196,7 +200,7 @@ final class ShopOpenApiDocument
             'security' => [['storefrontKey' => []]],
         ]);
 
-        self::add($paths, '/store/cart-tokens', 'post', 'Cart', 'Create cart / cart token', [
+        self::add($paths, '/store/cart-tokens', 'post', 'Cart', 'Create cart / cart token (compat path)', [
             'requestBody' => self::jsonBody(['type' => 'object']),
             'responses' => ['201' => ['description' => 'Cart with cartToken']],
             'security' => [['storefrontKey' => []]],
@@ -206,11 +210,11 @@ final class ShopOpenApiDocument
             'requestBody' => self::jsonBody([
                 'type' => 'object',
                 'properties' => [
-                    'cartId' => ['type' => 'integer'],
+                    'cartId' => ['type' => 'integer', 'description' => 'Only merged when the caller also holds this cart\'s guest token (cartToken, X-Cart-Token header or cart cookie).'],
                     'cartToken' => ['type' => 'string'],
                 ],
             ]),
-            'responses' => ['201' => ['description' => 'Merged cart'], '404' => ['description' => 'Guest cart missing']],
+            'responses' => ['201' => ['description' => 'Merged cart'], '404' => ['description' => 'Guest cart missing or not owned by the caller']],
             'security' => [['storefrontKey' => [], 'customerBearer' => []]],
         ]);
 
@@ -316,7 +320,7 @@ final class ShopOpenApiDocument
             'security' => [['storefrontKey' => [], 'customerBearer' => []]],
         ]);
 
-        self::add($paths, '/store/apply-coupon', 'post', 'Cart', 'Apply coupon', [
+        self::add($paths, '/store/apply-coupon', 'post', 'Cart', 'Apply coupon (compat path)', [
             'requestBody' => self::jsonBody([
                 'type' => 'object',
                 'required' => ['couponCode'],
@@ -326,7 +330,7 @@ final class ShopOpenApiDocument
             'security' => [['storefrontKey' => [], 'customerBearer' => []]],
         ]);
 
-        self::add($paths, '/store/remove-coupon', 'delete', 'Cart', 'Remove coupon', [
+        self::add($paths, '/store/remove-coupon', 'delete', 'Cart', 'Remove coupon (compat path)', [
             'responses' => ['200' => ['description' => 'Cart without coupon']],
             'security' => [['storefrontKey' => [], 'customerBearer' => []]],
         ]);

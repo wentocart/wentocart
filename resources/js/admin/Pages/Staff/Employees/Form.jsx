@@ -13,6 +13,7 @@ import {
     ui,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 
 export default function Form({ employee, teams = [] }) {
     const form = useForm({
@@ -76,8 +77,8 @@ export default function Form({ employee, teams = [] }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(`Delete “${employee.name}”?`)) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: employee.name }))) {
                                     router.delete(`/admin/staff/employees/${employee.id}`);
                                 }
                             }}

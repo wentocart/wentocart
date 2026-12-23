@@ -39,7 +39,9 @@ class AdminGraphqlWave138Test extends TestCase
 
         $email = 'w138-'.uniqid().'@example.com';
         Http::fake([
+            'www.linkedin.com/oauth/v2/introspectToken' => Http::response(['active' => true, 'client_id' => 'wento-linkedin-client']),
             'api.linkedin.com/v2/userinfo' => Http::response([
+                'email_verified' => true,
                 'sub' => 'linkedin-sub-w138',
                 'email' => $email,
                 'given_name' => 'Wave',
@@ -89,7 +91,9 @@ class AdminGraphqlWave138Test extends TestCase
         $this->assertSame('linkedin-sub-w138', (string) $customer->linkedin_id);
 
         Http::fake([
+            'www.linkedin.com/oauth/v2/introspectToken' => Http::response(['active' => true, 'client_id' => 'wento-linkedin-client']),
             'api.linkedin.com/v2/userinfo' => Http::response([
+                'email_verified' => true,
                 'sub' => 'linkedin-sub-w138',
                 'email' => $email,
                 'given_name' => 'Wave',

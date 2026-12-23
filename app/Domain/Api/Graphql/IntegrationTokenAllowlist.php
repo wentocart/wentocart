@@ -114,9 +114,9 @@ final class IntegrationTokenAllowlist
         if ($clientIp === '') {
             return false;
         }
-        if ($clientIp === '127.0.0.1' || $clientIp === '::1') {
-            return true;
-        }
+        // Security: no implicit loopback pass. Behind a reverse proxy that is not listed in
+        // TRUSTED_PROXIES every request reaches PHP from 127.0.0.1, so the old shortcut let
+        // any client through. Loopback is allowed only when the token lists it.
 
         foreach ($allowed as $entry) {
             if (self::ipMatches($clientIp, $entry)) {

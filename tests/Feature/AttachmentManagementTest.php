@@ -103,6 +103,8 @@ class AttachmentManagementTest extends TestCase
             'name' => 'Huge',
         ], [], [], [
             'CONTENT_LENGTH' => (string) (999 * 1024 * 1024),
+            // call() does not send the from() header, and the per-surface session rename clears the stored previous URL.
+            'HTTP_REFERER' => route('admin.files.create'),
         ]);
 
         $response->assertRedirect(route('admin.files.create'));

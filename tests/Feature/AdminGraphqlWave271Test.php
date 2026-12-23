@@ -42,7 +42,8 @@ class AdminGraphqlWave271Test extends TestCase
         $one->assertOk();
         $this->assertSame('Finish', (string) $one->json('label'));
 
-        Attachment::query()->create([
+        // Only public documents of enabled products are listed (second review, Low).
+        $sample = Attachment::query()->create([
             'name' => 'W271 Sample',
             'original_filename' => 'sample.pdf',
             'stored_filename' => 'sample.pdf',
@@ -51,6 +52,7 @@ class AdminGraphqlWave271Test extends TestCase
             'mime_type' => 'application/pdf',
             'file_size' => 512,
         ]);
+        $child->attachments()->attach($sample->id, ['role' => 'document']);
 
         $samples = $this->getJson('/api/v1/store/product-downloadable-samples?per_page=10');
         $samples->assertOk();

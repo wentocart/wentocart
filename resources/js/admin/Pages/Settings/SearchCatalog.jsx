@@ -213,7 +213,7 @@ export default function SearchCatalog(props) {
                 <Card>
                     <SettingsSectionHead
                         icon="search"
-                        title={t('admin.search_catalog.engines', 'Search Engines')}
+                        title={t('admin.search_catalog.engines', 'Search engines')}
                         hint={t('admin.search_catalog.engines_hint', 'Pick the preferred engine. Unavailable engines fall through automatically.')}
                         extra={<SettingsCount>{t('admin.customer_settings.setting_count', '{count} settings', { count: 9 })}</SettingsCount>}
                     />
@@ -343,7 +343,7 @@ export default function SearchCatalog(props) {
                             <>
                                 {' '}
                                 <Button type="button" variant="link" href="/admin/product-settings" className="px-0">
-                                    {t('admin.nav.product_settings', 'Product Settings')}
+                                    {t('admin.nav.product_settings', 'Product settings')}
                                 </Button>
                             </>
                         )}

@@ -172,19 +172,25 @@ class SellerProductController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $csv = "id,shop,sku,name,price,stock,status,approval\n";
+        // Security: every cell goes through CsvSafe (formula injection); sku and approval
+        // were written raw, so a seller-controlled "=HYPERLINK(...)" ran in the admin's sheet.
+        $out = fopen('php://temp', 'r+');
+        \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'shop', 'sku', 'name', 'price', 'stock', 'status', 'approval']);
         foreach ($rows as $row) {
-            $csv .= implode(',', [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 $row->id,
-                '"'.str_replace('"', '""', (string) $row->seller?->shop_name).'"',
-                $row->sku,
-                '"'.str_replace('"', '""', (string) $row->name).'"',
+                (string) $row->seller?->shop_name,
+                (string) $row->sku,
+                (string) $row->name,
                 $row->price,
                 $row->stock_qty,
                 $row->is_enabled ? 'enabled' : 'disabled',
-                $row->approval_status,
-            ])."\n";
+                (string) $row->approval_status,
+            ]);
         }
+        rewind($out);
+        $csv = stream_get_contents($out) ?: '';
+        fclose($out);
 
         return response($csv, 200, [
             'Content-Type' => 'text/csv',

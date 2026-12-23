@@ -21,12 +21,29 @@ class SellerStaffAuthController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email', 'max:190'],
             'password' => ['required', 'string', 'max:120'],
+            // Only needed when one email is a team member of several shops (created before
+            // team emails became unique across shops).
+            'shop' => ['nullable', 'string', 'max:80'],
         ]);
-        $user = SellerUser::query()
+        // Security: an email may still exist on several shops (older data); never pick one at
+        // random. Only accounts whose password matches count, narrowed by shop slug if given.
+        $matches = SellerUser::query()
             ->with(['seller:id,shop_name,shop_slug,status', 'role'])
             ->where('email', $data['email'])
-            ->first();
-        if (! $user || ! Hash::check($data['password'], (string) $user->password)) {
+            ->when(! empty($data['shop']), fn ($q) => $q->whereHas('seller', fn ($s) => $s->where('shop_slug', (string) $data['shop'])))
+            ->orderBy('id')
+            ->limit(20)
+            ->get()
+            ->filter(fn (SellerUser $row) => Hash::check($data['password'], (string) $row->password))
+            ->values();
+        if ($matches->count() > 1) {
+            return response()->json([
+                'message' => 'This email belongs to more than one shop. Enter the shop to sign in to.',
+                'error' => 'shop_required',
+            ], 422);
+        }
+        $user = $matches->first();
+        if (! $user) {
             return response()->json(['message' => 'Invalid credentials.', 'error' => 'auth'], 401);
         }
         if (! $user->is_enabled) {

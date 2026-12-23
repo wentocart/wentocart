@@ -51,10 +51,10 @@ class AdminCmsPagesExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['id', 'title', 'slug', 'status', 'is_enabled', 'is_visible', 'created_at']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'title', 'slug', 'status', 'is_enabled', 'is_visible', 'created_at']);
             foreach ($rows as $page) {
                 $tr = $page->translation($locale);
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $page->id,
                     (string) ($tr?->title ?? $page->title ?? ''),
                     (string) ($tr?->slug ?? $page->slug ?? ''),

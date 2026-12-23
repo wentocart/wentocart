@@ -2,35 +2,94 @@
 
 namespace App\Domain\Security;
 
+use App\Domain\Customer\Models\Customer;
 use App\Domain\Customer\ShopSessionGuard;
+use App\Models\Admin;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
 /**
- * Kill every session of a user except the current one.
+ * Kill every session and login token of a user except the current one.
  *
- * File and database session payloads serialize the login as
+ * File and database session payloads hold the login as
  * `login_{guard}_{sha1(guard class)} => user id`, so ownership can be proven
- * without trusting filenames. Values may be encrypted (EncryptedStore) —
- * each candidate value is decrypted before comparison.
+ * without trusting filenames. The payload is stored JSON- (or PHP-) serialized,
+ * the whole blob encrypted when session.encrypt is on (EncryptedStore), and
+ * base64-wrapped by the database handler; decodePayload() undoes all three.
  *
- * Call after every password change so sessions stolen with the old password die.
+ * Call after every password change so sessions and tokens stolen with the old
+ * password die.
  */
 final class SessionRevoker
 {
     public static function revokeOthers(string $guard, int|string $userId): int
     {
+        $killed = self::revokeTokens($guard, $userId);
         try {
-            return config('session.driver') === 'database'
-                ? self::revokeDatabase($guard, $userId)
-                : self::revokeFiles($guard, $userId);
+            $killed += match ((string) config('session.driver')) {
+                'database' => self::revokeDatabase($guard, $userId),
+                'file' => self::revokeFiles($guard, $userId),
+                // cookie/array: nothing server-side to remove. redis/memcached/dynamodb
+                // cannot be enumerated; those sessions fall back to remember_token rotation.
+                default => 0,
+            };
         } catch (Throwable $e) {
             Log::warning('Session revocation failed.', ['guard' => $guard, 'error' => $e->getMessage()]);
+        }
+
+        return $killed;
+    }
+
+    /**
+     * Delete the user's Sanctum login tokens except the one making this request.
+     * Admin Integration tokens (no role:admin ability) are deliberate, IP/permission
+     * scoped credentials and are managed on their own screen, so they are kept.
+     */
+    public static function revokeTokens(string $guard, int|string $userId): int
+    {
+        try {
+            $model = $guard === 'admin' ? Admin::class : Customer::class;
+            $query = PersonalAccessToken::query()
+                ->where('tokenable_type', (new $model)->getMorphClass())
+                ->where('tokenable_id', $userId);
+            $current = self::currentTokenId($guard, $userId);
+            if ($current !== null) {
+                $query->where('id', '!=', $current);
+            }
+            if ($guard === 'admin') {
+                $ids = $query->get(['id', 'abilities'])
+                    ->filter(fn (PersonalAccessToken $t) => in_array('role:admin', (array) $t->abilities, true))
+                    ->pluck('id')
+                    ->all();
+
+                return $ids === [] ? 0 : PersonalAccessToken::query()->whereKey($ids)->delete();
+            }
+
+            return $query->delete();
+        } catch (Throwable $e) {
+            Log::warning('Token revocation failed.', ['guard' => $guard, 'error' => $e->getMessage()]);
 
             return 0;
         }
+    }
+
+    protected static function currentTokenId(string $guard, int|string $userId): ?int
+    {
+        try {
+            $user = Auth::guard($guard)->user();
+        } catch (Throwable) {
+            return null;
+        }
+        if ($user === null || (string) $user->getAuthIdentifier() !== (string) $userId || ! method_exists($user, 'currentAccessToken')) {
+            return null;
+        }
+        $token = $user->currentAccessToken();
+
+        return $token instanceof PersonalAccessToken ? (int) $token->getKey() : null;
     }
 
     protected static function loginKey(string $guard): string
@@ -84,29 +143,24 @@ final class SessionRevoker
     protected static function revokeDatabase(string $guard, int|string $userId): int
     {
         $table = (string) config('session.table', 'sessions');
-        try {
-            $rows = DB::table($table)->select(['id', 'payload'])->get();
-        } catch (Throwable) {
-            return 0;
-        }
+        $connection = config('session.connection');
+        $db = DB::connection(is_string($connection) && $connection !== '' ? $connection : null);
         $key = self::loginKey($guard);
         $current = self::currentId();
-        $killed = 0;
-        foreach ($rows as $row) {
+        $doomed = [];
+        foreach ($db->table($table)->select(['id', 'payload'])->cursor() as $row) {
             $id = (string) ($row->id ?? '');
             if ($id === '' || ($current !== null && $id === $current)) {
                 continue;
             }
-            try {
-                $payload = self::decodePayload((string) ($row->payload ?? ''));
-                if ($payload !== null
-                    && self::payloadBelongsTo($payload, $key, $userId)
-                    && DB::table($table)->where('id', $id)->delete() > 0) {
-                    $killed++;
-                }
-            } catch (Throwable) {
-                continue;
+            $payload = self::decodePayload((string) ($row->payload ?? ''));
+            if ($payload !== null && self::payloadBelongsTo($payload, $key, $userId)) {
+                $doomed[] = $id;
             }
+        }
+        $killed = 0;
+        foreach (array_chunk($doomed, 500) as $chunk) {
+            $killed += $db->table($table)->whereIn('id', $chunk)->delete();
         }
 
         return $killed;
@@ -117,15 +171,37 @@ final class SessionRevoker
      */
     protected static function decodePayload(string $raw): ?array
     {
-        $data = @unserialize($raw, ['allowed_classes' => false]);
-        if (! is_array($data)) {
-            $decoded = base64_decode($raw, true);
-            if (is_string($decoded)) {
-                $data = @unserialize($decoded, ['allowed_classes' => false]);
+        if ($raw === '') {
+            return null;
+        }
+        // File handler stores as-is; database handler base64-wraps. Try raw first: an
+        // encrypted file payload is itself base64 and would decode to the cipher JSON.
+        $candidates = [$raw];
+        $decoded = base64_decode($raw, true);
+        if (is_string($decoded) && $decoded !== '') {
+            $candidates[] = $decoded;
+        }
+        foreach ($candidates as $candidate) {
+            $plain = $candidate;
+            try {
+                // EncryptedStore encrypts the serialized string with serialize=true.
+                $plain = app('encrypter')->decrypt($candidate);
+            } catch (Throwable) {
+                // Not encrypted (session.encrypt off) — use as-is.
+            }
+            if (! is_string($plain) || $plain === '') {
+                continue;
+            }
+            $data = json_decode($plain, true);
+            if (! is_array($data)) {
+                $data = @unserialize($plain, ['allowed_classes' => false]);
+            }
+            if (is_array($data)) {
+                return $data;
             }
         }
 
-        return is_array($data) ? $data : null;
+        return null;
     }
 
     /**

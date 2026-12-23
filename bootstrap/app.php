@@ -31,6 +31,7 @@ use App\Http\Middleware\RewriteShopVirtualUri;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ShopMaintenance;
+use App\Http\Middleware\StorefrontPageCache;
 use App\Http\Middleware\UseShopUrl;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -60,6 +61,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prepend(ConfigureSessionBySurface::class);
         $middleware->prepend(RewriteAdminPath::class);
         $middleware->prepend(RewriteShopVirtualUri::class);
+        // After the admin path rewrite: while database updates are pending, admin pages go to Finish upgrade.
+        $middleware->append(\App\Http\Middleware\RedirectToFinishUpgrade::class);
 
         $middleware->statefulApi();
         // Runs outside Sanctum so missing Origin/Referer still gets a cookie session when SPA cookies exist.
@@ -95,6 +98,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->api(prepend: [
             EnsureInstalled::class,
+            // Security: API requests send emails too (support, password reset). Build their
+            // links from a trusted host like the web group does (root URL only, no shop URL sync).
+            UseShopUrl::class.':root',
             ResolveStore::class,
             ApplyShopDebug::class,
             SetLocale::class,
@@ -119,11 +125,15 @@ return Application::configure(basePath: dirname(__DIR__))
             'marketplace' => EnsureMarketplaceEnabled::class,
             'webservice' => AuthenticateWebservice::class,
             'customer.mfa' => EnsureCustomerMfa::class,
+            'not.impersonating' => \App\Http\Middleware\BlockDuringImpersonation::class,
             'honeypot' => ProtectAgainstSpamBots::class,
             'admin.integration' => BindAdminIntegrationAuth::class,
+            'admin.console.permission' => \App\Http\Middleware\EnsureConsolePermission::class,
             'admin.integration.ratelimit' => EnforceIntegrationTokenRateLimit::class,
             'admin.api.audit' => LogAdminApiAudit::class,
             'storefront.key' => EnforceStorefrontApiKeyRateLimit::class,
+            'storefront.fpc' => StorefrontPageCache::class,
+            'oauth.bearer' => \App\Http\Middleware\BindOAuthBearer::class,
             'customer.bearer' => \App\Http\Middleware\BindCustomerBearer::class,
         ]);
 

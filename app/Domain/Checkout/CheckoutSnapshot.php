@@ -83,6 +83,8 @@ class CheckoutSnapshot
                 'id' => (int) $item->id,
                 'qty' => (float) $item->qty,
                 'product_id' => (int) $item->product_id,
+                'combination_id' => (int) ($item->combination_id ?: 0),
+                'unit_price' => round((float) $item->unit_price, 2),
             ])->values()->all(),
         ]));
     }

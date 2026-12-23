@@ -89,7 +89,7 @@ class ShopCustomerDownloadablesController extends Controller
         $bought = (int) ($presented['max_uses'] ?? 0);
         $used = (int) ($presented['uses'] ?? 0);
         $remaining = $presented['remaining'] ?? null;
-        $base = rtrim((string) request()->getSchemeAndHttpHost(), '/');
+        $base = rtrim(url('/'), '/'); // keeps the shop folder (subfolder installs)
 
         $payload = [
             'id' => (int) $row->id,

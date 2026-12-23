@@ -70,7 +70,7 @@ class AdminGraphqlWave250Test extends TestCase
 
         $bySlug = $this->getJson('/api/v1/store/cms-pages/'.$slug);
         $bySlug->assertOk();
-        $this->assertSame((int) $page->id, (int) $bySlug->json('id'));
+        $this->assertSame((int) $page->id, (int) $bySlug->json('_id'));
 
         $missing = $this->getJson('/api/v1/store/pages/does-not-exist-'.$suffix);
         $missing->assertNotFound();

@@ -49,9 +49,9 @@ class AdminGraphqlWave278Test extends TestCase
         $this->assertSame($discountRuleId, (int) $showCoupon->json('discount_rule_id'));
 
         $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/discount-rules/catalog')->assertOk();
-        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/discount-rules/email-templates')->assertOk();
-        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/discount-rules/events')->assertOk();
-        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/discount-rules/campaigns')->assertOk();
+        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/templates')->assertOk();
+        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/events')->assertOk();
+        $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/campaigns')->assertOk();
         $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/communications/subscribers')->assertOk();
         $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/seo/search-terms')->assertOk();
         $this->actingAs($admin, 'admin')->getJson('/api/v1/console/marketing/seo/sitemaps')->assertOk();

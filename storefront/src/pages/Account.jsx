@@ -24,6 +24,7 @@ const links = [
     { to: '/account/downloads', label: 'Downloads', icon: 'bag', key: 'downloads' },
     { to: '/account/quotes', label: 'Quotes', icon: 'tag', key: 'quotes' },
     { to: '/account/subscriptions', label: 'Subscriptions', icon: 'bag', key: 'subscriptions' },
+    { to: '/account/payment-methods', label: 'Payment methods', icon: 'card', key: 'payment_methods' },
     { to: '/account/reviews', label: 'Reviews', icon: 'star', key: 'reviews' },
     { to: '/account/help', label: 'Help', icon: 'help', key: 'help' },
 ];
@@ -129,6 +130,7 @@ function linkLabel(link) {
     if (link.key === 'downloads') return t('storefront.account.downloads', 'Downloads');
     if (link.key === 'quotes') return t('storefront.account.quotes', 'Quotes');
     if (link.key === 'subscriptions') return t('storefront.account.subscriptions', 'Subscriptions');
+    if (link.key === 'payment_methods') return t('storefront.account.payment_methods', 'Payment methods');
     if (link.key === 'reviews') return t('storefront.account.reviews', 'Reviews');
     return t('storefront.account.help', 'Help');
 }

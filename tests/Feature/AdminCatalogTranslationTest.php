@@ -33,6 +33,11 @@ class AdminCatalogTranslationTest extends TestCase
         $this->post('/admin/brands', [
             'position' => 0,
             'is_enabled' => true,
+            'address' => '123 Main Street',
+            'city' => 'Springfield',
+            'state' => 'IL',
+            'postcode' => '62701',
+            'country' => 'US',
             'translations' => [
                 'en' => [
                     'language_code' => 'en',

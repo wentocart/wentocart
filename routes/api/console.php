@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\V1\AdminStoresExportController;
 use App\Http\Controllers\Api\V1\AdminCmsPagesController;
 use App\Http\Controllers\Api\V1\AdminCmsPagesExportController;
 use App\Http\Controllers\Api\V1\AdminConfigurationController;
+use App\Http\Controllers\Api\V1\AdminConsoleSyncController;
 use App\Http\Controllers\Api\V1\AdminSettingsStoresController;
 use App\Http\Controllers\Api\V1\AdminSettingsCurrenciesController;
 use App\Http\Controllers\Api\V1\AdminSettingsExchangeRatesController;
@@ -100,7 +101,7 @@ use App\Http\Controllers\Api\V1\AdminTaxRatesExportController;
 use App\Http\Controllers\Api\V1\AdminTaxRulesExportController;
 use App\Http\Controllers\Api\V1\AdminTransactionsExportController;
 use App\Http\Controllers\Api\V1\AdminWarehousesExportController;
-    $adminIntegration = ['admin.integration', 'admin.integration.ratelimit', 'admin.api.audit'];
+    $adminIntegration = ['admin.integration', 'admin.console.permission', 'admin.integration.ratelimit', 'admin.api.audit'];
 
     Route::post('/console/login', [AdminAuthRestController::class, 'login'])
         ->middleware('throttle:10,1');
@@ -211,9 +212,23 @@ use App\Http\Controllers\Api\V1\AdminWarehousesExportController;
 
     Route::get('/console/orders', [AdminSalesRestController::class, 'ordersIndex'])
         ->middleware($orderComposerMw);
+    Route::post('/console/orders', [AdminConsoleSyncController::class, 'storeOrder'])
+        ->middleware([...$adminIntegration, 'throttle:30,1']);
     Route::get('/console/orders/{id}', [AdminSalesRestController::class, 'ordersShow'])
         ->middleware($orderComposerMw)->whereNumber('id');
+    Route::match(['put', 'patch'], '/console/orders/{id}/status', [AdminConsoleSyncController::class, 'updateOrderStatus'])
+        ->middleware([...$adminIntegration, 'throttle:60,1'])->whereNumber('id');
+    Route::post('/console/orders/{id}/refund', [AdminConsoleSyncController::class, 'refundOrder'])
+        ->middleware([...$adminIntegration, 'throttle:30,1'])->whereNumber('id');
     Route::post('/console/orders/{id}/cancel', [AdminSalesRestController::class, 'cancel'])
+        ->middleware([...$adminIntegration, 'throttle:30,1'])->whereNumber('id');
+    Route::post('/console/inventories/bulk', [AdminConsoleSyncController::class, 'bulkInventories'])
+        ->middleware([...$adminIntegration, 'throttle:30,1']);
+    Route::get('/console/webhooks', [AdminConsoleSyncController::class, 'webhooksIndex'])
+        ->middleware($orderComposerMw);
+    Route::post('/console/webhooks', [AdminConsoleSyncController::class, 'webhooksStore'])
+        ->middleware([...$adminIntegration, 'throttle:30,1']);
+    Route::delete('/console/webhooks/{id}', [AdminConsoleSyncController::class, 'webhooksDestroy'])
         ->middleware([...$adminIntegration, 'throttle:30,1'])->whereNumber('id');
     Route::post('/console/orders/{id}/comments', [AdminSalesRestController::class, 'comment'])
         ->middleware([...$adminIntegration, 'throttle:60,1'])->whereNumber('id');

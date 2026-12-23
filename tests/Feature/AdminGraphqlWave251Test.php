@@ -9,6 +9,7 @@ use App\Domain\Settings\ShopSetting;
 use App\Domain\Store\StoreContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class AdminGraphqlWave251Test extends TestCase
@@ -66,5 +67,44 @@ class AdminGraphqlWave251Test extends TestCase
         $themes->assertOk();
         $this->assertIsArray($themes->json());
         $this->assertNotEmpty($themes->headers->get('X-Total-Count'));
+    }
+
+    /** Security: a cart id alone must not let a customer take over another visitor's cart. */
+    public function test_merge_by_cart_id_requires_the_guest_cart_token(): void
+    {
+        $this->seed();
+        ShopSetting::put('api.require_storefront_key', false);
+        $storeId = app(StoreContext::class)->requireId();
+        $product = Product::query()->where('is_enabled', true)->firstOrFail();
+
+        $victimToken = (string) Str::uuid();
+        $victimCart = Cart::query()->forceCreate(['session_id' => $victimToken, 'store_id' => $storeId]);
+        $victimCart->items()->forceCreate([
+            'product_id' => $product->id,
+            'qty' => 1,
+            'unit_price' => 123.45,
+        ]);
+
+        $attacker = Customer::factory()->create([
+            'store_id' => $storeId,
+            'password' => Hash::make('password'),
+            'is_enabled' => true,
+        ]);
+
+        $this->actingAs($attacker, 'customer')
+            ->postJson('/api/v1/store/merge-carts', ['cartId' => $victimCart->id])
+            ->assertNotFound();
+        $this->actingAs($attacker, 'customer')
+            ->postJson('/api/v1/store/merge-carts', ['cartId' => $victimCart->id, 'cartToken' => (string) Str::uuid()])
+            ->assertNotFound();
+
+        $this->assertTrue(Cart::query()->whereKey($victimCart->id)->exists());
+        $this->assertSame(1, $victimCart->items()->count());
+
+        // The rightful holder of the token can still merge by id.
+        $this->actingAs($attacker, 'customer')
+            ->postJson('/api/v1/store/merge-carts', ['cartId' => $victimCart->id, 'cartToken' => $victimToken])
+            ->assertCreated();
+        $this->assertFalse(Cart::query()->whereKey($victimCart->id)->exists());
     }
 }

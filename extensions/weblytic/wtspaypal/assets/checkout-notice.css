@@ -1,0 +1,23 @@
+.payment-notice {
+    margin: 0;
+    padding: 0.85rem 1rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    line-height: 1.55;
+}
+
+.payment-notice p {
+    margin: 0;
+}
+
+.payment-notice--info {
+    background: color-mix(in srgb, var(--shop-accent, #4545e6) 10%, #eff6ff);
+    border: 1px solid color-mix(in srgb, var(--shop-accent, #4545e6) 28%, #bfdbfe);
+    color: #1e3a5f;
+}
+
+.payment-notice--warning {
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    color: #78350f;
+}

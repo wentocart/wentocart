@@ -68,8 +68,8 @@ class MarketplaceNotificationsAuditTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Audit Customer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -257,7 +257,7 @@ class MarketplaceNotificationsAuditTest extends MarketplaceTestCase
             entityType: 'seller',
             entityId: 1,
             actorType: 'system',
-            context: ['password' => 'secret123', 'note' => 'ok'],
+            context: ['password' => 'Secret123', 'note' => 'ok'],
         );
 
         $this->assertNotNull($row);

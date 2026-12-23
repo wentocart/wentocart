@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Dashboard\ChartCatalog;
 use App\Domain\Dashboard\DefaultDashboard;
+use App\Domain\Dashboard\LaunchChecklist;
 use App\Domain\Dashboard\MetricService;
 use App\Domain\Dashboard\Models\Dashboard;
 use App\Domain\Auth\Models\Profile;
+use App\Domain\Settings\Models\Setting;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use Illuminate\Http\JsonResponse;
@@ -85,12 +87,39 @@ class DashboardController extends Controller
             'dashboards' => $dashboards,
             'counts' => $counts,
             'canManage' => $canManage,
+            // Only on the plain landing view: searching or filtering boards skips these queries.
+            'launch' => $status === 'all' && $q === '' && $name === '' && (int) $request->input('page', 1) <= 1
+                ? app(LaunchChecklist::class)->forAdmin($admin)
+                : null,
             'filters' => [
                 'status' => $status,
                 'q' => $q,
                 'name' => $name,
             ],
         ]);
+    }
+
+    /** Hide or bring back the "Launch your shop" checklist for the signed-in admin only. */
+    public function launchChecklist(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['hidden' => ['required', 'boolean']]);
+        $admin = $request->user('admin');
+        Setting::setValue(LaunchChecklist::hiddenKey($admin), $data['hidden'] ? '1' : '0');
+
+        return back();
+    }
+
+    /** Mark one launch step done by hand, or undo it. Only for a step this admin can see. */
+    public function markLaunchStep(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'step' => ['required', 'string', 'in:'.implode(',', LaunchChecklist::steps())],
+            'done' => ['required', 'boolean'],
+        ]);
+        abort_unless(LaunchChecklist::canSee($request->user('admin'), $data['step']), 403);
+        LaunchChecklist::mark($data['step'], (bool) $data['done']);
+
+        return back();
     }
 
     public function create(Request $request): Response

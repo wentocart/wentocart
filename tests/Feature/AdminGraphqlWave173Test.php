@@ -34,7 +34,7 @@ class AdminGraphqlWave173Test extends TestCase
             ->assertStatus(400);
 
         // Other dashboard sections
-        foreach (['today', 'low_stock_products', 'sales_total', 'visitors_total', 'top_products', 'top-customers'] as $type) {
+        foreach (['today', 'low_stock_products', 'sales_total', 'visitors_total', 'top_products', 'top_customers'] as $type) {
             $section = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/dashboard/stats?type='.$type);
             $section->assertOk();
             $this->assertSame($type, (string) $section->json('0.type'));
@@ -56,7 +56,7 @@ class AdminGraphqlWave173Test extends TestCase
 
         $profile = $this->actingAs($admin, 'admin')->getJson('/api/v1/console/profile');
         $profile->assertOk();
-        $this->assertSame((string) $admin->id, (string) $profile->json('id'));
+        $this->assertSame('/api/v1/console/admin_profiles/'.$admin->id, (string) $profile->json('id'));
         $this->assertSame((string) $admin->email, (string) $profile->json('email'));
         $this->assertSame('1', (string) $profile->json('status'));
         $this->assertTrue((bool) $profile->json('success'));

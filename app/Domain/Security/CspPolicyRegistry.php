@@ -64,6 +64,42 @@ final class CspPolicyRegistry
     }
 
     /**
+     * https origins that enabled payment apps embed as iframes. These may use the Payment Request API
+     * (Apple Pay, Google Pay) through Permissions-Policy.
+     *
+     * @return list<string>
+     */
+    public static function paymentFrameOrigins(): array
+    {
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('plugins')) {
+                return [];
+            }
+            $registry = app(PluginRegistry::class);
+            $origins = [];
+            foreach (InstalledPlugin::query()->where('is_enabled', true)->get() as $row) {
+                if (! self::enabledForCurrentShop($row)) {
+                    continue;
+                }
+                $manifest = $registry->find($row->vendor, $row->name);
+                if (! $manifest || ! $manifest->can(Capabilities::SECURITY_CSP) || ! $manifest->can(Capabilities::PAYMENT_DRIVER)) {
+                    continue;
+                }
+                foreach ($manifest->browserCsp['frame-src'] ?? [] as $source) {
+                    $source = rtrim(trim((string) $source), '/');
+                    if (preg_match('#^https://[a-z0-9.-]+(?::\d+)?$#i', $source) === 1 && ! str_contains($source, '*')) {
+                        $origins[] = strtolower($source);
+                    }
+                }
+            }
+
+            return array_values(array_unique($origins));
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
      * @param  array<string, list<string>>  $base
      * @param  array<string, list<string>>  $extension
      * @return list<string>

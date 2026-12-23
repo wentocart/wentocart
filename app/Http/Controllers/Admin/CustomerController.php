@@ -29,8 +29,14 @@ class CustomerController extends Controller
         $throwaway = \App\Domain\Customer\Models\Customer::query();
         $moduleList = ModuleBuses::applyList('customers.customers', $throwaway);
         $page->getCollection()->transform(function ($row) use ($moduleList) {
+            $rowId = is_array($row) ? (int) ($row['id'] ?? 0) : (int) ($row->id ?? 0);
+            $rowActions = $rowId > 0
+                ? ModuleBuses::collectSlots('admin.customers.row.actions', ['customer_id' => $rowId])
+                : [];
+
             if (is_object($row) && method_exists($row, 'setAttribute')) {
                 $row->setAttribute('module_values', ModuleBuses::rowValues($row, $moduleList['columns']));
+                $row->setAttribute('module_row_actions', $rowActions);
             } elseif (is_array($row) || is_object($row)) {
                 $values = [];
                 foreach ($moduleList['columns'] as $column) {
@@ -40,8 +46,10 @@ class CustomerController extends Controller
                 }
                 if (is_array($row)) {
                     $row['module_values'] = $values;
+                    $row['module_row_actions'] = $rowActions;
                 } else {
                     $row->module_values = $values;
+                    $row->module_row_actions = $rowActions;
                 }
             }
 
@@ -301,8 +309,32 @@ class CustomerController extends Controller
             ...$this->formProps($customer),
             'customer' => $this->formCustomer($customer),
             'desk' => $desk->timeline($customer, 40),
+            'saved_payment_methods' => \App\Domain\Payment\Support\SavedMethodView::present((int) $customer->id, withRevoked: true),
             'moduleSlots' => ModuleBuses::collectSlots('admin.customer.show', ['id' => $customer->id, 'email' => $customer->email]),
         ]);
+    }
+
+    /**
+     * Soft-revoke a customer's saved payment method (renewals stop charging it and fall
+     * back to an emailed pay link). Nothing is deleted at the payment provider.
+     */
+    public function removePaymentMethod(Customer $customer, int $method): RedirectResponse
+    {
+        $row = \App\Domain\Payment\Models\SavedPaymentMethod::query()
+            ->where('customer_id', $customer->id)
+            ->whereNull('revoked_at')
+            ->whereKey($method)
+            ->firstOrFail();
+        $label = \App\Domain\Payment\Support\SavedMethodView::label($row);
+        \App\Domain\Payment\Support\SavedMethodView::remove($row);
+
+        try {
+            app(CustomerDeskService::class)->addNote($customer, 'Saved payment method removed by staff: '.$label, false);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
+        return back()->with('success', 'Payment method removed.');
     }
 
     public function storeDeskNote(Request $request, Customer $customer, CustomerDeskService $desk): RedirectResponse
@@ -367,23 +399,14 @@ class CustomerController extends Controller
         return redirect()->route('admin.customers.index')->with('success', 'Customer deleted.');
     }
 
-    public function impersonate(Request $request, Customer $customer): RedirectResponse
+    public function impersonate(Request $request, Customer $customer): \Symfony\Component\HttpFoundation\Response
     {
-        $admin = $request->user('admin');
-        if (! $admin) {
-            abort(403);
-        }
-        \Illuminate\Support\Facades\Auth::guard('customer')->login($customer);
-        $request->session()->put('impersonator_admin_id', $admin->id);
-        $request->session()->regenerate();
-        \App\Domain\Auth\Models\AdminImpersonation::query()->create([
-            'admin_id' => $admin->id,
-            'customer_id' => $customer->id,
-            'started_at' => now(),
-            'ip' => $request->ip(),
-        ]);
+        // The storefront has its own session, so hand over with a single-use link it opens itself.
+        $handoff = app(\App\Domain\Auth\Services\CustomerImpersonationService::class)->issueHandoff($customer, $request->user('admin'));
 
-        return redirect('/')->with('success', 'You are viewing the store as this customer.');
+        return $request->header('X-Inertia')
+            ? \Inertia\Inertia::location($handoff['url'])
+            : redirect()->away($handoff['url']);
     }
 
     public function export(Request $request, CustomerService $customers): StreamedResponse
@@ -418,6 +441,20 @@ class CustomerController extends Controller
         $count = $customers->bulk($data['action'], $data['ids']);
 
         return back()->with('success', "Updated {$count} customers.");
+    }
+
+    public function markEmailVerified(Customer $customer, \App\Domain\Customer\Services\CustomerEmailVerification $verification): RedirectResponse
+    {
+        $verification->markVerified($customer, 'admin');
+
+        return back()->with('success', 'Email marked as verified.');
+    }
+
+    public function sendVerificationEmail(Customer $customer, \App\Domain\Customer\Services\CustomerEmailVerification $verification): RedirectResponse
+    {
+        return $verification->send($customer)
+            ? back()->with('success', 'Verification email sent to '.$customer->email.'.')
+            : back()->with('error', 'This customer does not need a verification email.');
     }
 
     public function toggle(Customer $customer, CustomerService $customers): RedirectResponse
@@ -456,6 +493,7 @@ class CustomerController extends Controller
                 'company_website', 'gst_tax_id', 'newsletter', 'notes', 'is_enabled',
             ]),
             'date_of_birth' => $customer->date_of_birth?->toDateString(),
+            'email_verified_at' => $customer->email_verified_at?->toIso8601String(),
             'avatar_url' => $customer->avatarUrl(),
             'initials' => $customer->initials(),
             'created_at' => $customer->created_at?->toIso8601String(),

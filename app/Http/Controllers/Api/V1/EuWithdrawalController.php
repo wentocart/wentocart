@@ -150,19 +150,24 @@ class EuWithdrawalController extends Controller
         }
         $increment = trim((string) ($request->input('order_increment_id') ?? $request->input('orderIncrementId') ?? ''));
         $email = strtolower(trim((string) ($request->input('email') ?? '')));
-        if ($increment === '' || $email === '') {
+        $postal = trim((string) ($request->input('postal_code') ?? $request->input('postalCode') ?? $request->input('postcode') ?? ''));
+        if ($increment === '' || $email === '' || $postal === '') {
             return response()->json([
-                'message' => 'The order increment id and email fields are required.',
+                'message' => 'The order increment id, email and postal code fields are required.',
                 'success' => false,
             ], 400);
         }
         $reason = $request->input('reason_text') ?? $request->input('reason');
 
+        // Security: order numbers are sequential and emails are often known, so ask for the
+        // postal code as well (same proof as guest order lookup). Registered customers' orders
+        // are withdrawn from their account. Every miss gets the same answer.
         $order = Order::query()
             ->where('number', $increment)
             ->whereRaw('LOWER(email) = ?', [$email])
+            ->whereNull('customer_id')
             ->first();
-        if (! $order) {
+        if (! $order || ! $this->guestPostalMatches($order, $postal)) {
             return response()->json(['message' => 'Guest order not found.', 'success' => false], 404);
         }
 
@@ -193,6 +198,26 @@ class EuWithdrawalController extends Controller
         }
 
         return response()->json($this->withdrawalRow($row->load(['order', 'customer']), true), 201);
+    }
+
+    /** Same check as guest order lookup (CheckoutController::guestPostalMatches). */
+    private function guestPostalMatches(Order $order, string $postalCode): bool
+    {
+        $given = strtolower(preg_replace('/\s+/', '', trim($postalCode)) ?? '');
+        if ($given === '') {
+            return false;
+        }
+        foreach ([$order->shipping_address, $order->billing_address] as $addr) {
+            if (! is_array($addr)) {
+                continue;
+            }
+            $expected = strtolower(preg_replace('/\s+/', '', trim((string) ($addr['postal_code'] ?? ''))) ?? '');
+            if ($expected !== '' && hash_equals($expected, $given)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function featureEnabled(): bool

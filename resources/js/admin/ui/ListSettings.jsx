@@ -8,6 +8,13 @@ import { ui, cx } from './classes';
 import { t } from './i18n';
 import { adminUrl } from '../webPath';
 
+const OPEN_IMPORT_EVENT = 'admin:list-import';
+
+/** Open the Import dialog of the ListSettings menu on this page. */
+export function openListImport() {
+    window.dispatchEvent(new Event(OPEN_IMPORT_EVENT));
+}
+
 export function cleanListQuery(payload = {}) {
     const next = { ...payload };
     Object.keys(next).forEach((key) => {
@@ -406,6 +413,16 @@ export default function ListSettings({
     const [open, setOpen] = useState(false);
     const [importOpen, setImportOpen] = useState(false);
     const [exportOpen, setExportOpen] = useState(false);
+
+    // Lets an empty-list panel on the same page open this import dialog (see openListImport).
+    useEffect(() => {
+        if (!importUrl) {
+            return undefined;
+        }
+        const onOpenImport = () => setImportOpen(true);
+        window.addEventListener(OPEN_IMPORT_EVENT, onOpenImport);
+        return () => window.removeEventListener(OPEN_IMPORT_EVENT, onOpenImport);
+    }, [importUrl]);
 
     useEffect(() => {
         if (!open) {

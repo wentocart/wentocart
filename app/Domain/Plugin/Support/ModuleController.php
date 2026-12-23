@@ -76,4 +76,14 @@ abstract class ModuleController
     {
         return $this->ctx->manifest();
     }
+
+    protected function auth(): ModuleAuth
+    {
+        return $this->ctx->auth();
+    }
+
+    protected function marketplace(): ModuleMarketplace
+    {
+        return $this->ctx->marketplace();
+    }
 }

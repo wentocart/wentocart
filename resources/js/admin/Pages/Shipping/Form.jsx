@@ -15,6 +15,7 @@ import {
     ui,
     t,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 const emptyConditions = () => ({
     min_order: '',
@@ -88,8 +89,8 @@ export default function Form({ method, types = [], options = {}, selected = {}, 
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.shipping.delete_this_shipping_method', 'Delete this shipping method?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.shipping.delete_this_shipping_method', 'Delete this shipping method? Customers can no longer choose it at checkout.'))) {
                                     router.delete(`/admin/shipping/${method.id}`);
                                 }
                             }}

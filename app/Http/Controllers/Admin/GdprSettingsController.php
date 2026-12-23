@@ -56,7 +56,7 @@ class GdprSettingsController extends Controller
         ShopSetting::put('gdpr.cookie_page_id', $cookiePages[Language::defaultCode()] ?? null);
         ShopSetting::put('gdpr.copy', GdprSettings::normalizeCopy($data['copy']));
 
-        return back();
+        return back()->with('success', 'Privacy settings saved.');
     }
 
     /**

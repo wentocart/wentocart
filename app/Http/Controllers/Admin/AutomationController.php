@@ -2,14 +2,18 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Ops\AbilityGuard;
 use App\Domain\Ops\AbilityRegistry;
 use App\Domain\Ops\Models\Automation;
 use App\Domain\Settings\ShopSetting;
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 
 class AutomationController extends Controller
 {
@@ -116,11 +120,26 @@ class AutomationController extends Controller
             'ability' => ['required', 'string', 'max:120'],
             'action_input' => ['nullable'],
         ]);
-        app(AbilityRegistry::class)->get($data['ability']);
+        try {
+            $ability = app(AbilityRegistry::class)->get($data['ability']);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['ability' => $e->getMessage()]);
+        }
         $input = $data['action_input'] ?? [];
         if (is_string($input)) {
             $decoded = json_decode($input, true);
             $input = is_array($decoded) ? $decoded : [];
+        }
+        $input = is_array($input) ? $input : [];
+
+        // Security: automations later run unattended with the saving admin's rights,
+        // so the saver must hold the ability's permission (and be a super admin for
+        // security settings) right now.
+        $admin = $request->user('admin');
+        try {
+            AbilityGuard::assertAdminMay($admin instanceof Admin ? $admin : null, $ability, $input);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages(['ability' => $e->getMessage()]);
         }
 
         return [
@@ -130,7 +149,8 @@ class AutomationController extends Controller
             'condition_path' => $data['condition_path'] ?? null,
             'condition_equals' => $data['condition_equals'] ?? null,
             'ability' => $data['ability'],
-            'action_input' => is_array($input) ? $input : [],
+            'action_input' => $input,
+            'author_admin_id' => $admin->id,
         ];
     }
 }

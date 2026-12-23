@@ -429,6 +429,11 @@ class InstallerService
         $say('[phase:design]');
         InstallProgress::note($progress, 'Installing store design…');
         app(\App\Domain\Theme\ThemeInstaller::class)->publishPublic('classic', false);
+        InstallProgress::note($progress, 'Adding Stripe and PayPal…');
+        app(\App\Domain\Plugin\BundledPaymentExtensions::class)->installAll($say);
+        app(\App\Domain\Plugin\BundledPaymentExtensions::class)->applyInstallerKeys(array_intersect_key($input, array_flip([
+            'stripe_publishable_key', 'stripe_secret_key', 'paypal_client_id', 'paypal_secret', 'paypal_mode',
+        ])), $say);
         if ($wantDemo) {
             $demoStarted = microtime(true);
             try {
@@ -510,6 +515,8 @@ class InstallerService
             // meta tables created lazily on first upgrade if schema dump lags
         }
         InstallProgress::stepDone($progress, 'Admin account', $adminStarted);
+        $this->forgetInstallSecrets();
+        $this->checkExposedFiles((string) ($input['app_url'] ?? config('app.url')), $progress);
         $say('[phase:finish]');
         InstallProgress::note($progress, 'Installation completed.');
         InstallProgress::tick($progress, 'finish', 1, 1, 'Installation completed');
@@ -670,9 +677,12 @@ class InstallerService
             return;
         }
 
-        $this->writeEnvPairs(['APP_KEY' => '']);
+        // Write the generated 32-byte key directly rather than clearing to "" and
+        // running key:generate, whose regex leaves trailing quotes on APP_KEY="".
+        $key = 'base64:'.base64_encode(random_bytes(32));
+        $this->writeEnvPairs(['APP_KEY' => $key]);
+        config(['app.key' => $key]);
         Artisan::call('config:clear');
-        $this->artisanOrFail('key:generate', ['--force' => true]);
     }
 
     /**
@@ -694,6 +704,47 @@ class InstallerService
     /**
      * @param  array<string, mixed>  $input
      */
+    /**
+     * The wizard keeps the admin and database passwords in these files so a
+     * failed run can be retried. Once the shop is installed they are not needed.
+     */
+    public function forgetInstallSecrets(): void
+    {
+        foreach (['install-draft.json', 'install-job.json'] as $file) {
+            $path = storage_path('framework/'.$file);
+            try {
+                if (is_file($path)) {
+                    File::delete($path);
+                }
+            } catch (Throwable) {
+                // Best effort: the wizard also strips stale secrets on its next load.
+            }
+        }
+    }
+
+    /**
+     * Ask the shop's own URL for /.env, a log and the draft folder. Warns only;
+     * it must never fail the install.
+     *
+     * @param  (callable(string): void)|null  $progress
+     * @return array<string, mixed>|null
+     */
+    public function checkExposedFiles(string $appUrl, ?callable $progress = null): ?array
+    {
+        try {
+            $report = app(ExposedFilesCheck::class)->run($appUrl);
+        } catch (Throwable) {
+            return null;
+        }
+        $exposed = ExposedFilesCheck::exposedLabels($report);
+        if ($exposed !== []) {
+            InstallProgress::note($progress, 'WARNING: these private files can be downloaded from your shop URL: '.implode(', ', $exposed).'.');
+            InstallProgress::note($progress, ExposedFilesCheck::fixMessage());
+        }
+
+        return $report;
+    }
+
     protected function writeEnv(array $input): void
     {
         $path = base_path('.env');

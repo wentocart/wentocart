@@ -29,6 +29,7 @@ import { applyBootSeo } from '../lib/seoHead.js';
 import { isDefaultCatalogImage } from '../lib/format.js';
 import { pickLocalizedText } from '../lib/localizedText.js';
 import { useShopSession } from '../state/useShopSession.js';
+import { loadingProps, responsiveImgProps, themeImageMeta } from '../lib/responsiveImage.js';
 
 const DEFAULT_ORDER = [
     'hero', 'trust', 'promos', 'featured', 'banner', 'new_arrivals', 'categories',
@@ -80,13 +81,14 @@ function CategoryShelf({ shelf, showViewAllEnabled = true }) {
                         className="cx-shelf-banner"
                     >
                         <img
-                            src={bannerSrc}
+                            {...responsiveImgProps(
+                                bannerSrc === initialImage ? shelf.category?.image_responsive : null,
+                                bannerSrc,
+                                { sizes: '(min-width: 1024px) 280px, 40vw', width: 280, height: 380 },
+                            )}
                             alt={shelfTitle}
-                            width={280}
-                            height={380}
                             className="h-full w-full object-cover"
-                            loading="lazy"
-                            decoding="async"
+                            {...loadingProps(false)}
                             onError={() => setBannerSrc('')}
                         />
                     </Link>
@@ -102,7 +104,8 @@ function CategoryShelf({ shelf, showViewAllEnabled = true }) {
 }
 
 export default function Home() {
-    useEffect(() => { applyBootSeo(); }, []);
+    // The home title (Configure → SEO), even when the visitor arrived on another page first.
+    useEffect(() => { applyBootSeo(window.__WENTO__?.home_title ? { title: window.__WENTO__.home_title } : {}); }, []);
 
     const store = useStore();
     const { locale } = useShopSession();
@@ -334,7 +337,7 @@ export default function Home() {
                     speedMs={250}
                     showControls
                     showDots={false}
-                    renderItem={(p, i) => <ProductCard product={p} priority={i < 6} compact />}
+                    renderItem={(p) => <ProductCard product={p} compact />}
                 />
             </section>
         ) : null,
@@ -401,7 +404,7 @@ export default function Home() {
                                     ) : null}
                                     <p className="cx-quote-text">“{pickLocalizedText(item.quote, locale, '')}”</p>
                                     <footer className="cx-quote-author">
-                                        <img src={avatar} alt="" width="44" height="44" loading="lazy" />
+                                        <img src={avatar} alt="" width="44" height="44" loading="lazy" decoding="async" />
                                         <span>
                                             <strong>{pickLocalizedText(item.name, locale, '')}</strong>
                                             <small>{pickLocalizedText(item.role, locale, '') || t('storefront.home.verified_buyer', 'Verified buyer')}</small>
@@ -592,9 +595,9 @@ function PopularBrands({ title, brands = [] }) {
                                 }}
                             >
                                 <span className="cx-brand-tile">
-                                    {brand.banner ? <img className="cx-brand-cover" src={brand.banner} alt="" /> : null}
+                                    {brand.banner ? <img className="cx-brand-cover" src={brand.banner} alt="" loading="lazy" decoding="async" /> : null}
                                     {brandHasLogo(brand) ? (
-                                        <img className="cx-brand-logo" src={brand.logo} alt={brand.name || 'Brand'} />
+                                        <img className="cx-brand-logo" src={brand.logo} alt={brand.name || 'Brand'} loading="lazy" decoding="async" />
                                     ) : (
                                         <span className="cx-brand-monogram">{(brand.name || 'B').slice(0, 2).toUpperCase()}</span>
                                     )}
@@ -636,7 +639,11 @@ function PromoBanners({ items, featured, categories = [], hasCatalog = true }) {
                     <Link key={`${promo.title}-${i}`} to={promoDestination(promo, featured[i], categories, hasCatalog)} state={entityState('category')} className="cx-promo">
                         <div className="cx-promo-media">
                             {promo.image_url ? (
-                                <img src={classicAssetUrl(promo.image_url)} alt={pickLocalizedText(promo.title, locale, '') || 'Promotion'} />
+                                <img
+                                    {...responsiveImgProps(themeImageMeta(promo.image_url), classicAssetUrl(promo.image_url), { sizes: '(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw', width: 800, height: 533 })}
+                                    alt={pickLocalizedText(promo.title, locale, '') || 'Promotion'}
+                                    {...loadingProps(false)}
+                                />
                             ) : (
                                 <ProductImage product={promo.product || featured[i] || { name: pickLocalizedText(promo.title, locale, '') }} fit="cover" />
                             )}
@@ -669,7 +676,11 @@ function SingleBanner({ banner, featured = [], categories = [], hasCatalog = tru
         const media = (
             <>
                 <div className="cx-promo-media">
-                    <img src={classicAssetUrl(banner.image_url)} alt={title || 'Banner'} />
+                    <img
+                        {...responsiveImgProps(themeImageMeta(banner.image_url), classicAssetUrl(banner.image_url), { sizes: '(min-width: 1280px) 1240px, 100vw', width: 1200, height: 400 })}
+                        alt={title || 'Banner'}
+                        {...loadingProps(false)}
+                    />
                 </div>
                 <div className="cx-promo-copy">
                     {kicker ? <small>{kicker}</small> : null}

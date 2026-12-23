@@ -3,6 +3,7 @@ import Layout from '../Layout';
 import {
     Button,
     Card,
+    confirmDialog,
     Field,
     PageHeader,
     Select,
@@ -94,7 +95,11 @@ export default function Import({ fields = [], draft = null }) {
                         <Button type="button" onClick={() => router.post('/admin/import-studio/execute')}>
                             {t('admin.import.execute', 'Import')}
                         </Button>
-                        <Button type="button" variant="secondary" onClick={() => router.post('/admin/import-studio/clear')}>
+                        <Button type="button" variant="secondary" onClick={async () => {
+                            if (await confirmDialog({ message: t('admin.import.clear_confirm', 'Clear the uploaded rows? You will need to upload the file again.'), confirmLabel: t('admin.import.clear', 'Clear'), tone: 'warning' })) {
+                                router.post('/admin/import-studio/clear');
+                            }
+                        }}>
                             {t('admin.import.clear', 'Clear')}
                         </Button>
                     </div>

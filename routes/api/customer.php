@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\ShopCartController;
 use App\Http\Controllers\Api\V1\ShopReturnsController;
 use App\Http\Controllers\Api\V1\ShopCheckoutController;
 use App\Http\Controllers\Api\V1\ShopCustomerOrdersController;
+use App\Http\Controllers\Api\V1\ShopCustomerPaymentMethodsController;
 use App\Http\Controllers\Api\V1\ShopCustomerAddressesController;
 use App\Http\Controllers\Api\V1\ShopCustomerInvoicesController;
 use App\Http\Controllers\Api\V1\ShopCustomerShipmentsController;
@@ -32,11 +33,15 @@ use App\Http\Controllers\Api\V1\SellerMagicAiController;
 use App\Http\Controllers\Api\V1\SellerPlansRestController;
 use App\Http\Controllers\Api\V1\SellerTeamRestController;
     Route::middleware(['auth:customer', 'customer.mfa'])->group(function () {
-        Route::post('/auth/mfa/enroll', [AuthController::class, 'enrollMfa']);
-        Route::post('/auth/mfa/confirm', [AuthController::class, 'confirmMfa']);
-        Route::post('/auth/mfa/disable', [AuthController::class, 'disableMfa']);
-        Route::get('/auth/passkey/register-options', [AuthController::class, 'passkeyRegisterOptions']);
-        Route::post('/auth/passkey/register', [AuthController::class, 'passkeyRegister']);
+        // Security: an admin signed in as the customer must not add or remove the
+        // customer's own sign-in factors (a planted passkey would outlive the session).
+        Route::middleware('not.impersonating')->group(function () {
+            Route::post('/auth/mfa/enroll', [AuthController::class, 'enrollMfa']);
+            Route::post('/auth/mfa/confirm', [AuthController::class, 'confirmMfa']);
+            Route::post('/auth/mfa/disable', [AuthController::class, 'disableMfa']);
+            Route::get('/auth/passkey/register-options', [AuthController::class, 'passkeyRegisterOptions']);
+            Route::post('/auth/passkey/register', [AuthController::class, 'passkeyRegister']);
+        });
         Route::get('/account', [AccountController::class, 'dashboard']);
         Route::patch('/account', [AccountController::class, 'updateProfile']);
         Route::delete('/account', [AccountController::class, 'destroyAccount']);
@@ -59,6 +64,13 @@ use App\Http\Controllers\Api\V1\SellerTeamRestController;
         Route::post('/account/subscriptions/{id}/skip', [AccountController::class, 'skipSubscription']);
         Route::post('/account/subscriptions/{id}/reactivate', [AccountController::class, 'reactivateSubscription']);
         Route::post('/account/subscriptions/{id}/change-plan', [AccountController::class, 'changeSubscriptionPlan']);
+        Route::get('/account/payment-methods', [ShopCustomerPaymentMethodsController::class, 'index']);
+        Route::post('/account/payment-methods/{id}/default', [ShopCustomerPaymentMethodsController::class, 'makeDefault'])
+            ->whereNumber('id')
+            ->middleware('throttle:20,1,account-payment-methods');
+        Route::delete('/account/payment-methods/{id}', [ShopCustomerPaymentMethodsController::class, 'destroy'])
+            ->whereNumber('id')
+            ->middleware('throttle:20,1,account-payment-methods');
         Route::get('/account/orders', [AccountController::class, 'orders']);
         Route::get('/account/preorders', [AccountController::class, 'preorders']);
         Route::post('/account/preorders/{id}/pay', [AccountController::class, 'payPreorder'])
@@ -241,17 +253,13 @@ use App\Http\Controllers\Api\V1\SellerTeamRestController;
             ->whereNumber('id');
         Route::delete('/store/wishlist/{id}', [ShopAccountRestController::class, 'deleteWishlist'])
             ->whereNumber('id');
-        Route::get('/store/compare-items', [ShopAccountRestController::class, 'compareItems']);
-        Route::post('/store/compare-items', [ShopAccountRestController::class, 'createCompareItem']);
-        Route::delete('/store/compare-items', [ShopAccountRestController::class, 'deleteAllCompareItems']);
-        Route::get('/store/compare-items/{id}', [ShopAccountRestController::class, 'showCompareItem'])
-            ->whereNumber('id');
-        Route::delete('/store/compare-items/{id}', [ShopAccountRestController::class, 'deleteCompareItem'])
-            ->whereNumber('id');
+        // DELETE /store/compare-items removes the item named in the body; /all clears the list.
         Route::get('/store/compare-items', [ShopAccountRestController::class, 'compareItems']);
         Route::post('/store/compare-items', [ShopAccountRestController::class, 'createCompareItem']);
         Route::delete('/store/compare-items', [ShopAccountRestController::class, 'deleteCompareItemByBody']);
         Route::delete('/store/compare-items/all', [ShopAccountRestController::class, 'deleteAllCompareItems']);
+        Route::get('/store/compare-items/{id}', [ShopAccountRestController::class, 'showCompareItem'])
+            ->whereNumber('id');
         Route::delete('/store/compare-items/{id}', [ShopAccountRestController::class, 'deleteCompareItem'])
             ->whereNumber('id');
         Route::get('/store/gdpr-requests', [ShopAccountRestController::class, 'gdprRequests']);
@@ -298,208 +306,211 @@ use App\Http\Controllers\Api\V1\SellerTeamRestController;
         Route::middleware('marketplace')->group(function () {
             Route::get('/account/seller', [SellerApplicationController::class, 'show']);
             Route::post('/account/seller/apply', [SellerApplicationController::class, 'apply'])
-                ->middleware('throttle:5,1');
+                ->middleware(['throttle:5,1', 'not.impersonating:'.\App\Domain\Auth\ImpersonationGuard::SELLER_PORTAL_PERMISSION]);
 
             Route::middleware('seller')->prefix('account/seller')->group(function () {
-                Route::post('/editor/upload', [SellerPortalController::class, 'uploadEditorImage'])
+                // Security: every seller route names its plan feature (seller:<permission>), so an
+                // expired or limited plan cannot use the whole API. profile/plans stay reachable
+                // so a seller can always renew. See SellerSubscriptionGate::planAllows().
+                Route::post('/editor/upload', [SellerPortalController::class, 'uploadEditorImage'])->middleware('seller:profile')
                     ->middleware('throttle:30,1');
                 Route::get('/dashboard', [SellerPortalController::class, 'dashboard'])
                     ->middleware('seller:dashboard');
-                Route::get('/options', [SellerPortalController::class, 'options']);
-                Route::patch('/profile', [SellerPortalController::class, 'updateProfile']);
-                Route::patch('/shop', [SellerPortalController::class, 'updateShop']);
-                Route::get('/exports/products', [SellerPortalController::class, 'exportProducts']);
-                Route::get('/exports/orders', [SellerPortalController::class, 'exportOrders']);
-                Route::get('/messages', [SellerPortalController::class, 'messages']);
-                Route::patch('/messages/{message}', [SellerPortalController::class, 'replyMessage']);
-                Route::get('/payouts', [SellerPortalController::class, 'payouts']);
-                Route::post('/payouts', [SellerPortalController::class, 'storePayout'])
+                Route::get('/options', [SellerPortalController::class, 'options'])->middleware('seller:catalog.products');
+                Route::patch('/profile', [SellerPortalController::class, 'updateProfile'])->middleware('seller:profile');
+                Route::patch('/shop', [SellerPortalController::class, 'updateShop'])->middleware('seller:profile');
+                Route::get('/exports/products', [SellerPortalController::class, 'exportProducts'])->middleware('seller:catalog.products');
+                Route::get('/exports/orders', [SellerPortalController::class, 'exportOrders'])->middleware('seller:sales.orders');
+                Route::get('/messages', [SellerPortalController::class, 'messages'])->middleware('seller:communications');
+                Route::patch('/messages/{message}', [SellerPortalController::class, 'replyMessage'])->middleware('seller:communications');
+                Route::get('/payouts', [SellerPortalController::class, 'payouts'])->middleware('seller:sales.transactions');
+                Route::post('/payouts', [SellerPortalController::class, 'storePayout'])->middleware('seller:sales.transactions,owner')
                     ->middleware('throttle:10,1');
-                Route::get('/categories', [SellerPortalController::class, 'categories']);
-                Route::post('/categories', [SellerPortalController::class, 'storeCategory']);
-                Route::post('/categories/reorder', [SellerPortalController::class, 'reorderCategories']);
-                Route::post('/categories/bulk-status', [SellerPortalController::class, 'bulkCategoryStatus']);
-                Route::post('/categories/bulk-delete', [SellerPortalController::class, 'bulkDestroyCategories']);
-                Route::get('/categories/{id}', [SellerPortalController::class, 'showCategory']);
-                Route::patch('/categories/{id}', [SellerPortalController::class, 'updateCategory']);
-                Route::post('/categories/{id}/toggle', [SellerPortalController::class, 'toggleCategory']);
-                Route::delete('/categories/{id}', [SellerPortalController::class, 'destroyCategory']);
-                Route::get('/feature-values', [SellerPortalController::class, 'featureValues']);
-                Route::post('/feature-values', [SellerPortalController::class, 'storeFeatureValue']);
-                Route::post('/feature-values/reorder', [SellerPortalController::class, 'reorderFeatureValues']);
-                Route::get('/feature-values/{id}', [SellerPortalController::class, 'showFeatureValue']);
-                Route::patch('/feature-values/{id}', [SellerPortalController::class, 'updateFeatureValue']);
-                Route::post('/feature-values/{id}/toggle', [SellerPortalController::class, 'toggleFeatureValue']);
-                Route::delete('/feature-values/{id}', [SellerPortalController::class, 'destroyFeatureValue']);
-                Route::get('/features', [SellerPortalController::class, 'features']);
-                Route::post('/features', [SellerPortalController::class, 'storeFeature']);
-                Route::post('/features/reorder', [SellerPortalController::class, 'reorderFeatures']);
-                Route::post('/features/bulk-status', [SellerPortalController::class, 'bulkFeatureStatus']);
-                Route::post('/features/bulk-delete', [SellerPortalController::class, 'bulkDestroyFeatures']);
-                Route::get('/features/{id}', [SellerPortalController::class, 'showFeature']);
-                Route::patch('/features/{id}', [SellerPortalController::class, 'updateFeature']);
-                Route::post('/features/{id}/toggle', [SellerPortalController::class, 'toggleFeature']);
-                Route::delete('/features/{id}', [SellerPortalController::class, 'destroyFeature']);
-                Route::get('/attribute-values', [SellerPortalController::class, 'attributeValues']);
-                Route::post('/attribute-values', [SellerPortalController::class, 'storeAttributeValue']);
-                Route::post('/attribute-values/reorder', [SellerPortalController::class, 'reorderAttributeValues']);
-                Route::get('/attribute-values/{id}', [SellerPortalController::class, 'showAttributeValue']);
-                Route::patch('/attribute-values/{id}', [SellerPortalController::class, 'updateAttributeValue']);
-                Route::post('/attribute-values/{id}/toggle', [SellerPortalController::class, 'toggleAttributeValue']);
-                Route::delete('/attribute-values/{id}', [SellerPortalController::class, 'destroyAttributeValue']);
-                Route::get('/attributes', [SellerPortalController::class, 'attributes']);
-                Route::post('/attributes', [SellerPortalController::class, 'storeAttribute']);
-                Route::post('/attributes/reorder', [SellerPortalController::class, 'reorderAttributes']);
-                Route::post('/attributes/bulk-status', [SellerPortalController::class, 'bulkAttributeStatus']);
-                Route::post('/attributes/bulk-delete', [SellerPortalController::class, 'bulkDestroyAttributes']);
-                Route::get('/attributes/{id}', [SellerPortalController::class, 'showAttribute']);
-                Route::patch('/attributes/{id}', [SellerPortalController::class, 'updateAttribute']);
-                Route::post('/attributes/{id}/toggle', [SellerPortalController::class, 'toggleAttribute']);
-                Route::delete('/attributes/{id}', [SellerPortalController::class, 'destroyAttribute']);
-                Route::get('/brands', [SellerPortalController::class, 'brands']);
-                Route::post('/brands', [SellerPortalController::class, 'storeBrand']);
-                Route::post('/brands/reorder', [SellerPortalController::class, 'reorderBrands']);
-                Route::post('/brands/bulk-status', [SellerPortalController::class, 'bulkBrandStatus']);
-                Route::post('/brands/bulk-delete', [SellerPortalController::class, 'bulkDestroyBrands']);
-                Route::get('/brands/{id}', [SellerPortalController::class, 'showBrand']);
-                Route::patch('/brands/{id}', [SellerPortalController::class, 'updateBrand']);
-                Route::post('/brands/{id}/toggle', [SellerPortalController::class, 'toggleBrand']);
-                Route::delete('/brands/{id}', [SellerPortalController::class, 'destroyBrand']);
-                Route::get('/suppliers', [SellerPortalController::class, 'suppliers']);
-                Route::post('/suppliers', [SellerPortalController::class, 'storeSupplier']);
-                Route::post('/suppliers/reorder', [SellerPortalController::class, 'reorderSuppliers']);
-                Route::post('/suppliers/bulk-status', [SellerPortalController::class, 'bulkSupplierStatus']);
-                Route::post('/suppliers/bulk-delete', [SellerPortalController::class, 'bulkDestroySuppliers']);
-                Route::get('/suppliers/{id}', [SellerPortalController::class, 'showSupplier']);
-                Route::patch('/suppliers/{id}', [SellerPortalController::class, 'updateSupplier']);
-                Route::post('/suppliers/{id}/toggle', [SellerPortalController::class, 'toggleSupplier']);
-                Route::delete('/suppliers/{id}', [SellerPortalController::class, 'destroySupplier']);
-                Route::get('/products', [SellerPortalController::class, 'products']);
-                Route::post('/products/import', [SellerPortalController::class, 'importProducts']);
-                Route::get('/products/import/sample', [SellerPortalController::class, 'importProductsSample']);
-                Route::post('/products/bulk-status', [SellerPortalController::class, 'bulkProductStatus']);
-                Route::post('/products/bulk-delete', [SellerPortalController::class, 'bulkDestroyProducts']);
-                Route::post('/products', [SellerPortalController::class, 'storeProduct']);
-                Route::get('/products/{product}', [SellerPortalController::class, 'showProduct']);
-                Route::patch('/products/{product}', [SellerPortalController::class, 'updateProduct']);
-                Route::delete('/products/{product}', [SellerPortalController::class, 'destroyProduct']);
-                Route::post('/products/{product}/images', [SellerPortalController::class, 'uploadProductImage']);
-                Route::patch('/products/{product}/images/order', [SellerPortalController::class, 'reorderProductImages']);
-                Route::delete('/products/{product}/images/{image}', [SellerPortalController::class, 'deleteProductImage']);
-                Route::get('/inventory', [SellerPortalController::class, 'inventory']);
-                Route::post('/inventory/bulk-adjust', [SellerPortalController::class, 'bulkAdjustInventory']);
-                Route::get('/products/{product}/inventory', [SellerPortalController::class, 'productInventory']);
-                Route::post('/products/{product}/inventory/adjust', [SellerPortalController::class, 'adjustProductInventory']);
-                Route::get('/orders', [SellerPortalController::class, 'orders']);
-                Route::get('/orders/{order}', [SellerPortalController::class, 'showOrder']);
-                Route::patch('/orders/{order}', [SellerPortalController::class, 'updateOrder']);
-                Route::post('/orders/{order}/cancel-items', [SellerPortalController::class, 'cancelOrderItems']);
-                Route::get('/orders/{order}/invoice', [SellerPortalController::class, 'showOrderInvoice']);
-                Route::get('/orders/{order}/invoice/download', [SellerPortalController::class, 'downloadOrderInvoice']);
-                Route::get('/orders/{order}/delivery-slip', [SellerPortalController::class, 'showOrderDeliverySlip']);
-                Route::get('/orders/{order}/delivery-slip/download', [SellerPortalController::class, 'downloadOrderDeliverySlip']);
-                Route::post('/orders/{order}/shipments', [SellerPortalController::class, 'createShipment']);
-                Route::get('/fulfilment-carriers', [SellerPortalController::class, 'fulfilmentCarriers']);
-                Route::post('/orders/{order}/schedule-pickup', [SellerPortalController::class, 'schedulePickup']);
+                Route::get('/categories', [SellerPortalController::class, 'categories'])->middleware('seller:catalog.products');
+                Route::post('/categories', [SellerPortalController::class, 'storeCategory'])->middleware('seller:catalog.products');
+                Route::post('/categories/reorder', [SellerPortalController::class, 'reorderCategories'])->middleware('seller:catalog.products');
+                Route::post('/categories/bulk-status', [SellerPortalController::class, 'bulkCategoryStatus'])->middleware('seller:catalog.products');
+                Route::post('/categories/bulk-delete', [SellerPortalController::class, 'bulkDestroyCategories'])->middleware('seller:catalog.products');
+                Route::get('/categories/{id}', [SellerPortalController::class, 'showCategory'])->middleware('seller:catalog.products');
+                Route::patch('/categories/{id}', [SellerPortalController::class, 'updateCategory'])->middleware('seller:catalog.products');
+                Route::post('/categories/{id}/toggle', [SellerPortalController::class, 'toggleCategory'])->middleware('seller:catalog.products');
+                Route::delete('/categories/{id}', [SellerPortalController::class, 'destroyCategory'])->middleware('seller:catalog.products');
+                Route::get('/feature-values', [SellerPortalController::class, 'featureValues'])->middleware('seller:catalog.products');
+                Route::post('/feature-values', [SellerPortalController::class, 'storeFeatureValue'])->middleware('seller:catalog.products');
+                Route::post('/feature-values/reorder', [SellerPortalController::class, 'reorderFeatureValues'])->middleware('seller:catalog.products');
+                Route::get('/feature-values/{id}', [SellerPortalController::class, 'showFeatureValue'])->middleware('seller:catalog.products');
+                Route::patch('/feature-values/{id}', [SellerPortalController::class, 'updateFeatureValue'])->middleware('seller:catalog.products');
+                Route::post('/feature-values/{id}/toggle', [SellerPortalController::class, 'toggleFeatureValue'])->middleware('seller:catalog.products');
+                Route::delete('/feature-values/{id}', [SellerPortalController::class, 'destroyFeatureValue'])->middleware('seller:catalog.products');
+                Route::get('/features', [SellerPortalController::class, 'features'])->middleware('seller:catalog.products');
+                Route::post('/features', [SellerPortalController::class, 'storeFeature'])->middleware('seller:catalog.products');
+                Route::post('/features/reorder', [SellerPortalController::class, 'reorderFeatures'])->middleware('seller:catalog.products');
+                Route::post('/features/bulk-status', [SellerPortalController::class, 'bulkFeatureStatus'])->middleware('seller:catalog.products');
+                Route::post('/features/bulk-delete', [SellerPortalController::class, 'bulkDestroyFeatures'])->middleware('seller:catalog.products');
+                Route::get('/features/{id}', [SellerPortalController::class, 'showFeature'])->middleware('seller:catalog.products');
+                Route::patch('/features/{id}', [SellerPortalController::class, 'updateFeature'])->middleware('seller:catalog.products');
+                Route::post('/features/{id}/toggle', [SellerPortalController::class, 'toggleFeature'])->middleware('seller:catalog.products');
+                Route::delete('/features/{id}', [SellerPortalController::class, 'destroyFeature'])->middleware('seller:catalog.products');
+                Route::get('/attribute-values', [SellerPortalController::class, 'attributeValues'])->middleware('seller:catalog.products');
+                Route::post('/attribute-values', [SellerPortalController::class, 'storeAttributeValue'])->middleware('seller:catalog.products');
+                Route::post('/attribute-values/reorder', [SellerPortalController::class, 'reorderAttributeValues'])->middleware('seller:catalog.products');
+                Route::get('/attribute-values/{id}', [SellerPortalController::class, 'showAttributeValue'])->middleware('seller:catalog.products');
+                Route::patch('/attribute-values/{id}', [SellerPortalController::class, 'updateAttributeValue'])->middleware('seller:catalog.products');
+                Route::post('/attribute-values/{id}/toggle', [SellerPortalController::class, 'toggleAttributeValue'])->middleware('seller:catalog.products');
+                Route::delete('/attribute-values/{id}', [SellerPortalController::class, 'destroyAttributeValue'])->middleware('seller:catalog.products');
+                Route::get('/attributes', [SellerPortalController::class, 'attributes'])->middleware('seller:catalog.products');
+                Route::post('/attributes', [SellerPortalController::class, 'storeAttribute'])->middleware('seller:catalog.products');
+                Route::post('/attributes/reorder', [SellerPortalController::class, 'reorderAttributes'])->middleware('seller:catalog.products');
+                Route::post('/attributes/bulk-status', [SellerPortalController::class, 'bulkAttributeStatus'])->middleware('seller:catalog.products');
+                Route::post('/attributes/bulk-delete', [SellerPortalController::class, 'bulkDestroyAttributes'])->middleware('seller:catalog.products');
+                Route::get('/attributes/{id}', [SellerPortalController::class, 'showAttribute'])->middleware('seller:catalog.products');
+                Route::patch('/attributes/{id}', [SellerPortalController::class, 'updateAttribute'])->middleware('seller:catalog.products');
+                Route::post('/attributes/{id}/toggle', [SellerPortalController::class, 'toggleAttribute'])->middleware('seller:catalog.products');
+                Route::delete('/attributes/{id}', [SellerPortalController::class, 'destroyAttribute'])->middleware('seller:catalog.products');
+                Route::get('/brands', [SellerPortalController::class, 'brands'])->middleware('seller:catalog.products');
+                Route::post('/brands', [SellerPortalController::class, 'storeBrand'])->middleware('seller:catalog.products');
+                Route::post('/brands/reorder', [SellerPortalController::class, 'reorderBrands'])->middleware('seller:catalog.products');
+                Route::post('/brands/bulk-status', [SellerPortalController::class, 'bulkBrandStatus'])->middleware('seller:catalog.products');
+                Route::post('/brands/bulk-delete', [SellerPortalController::class, 'bulkDestroyBrands'])->middleware('seller:catalog.products');
+                Route::get('/brands/{id}', [SellerPortalController::class, 'showBrand'])->middleware('seller:catalog.products');
+                Route::patch('/brands/{id}', [SellerPortalController::class, 'updateBrand'])->middleware('seller:catalog.products');
+                Route::post('/brands/{id}/toggle', [SellerPortalController::class, 'toggleBrand'])->middleware('seller:catalog.products');
+                Route::delete('/brands/{id}', [SellerPortalController::class, 'destroyBrand'])->middleware('seller:catalog.products');
+                Route::get('/suppliers', [SellerPortalController::class, 'suppliers'])->middleware('seller:catalog.products');
+                Route::post('/suppliers', [SellerPortalController::class, 'storeSupplier'])->middleware('seller:catalog.products');
+                Route::post('/suppliers/reorder', [SellerPortalController::class, 'reorderSuppliers'])->middleware('seller:catalog.products');
+                Route::post('/suppliers/bulk-status', [SellerPortalController::class, 'bulkSupplierStatus'])->middleware('seller:catalog.products');
+                Route::post('/suppliers/bulk-delete', [SellerPortalController::class, 'bulkDestroySuppliers'])->middleware('seller:catalog.products');
+                Route::get('/suppliers/{id}', [SellerPortalController::class, 'showSupplier'])->middleware('seller:catalog.products');
+                Route::patch('/suppliers/{id}', [SellerPortalController::class, 'updateSupplier'])->middleware('seller:catalog.products');
+                Route::post('/suppliers/{id}/toggle', [SellerPortalController::class, 'toggleSupplier'])->middleware('seller:catalog.products');
+                Route::delete('/suppliers/{id}', [SellerPortalController::class, 'destroySupplier'])->middleware('seller:catalog.products');
+                Route::get('/products', [SellerPortalController::class, 'products'])->middleware('seller:catalog.products');
+                Route::post('/products/import', [SellerPortalController::class, 'importProducts'])->middleware('seller:catalog.products');
+                Route::get('/products/import/sample', [SellerPortalController::class, 'importProductsSample'])->middleware('seller:catalog.products');
+                Route::post('/products/bulk-status', [SellerPortalController::class, 'bulkProductStatus'])->middleware('seller:catalog.products');
+                Route::post('/products/bulk-delete', [SellerPortalController::class, 'bulkDestroyProducts'])->middleware('seller:catalog.products');
+                Route::post('/products', [SellerPortalController::class, 'storeProduct'])->middleware('seller:catalog.products');
+                Route::get('/products/{product}', [SellerPortalController::class, 'showProduct'])->middleware('seller:catalog.products');
+                Route::patch('/products/{product}', [SellerPortalController::class, 'updateProduct'])->middleware('seller:catalog.products');
+                Route::delete('/products/{product}', [SellerPortalController::class, 'destroyProduct'])->middleware('seller:catalog.products');
+                Route::post('/products/{product}/images', [SellerPortalController::class, 'uploadProductImage'])->middleware('seller:catalog.products');
+                Route::patch('/products/{product}/images/order', [SellerPortalController::class, 'reorderProductImages'])->middleware('seller:catalog.products');
+                Route::delete('/products/{product}/images/{image}', [SellerPortalController::class, 'deleteProductImage'])->middleware('seller:catalog.products');
+                Route::get('/inventory', [SellerPortalController::class, 'inventory'])->middleware('seller:catalog.products');
+                Route::post('/inventory/bulk-adjust', [SellerPortalController::class, 'bulkAdjustInventory'])->middleware('seller:catalog.products');
+                Route::get('/products/{product}/inventory', [SellerPortalController::class, 'productInventory'])->middleware('seller:catalog.products');
+                Route::post('/products/{product}/inventory/adjust', [SellerPortalController::class, 'adjustProductInventory'])->middleware('seller:catalog.products');
+                Route::get('/orders', [SellerPortalController::class, 'orders'])->middleware('seller:sales.orders');
+                Route::get('/orders/{order}', [SellerPortalController::class, 'showOrder'])->middleware('seller:sales.orders');
+                Route::patch('/orders/{order}', [SellerPortalController::class, 'updateOrder'])->middleware('seller:sales.orders');
+                Route::post('/orders/{order}/cancel-items', [SellerPortalController::class, 'cancelOrderItems'])->middleware('seller:sales.orders');
+                Route::get('/orders/{order}/invoice', [SellerPortalController::class, 'showOrderInvoice'])->middleware('seller:sales.orders');
+                Route::get('/orders/{order}/invoice/download', [SellerPortalController::class, 'downloadOrderInvoice'])->middleware('seller:sales.orders');
+                Route::get('/orders/{order}/delivery-slip', [SellerPortalController::class, 'showOrderDeliverySlip'])->middleware('seller:sales.orders');
+                Route::get('/orders/{order}/delivery-slip/download', [SellerPortalController::class, 'downloadOrderDeliverySlip'])->middleware('seller:sales.orders');
+                Route::post('/orders/{order}/shipments', [SellerPortalController::class, 'createShipment'])->middleware('seller:sales.orders');
+                Route::get('/fulfilment-carriers', [SellerPortalController::class, 'fulfilmentCarriers'])->middleware('seller:sales.orders');
+                Route::post('/orders/{order}/schedule-pickup', [SellerPortalController::class, 'schedulePickup'])->middleware('seller:sales.orders');
 
-                Route::get('/warehouses', [SellerWarehousesRestController::class, 'index']);
-                Route::post('/warehouses', [SellerWarehousesRestController::class, 'store'])
+                Route::get('/warehouses', [SellerWarehousesRestController::class, 'index'])->middleware('seller:sales.orders');
+                Route::post('/warehouses', [SellerWarehousesRestController::class, 'store'])->middleware('seller:sales.orders')
                     ->middleware('throttle:30,1');
-                Route::put('/warehouses/{id}', [SellerWarehousesRestController::class, 'update'])
+                Route::put('/warehouses/{id}', [SellerWarehousesRestController::class, 'update'])->middleware('seller:sales.orders')
                     ->whereNumber('id');
-                Route::delete('/warehouses/{id}', [SellerWarehousesRestController::class, 'destroy'])
+                Route::delete('/warehouses/{id}', [SellerWarehousesRestController::class, 'destroy'])->middleware('seller:sales.orders')
                     ->whereNumber('id');
-                Route::post('/orders/{order}/request-payment', [SellerPortalController::class, 'requestPayment']);
-                Route::get('/shipments', [SellerPortalController::class, 'shipments']);
-                Route::patch('/shipments/{shipment}', [SellerPortalController::class, 'updateShipment']);
-                Route::post('/shipments/{shipment}/ready', [SellerPortalController::class, 'readyShipment']);
-                Route::post('/shipments/{shipment}/ship', [SellerPortalController::class, 'shipShipment']);
-                Route::post('/shipments/{shipment}/deliver', [SellerPortalController::class, 'deliverShipment']);
-                Route::get('/returns', [SellerPortalController::class, 'returns']);
-                Route::post('/returns/{return}/approve', [SellerPortalController::class, 'approveReturn']);
-                Route::post('/returns/{return}/reject', [SellerPortalController::class, 'rejectReturn']);
-                Route::post('/returns/{return}/receive', [SellerPortalController::class, 'receiveReturn']);
-                Route::post('/returns/{return}/refund', [SellerPortalController::class, 'refundReturn']);
-                Route::get('/reviews', [SellerPortalController::class, 'reviews']);
-                Route::get('/commission', [SellerPortalController::class, 'commission']);
-                Route::get('/earnings', [SellerPortalController::class, 'earnings']);
-                Route::get('/ledger', [SellerPortalController::class, 'ledger']);
-                Route::get('/transactions', [SellerPortalController::class, 'transactions']);
-                Route::get('/orders/{order}/financials', [SellerPortalController::class, 'orderFinancials']);
-                Route::get('/revenue', [SellerPortalController::class, 'revenue']);
-                Route::get('/shipping', [SellerPortalController::class, 'shipping']);
-                Route::post('/shipping', [SellerPortalController::class, 'storeShipping']);
-                Route::patch('/shipping/{method}', [SellerPortalController::class, 'updateShipping']);
-                Route::delete('/shipping/{method}', [SellerPortalController::class, 'destroyShipping']);
-                Route::get('/payments', [SellerPortalController::class, 'payments']);
-                Route::post('/payments', [SellerPortalController::class, 'storePayment']);
-                Route::patch('/payments/{method}', [SellerPortalController::class, 'updatePayment']);
-                Route::delete('/payments/{method}', [SellerPortalController::class, 'destroyPayment']);
-                Route::get('/discounts', [SellerPortalController::class, 'discounts']);
-                Route::post('/discounts', [SellerPortalController::class, 'storeDiscount']);
-                Route::patch('/discounts/{discount}', [SellerPortalController::class, 'updateDiscount']);
-                Route::delete('/discounts/{discount}', [SellerPortalController::class, 'destroyDiscount']);
+                Route::post('/orders/{order}/request-payment', [SellerPortalController::class, 'requestPayment'])->middleware('seller:sales.orders,owner');
+                Route::get('/shipments', [SellerPortalController::class, 'shipments'])->middleware('seller:sales.orders');
+                Route::patch('/shipments/{shipment}', [SellerPortalController::class, 'updateShipment'])->middleware('seller:sales.orders');
+                Route::post('/shipments/{shipment}/ready', [SellerPortalController::class, 'readyShipment'])->middleware('seller:sales.orders');
+                Route::post('/shipments/{shipment}/ship', [SellerPortalController::class, 'shipShipment'])->middleware('seller:sales.orders');
+                Route::post('/shipments/{shipment}/deliver', [SellerPortalController::class, 'deliverShipment'])->middleware('seller:sales.orders');
+                Route::get('/returns', [SellerPortalController::class, 'returns'])->middleware('seller:sales.orders');
+                Route::post('/returns/{return}/approve', [SellerPortalController::class, 'approveReturn'])->middleware('seller:sales.orders');
+                Route::post('/returns/{return}/reject', [SellerPortalController::class, 'rejectReturn'])->middleware('seller:sales.orders');
+                Route::post('/returns/{return}/receive', [SellerPortalController::class, 'receiveReturn'])->middleware('seller:sales.orders');
+                Route::post('/returns/{return}/refund', [SellerPortalController::class, 'refundReturn'])->middleware('seller:sales.orders');
+                Route::get('/reviews', [SellerPortalController::class, 'reviews'])->middleware('seller:customers.reviews');
+                Route::get('/commission', [SellerPortalController::class, 'commission'])->middleware('seller:sales.transactions');
+                Route::get('/earnings', [SellerPortalController::class, 'earnings'])->middleware('seller:sales.transactions');
+                Route::get('/ledger', [SellerPortalController::class, 'ledger'])->middleware('seller:sales.transactions');
+                Route::get('/transactions', [SellerPortalController::class, 'transactions'])->middleware('seller:sales.transactions');
+                Route::get('/orders/{order}/financials', [SellerPortalController::class, 'orderFinancials'])->middleware('seller:sales.transactions');
+                Route::get('/revenue', [SellerPortalController::class, 'revenue'])->middleware('seller:sales.transactions');
+                Route::get('/shipping', [SellerPortalController::class, 'shipping'])->middleware('seller:sales.orders');
+                Route::post('/shipping', [SellerPortalController::class, 'storeShipping'])->middleware('seller:sales.orders');
+                Route::patch('/shipping/{method}', [SellerPortalController::class, 'updateShipping'])->middleware('seller:sales.orders');
+                Route::delete('/shipping/{method}', [SellerPortalController::class, 'destroyShipping'])->middleware('seller:sales.orders');
+                Route::get('/payments', [SellerPortalController::class, 'payments'])->middleware('seller:sales.transactions');
+                Route::post('/payments', [SellerPortalController::class, 'storePayment'])->middleware('seller:sales.transactions,owner');
+                Route::patch('/payments/{method}', [SellerPortalController::class, 'updatePayment'])->middleware('seller:sales.transactions,owner');
+                Route::delete('/payments/{method}', [SellerPortalController::class, 'destroyPayment'])->middleware('seller:sales.transactions,owner');
+                Route::get('/discounts', [SellerPortalController::class, 'discounts'])->middleware('seller:marketing');
+                Route::post('/discounts', [SellerPortalController::class, 'storeDiscount'])->middleware('seller:marketing');
+                Route::patch('/discounts/{discount}', [SellerPortalController::class, 'updateDiscount'])->middleware('seller:marketing');
+                Route::delete('/discounts/{discount}', [SellerPortalController::class, 'destroyDiscount'])->middleware('seller:marketing');
 
-                Route::get('/join-discounts', [SellerDiscountJoinRestController::class, 'index']);
-                Route::post('/join-discounts/{id}/enroll', [SellerDiscountJoinRestController::class, 'enroll'])
+                Route::get('/join-discounts', [SellerDiscountJoinRestController::class, 'index'])->middleware('seller:marketing');
+                Route::post('/join-discounts/{id}/enroll', [SellerDiscountJoinRestController::class, 'enroll'])->middleware('seller:marketing')
                     ->whereNumber('id')->middleware('throttle:30,1');
-                Route::post('/join-discounts/{id}/withdraw', [SellerDiscountJoinRestController::class, 'withdraw'])
+                Route::post('/join-discounts/{id}/withdraw', [SellerDiscountJoinRestController::class, 'withdraw'])->middleware('seller:marketing')
                     ->whereNumber('id')->middleware('throttle:30,1');
 
-                Route::get('/checkout-deals', [SellerCheckoutDealsRestController::class, 'index']);
-                Route::post('/checkout-deals', [SellerCheckoutDealsRestController::class, 'store'])
+                Route::get('/checkout-deals', [SellerCheckoutDealsRestController::class, 'index'])->middleware('seller:marketing');
+                Route::post('/checkout-deals', [SellerCheckoutDealsRestController::class, 'store'])->middleware('seller:marketing')
                     ->middleware('throttle:30,1');
-                Route::put('/checkout-deals/{id}', [SellerCheckoutDealsRestController::class, 'update'])
+                Route::put('/checkout-deals/{id}', [SellerCheckoutDealsRestController::class, 'update'])->middleware('seller:marketing')
                     ->whereNumber('id');
-                Route::post('/checkout-deals/{id}/copy', [SellerCheckoutDealsRestController::class, 'copy'])
+                Route::post('/checkout-deals/{id}/copy', [SellerCheckoutDealsRestController::class, 'copy'])->middleware('seller:marketing')
                     ->whereNumber('id')->middleware('throttle:20,1');
-                Route::delete('/checkout-deals/{id}', [SellerCheckoutDealsRestController::class, 'destroy'])
+                Route::delete('/checkout-deals/{id}', [SellerCheckoutDealsRestController::class, 'destroy'])->middleware('seller:marketing')
                     ->whereNumber('id');
 
-                Route::get('/roles', [SellerTeamRestController::class, 'rolesIndex']);
-                Route::post('/roles', [SellerTeamRestController::class, 'rolesStore']);
-                Route::put('/roles/{id}', [SellerTeamRestController::class, 'rolesUpdate'])->whereNumber('id');
-                Route::delete('/roles/{id}', [SellerTeamRestController::class, 'rolesDestroy'])->whereNumber('id');
-                Route::get('/users', [SellerTeamRestController::class, 'usersIndex']);
-                Route::post('/users', [SellerTeamRestController::class, 'usersStore']);
-                Route::put('/users/{id}', [SellerTeamRestController::class, 'usersUpdate'])->whereNumber('id');
-                Route::delete('/users/{id}', [SellerTeamRestController::class, 'usersDestroy'])->whereNumber('id');
+                Route::get('/roles', [SellerTeamRestController::class, 'rolesIndex'])->middleware('seller:team');
+                Route::post('/roles', [SellerTeamRestController::class, 'rolesStore'])->middleware('seller:team');
+                Route::put('/roles/{id}', [SellerTeamRestController::class, 'rolesUpdate'])->middleware('seller:team')->whereNumber('id');
+                Route::delete('/roles/{id}', [SellerTeamRestController::class, 'rolesDestroy'])->middleware('seller:team')->whereNumber('id');
+                Route::get('/users', [SellerTeamRestController::class, 'usersIndex'])->middleware('seller:team');
+                Route::post('/users', [SellerTeamRestController::class, 'usersStore'])->middleware('seller:team');
+                Route::put('/users/{id}', [SellerTeamRestController::class, 'usersUpdate'])->middleware('seller:team')->whereNumber('id');
+                Route::delete('/users/{id}', [SellerTeamRestController::class, 'usersDestroy'])->middleware('seller:team')->whereNumber('id');
 
-                Route::get('/plans', [SellerPlansRestController::class, 'available']);
-                Route::get('/plans/history', [SellerPlansRestController::class, 'history']);
-                Route::post('/plans/purchase', [SellerPlansRestController::class, 'purchase'])
+                Route::get('/plans', [SellerPlansRestController::class, 'available'])->middleware('seller:plans');
+                Route::get('/plans/history', [SellerPlansRestController::class, 'history'])->middleware('seller:plans');
+                Route::post('/plans/purchase', [SellerPlansRestController::class, 'purchase'])->middleware('seller:plans')
                     ->middleware('throttle:20,1');
-                Route::get('/plans/paypal/return', [SellerPlansRestController::class, 'paypalConfirm'])
+                Route::get('/plans/paypal/return', [SellerPlansRestController::class, 'paypalConfirm'])->middleware('seller:plans')
                     ->middleware('throttle:30,1');
-                Route::post('/plans/paypal/confirm', [SellerPlansRestController::class, 'paypalConfirm'])
+                Route::post('/plans/paypal/confirm', [SellerPlansRestController::class, 'paypalConfirm'])->middleware('seller:plans')
                     ->middleware('throttle:30,1');
-                Route::post('/plans/stripe/confirm', [SellerPlansRestController::class, 'stripeConfirm'])
+                Route::post('/plans/stripe/confirm', [SellerPlansRestController::class, 'stripeConfirm'])->middleware('seller:plans')
                     ->middleware('throttle:30,1');
-                Route::post('/plans/razorpay/confirm', [SellerPlansRestController::class, 'razorpayConfirm'])
+                Route::post('/plans/razorpay/confirm', [SellerPlansRestController::class, 'razorpayConfirm'])->middleware('seller:plans')
                     ->middleware('throttle:30,1');
-                Route::post('/plans/payu/confirm', [SellerPlansRestController::class, 'payuConfirm'])
+                Route::post('/plans/payu/confirm', [SellerPlansRestController::class, 'payuConfirm'])->middleware('seller:plans')
                     ->middleware('throttle:30,1');
 
-                Route::get('/ai/status', [SellerMagicAiController::class, 'status']);
-                Route::post('/ai/generate-product-content', [SellerMagicAiController::class, 'generateProductContent'])
+                Route::get('/ai/status', [SellerMagicAiController::class, 'status'])->middleware('seller:catalog.products');
+                Route::post('/ai/generate-product-content', [SellerMagicAiController::class, 'generateProductContent'])->middleware('seller:catalog.products')
                     ->middleware('throttle:10,1');
 
-                Route::get('/bookings', [SellerBookingsRestController::class, 'index']);
+                Route::get('/bookings', [SellerBookingsRestController::class, 'index'])->middleware('seller:sales.bookings');
 
-                Route::put('/products/{productId}/barcode', [SellerBarcodesRestController::class, 'update'])
+                Route::put('/products/{productId}/barcode', [SellerBarcodesRestController::class, 'update'])->middleware('seller:catalog.products')
                     ->whereNumber('productId');
-                Route::post('/products/barcodes/generate', [SellerBarcodesRestController::class, 'generate'])
+                Route::post('/products/barcodes/generate', [SellerBarcodesRestController::class, 'generate'])->middleware('seller:catalog.products')
                     ->middleware('throttle:20,1');
-                Route::post('/products/barcodes/print', [SellerBarcodesRestController::class, 'print'])
+                Route::post('/products/barcodes/print', [SellerBarcodesRestController::class, 'print'])->middleware('seller:catalog.products')
                     ->middleware('throttle:20,1');
 
-                Route::get('/catalog-products/search', [SellerPortalController::class, 'searchCatalogProducts'])
+                Route::get('/catalog-products/search', [SellerPortalController::class, 'searchCatalogProducts'])->middleware('seller:catalog.products')
                     ->middleware('throttle:60,1');
-                Route::post('/catalog-offers', [SellerPortalController::class, 'sellAsYours'])
+                Route::post('/catalog-offers', [SellerPortalController::class, 'sellAsYours'])->middleware('seller:catalog.products')
                     ->middleware('throttle:30,1');
-                Route::post('/catalog-offers/bulk', [SellerPortalController::class, 'bulkCatalogOffers'])
+                Route::post('/catalog-offers/bulk', [SellerPortalController::class, 'bulkCatalogOffers'])->middleware('seller:catalog.products')
                     ->middleware('throttle:10,1');
-                Route::delete('/catalog-offers/{productId}', [SellerPortalController::class, 'destroyCatalogOffer'])
+                Route::delete('/catalog-offers/{productId}', [SellerPortalController::class, 'destroyCatalogOffer'])->middleware('seller:catalog.products')
                     ->whereNumber('productId')
                     ->middleware('throttle:30,1');
             });

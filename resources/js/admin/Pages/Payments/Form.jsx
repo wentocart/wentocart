@@ -15,6 +15,7 @@ import {
     t,
 } from '../../ui';
 import ExtensionSettingsFields from '../Apps/ExtensionSettingsFields';
+import { confirmDialog } from '../../ui';
 
 const emptyRules = () => ({
     category_ids: [],
@@ -71,8 +72,8 @@ export default function Form({ method, options = {}, selected = {}, drivers = []
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.payments.delete_this_payment_method', 'Delete this payment method?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.payments.delete_this_payment_method', 'Delete this payment method? Customers can no longer pay with it at checkout.'))) {
                                     router.delete(`/admin/payments/${method.id}`);
                                 }
                             }}

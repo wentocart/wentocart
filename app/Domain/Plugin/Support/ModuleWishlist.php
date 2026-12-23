@@ -39,6 +39,7 @@ class ModuleWishlist
             throw ValidationException::withMessages(['product_id' => 'Product was not found or is disabled.']);
         }
         $customer->wishlist()->syncWithoutDetaching([(int) $product->id]);
+        \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $product->id);
     }
 
     public function remove(int $customerId, int $productId): void
@@ -46,6 +47,7 @@ class ModuleWishlist
         $this->assertCanWrite();
         $customer = $this->requireCustomer($customerId);
         $customer->wishlist()->detach($productId);
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $productId);
     }
 
     public function clear(int $customerId): void
@@ -53,6 +55,7 @@ class ModuleWishlist
         $this->assertCanWrite();
         $customer = $this->requireCustomer($customerId);
         $customer->wishlist()->detach();
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, null);
     }
 
     protected function requireCustomer(int $customerId): Customer

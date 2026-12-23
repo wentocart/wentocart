@@ -140,7 +140,8 @@ class MultivendorBulkController extends Controller
         if ($screen === 'discounts') {
             $rows = SellerDiscount::query()->whereIn('id', $ids)->get();
             foreach ($rows as $row) {
-                $row->update(['is_enabled' => $enabled]);
+                // Admin action: disabling locks the discount against the seller, enabling releases it.
+                $row->forceFill(['is_enabled' => $enabled, 'admin_locked' => ! $enabled])->save();
                 if ($row->discount_rule_id) {
                     DiscountRule::query()->whereKey($row->discount_rule_id)->update(['is_enabled' => $enabled]);
                 }

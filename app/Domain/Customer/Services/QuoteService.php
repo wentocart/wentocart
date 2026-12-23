@@ -20,8 +20,12 @@ class QuoteService
             throw ValidationException::withMessages(['quote' => 'Add items to the cart before requesting a quote.']);
         }
         $totals = $carts->summary($cart, 0, null, null, $customer);
+        $hook = wento_action('quote.request', 'before', ['customer_id' => (int) $customer->id, 'cart_id' => (int) $cart->id]);
+        if (! empty($hook['abort']) && is_string($hook['abort'])) {
+            throw ValidationException::withMessages(['quote' => $hook['abort']]);
+        }
 
-        return DB::transaction(function () use ($customer, $cart, $totals, $note) {
+        $quote = DB::transaction(function () use ($customer, $cart, $totals, $note) {
             $quote = B2bQuote::query()->create([
                 'customer_id' => $customer->id,
                 'number' => 'Q-'.str_pad((string) DocumentSequence::next('quote', 10001), 5, '0', STR_PAD_LEFT),
@@ -46,6 +50,9 @@ class QuoteService
 
             return $quote->fresh('items');
         });
+        wento_action('quote.request', 'after', ['id' => (int) $quote->id, 'customer_id' => (int) $customer->id, 'cart_id' => (int) $cart->id]);
+
+        return $quote;
     }
 
     /** @return array<string, mixed> */

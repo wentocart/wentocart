@@ -50,8 +50,8 @@ class MarketplaceReturnsTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -114,7 +114,7 @@ class MarketplaceReturnsTest extends MarketplaceTestCase
 
     protected function markPaid(Order $order): void
     {
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
         app(\App\Domain\Marketplace\Services\SellerService::class)->markOrderPaid($order->fresh());
     }
 

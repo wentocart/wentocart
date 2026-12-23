@@ -349,7 +349,8 @@ class AiSettings
             'id' => $id,
             'driver' => $driver,
             'label' => AiProviderCatalog::find($driver)['label'] ?? $driver,
-            'api_key' => $legacyKey,
+            // ai.api_key now reads back plain; keep the connection's key encrypted at rest.
+            'api_key' => Crypt::encryptString(self::decryptKey($legacyKey) ?? $legacyKey),
             'model' => trim((string) ShopSetting::get('ai.model', 'gpt-4o-mini')) ?: 'gpt-4o-mini',
             'base_url' => '',
         ]]);

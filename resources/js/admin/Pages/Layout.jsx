@@ -89,7 +89,7 @@ function ShopContextBar({ shop }) {
 }
 
 export default function Layout({ children, mainClassName }) {
-    const { auth, shop, url, i18n, tools, appNav, moduleNav, jump } = usePage().props;
+    const { auth, shop, url, i18n, tools, appNav, moduleNav, jump, app } = usePage().props;
     const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPalette();
     setI18nMessages(i18n?.messages);
     setPriceFormat(shop?.pricing);
@@ -136,6 +136,10 @@ export default function Layout({ children, mainClassName }) {
             return isSuper;
         }
         const p = typeof item === 'string' ? item : item.permission;
+        // A list means any one of these permissions shows the item.
+        if (Array.isArray(p)) {
+            return perms.includes('*') || p.some((slug) => slug === '*' || perms.includes(slug));
+        }
         return !p || p === '*' || perms.includes('*') || perms.includes(p);
     };
     const admin = auth.admin;
@@ -269,10 +273,20 @@ export default function Layout({ children, mainClassName }) {
             />
             <div className={ui.shell}>
                 <header className={ui.topbar}>
-                    <button type="button" className={ui.topSearch} onClick={() => setPaletteOpen(true)}>
+                    <button
+                        type="button"
+                        className={ui.topSearch}
+                        onClick={() => setPaletteOpen(true)}
+                        aria-label={t('admin.shell.search', 'Search products, orders, customers…')}
+                        title={t('admin.shell.search', 'Search products, orders, customers…')}
+                    >
                         <Icon name="search" />
-                        <span>{t('admin.shell.search', 'Search products, orders, customers…')}</span>
-                        <span className="ml-auto text-xs text-neutral-400">{jump?.label || 'Ctrl+F'}</span>
+                        {/* One line at every width: full hint on wide screens, "Search…" on laptops, icon only on phones. */}
+                        <span className={ui.topSearchLabel}>
+                            <span className="hidden xl:inline">{t('admin.shell.search', 'Search products, orders, customers…')}</span>
+                            <span className="xl:hidden">{t('admin.shell.search_short', 'Search…')}</span>
+                        </span>
+                        <span className={ui.topSearchKey}>{jump?.label || 'Ctrl+F'}</span>
                     </button>
                     <div className={ui.topActions}>
                         <HeaderFixProgress />
@@ -305,7 +319,7 @@ export default function Layout({ children, mainClassName }) {
                             className={ui.topShopLink}
                         >
                             <Icon name="globe" />
-                            {t('admin.shell.view_shop', 'View Shop')}
+                            {t('admin.shell.view_shop', 'View shop')}
                         </a>
                         <NotificationBell />
                         <div className={ui.topProfile} ref={profileRef}>
@@ -342,6 +356,11 @@ export default function Layout({ children, mainClassName }) {
                                         <Icon name="pencil" />
                                         {t('admin.account.edit_profile', 'Edit profile')}
                                     </Link>
+                                    {app?.version ? (
+                                        <div className="border-t border-slate-100 px-3 py-1.5 text-[11px] text-slate-400">
+                                            {app?.name || 'WentoCart'} v{app.version}
+                                        </div>
+                                    ) : null}
                                 </div>
                             ) : null}
                         </div>

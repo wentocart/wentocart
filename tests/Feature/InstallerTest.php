@@ -68,10 +68,12 @@ class InstallerTest extends TestCase
         AdminPath::write('desk');
 
         try {
+            // The page is public: a custom admin address is only shown to a signed-in admin.
             $this->get('/installed')
                 ->assertOk()
-                ->assertSee('http://localhost/desk/login', false)
+                ->assertDontSee('desk/login', false)
                 ->assertDontSee('http://localhost/admin/login', false);
+            // Signed-in admins still see it: InstallAndDependencyHardeningTest.
         } finally {
             AdminPath::write('admin');
         }

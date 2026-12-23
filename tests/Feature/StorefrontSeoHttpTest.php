@@ -373,12 +373,12 @@ class StorefrontSeoHttpTest extends TestCase
         $this->assertStringContainsString('<g:description>', $xml);
     }
 
-    public function test_help_ssr_includes_faq_page_json_ld(): void
+    public function test_help_redirects_to_the_canonical_help_center_page(): void
     {
-        $this->get('/help')
-            ->assertOk()
-            ->assertSee('FAQPage', false)
-            ->assertSee('acceptedAnswer', false);
+        // /help is the editable CMS Help Center page; bare slugs 301 to the canonical {id}-{slug} URL.
+        $location = (string) $this->get('/help')->assertStatus(301)->headers->get('Location');
+        $this->assertMatchesRegularExpression('#/\d+-help$#', $location);
+        $this->get(parse_url($location, PHP_URL_PATH))->assertOk()->assertSee('Help Center', false);
     }
 
     public function test_product_with_review_emits_aggregate_rating(): void

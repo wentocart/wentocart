@@ -68,10 +68,16 @@ class AdminGraphqlWave156Test extends TestCase
         $this->assertContains('203.0.113.0/24', $create->json('data.createIntegrationToken.allowed_ips') ?? []);
         $plain = (string) $create->json('data.createIntegrationToken.plain_token');
 
-        // Loopback always allowed (API parity) even when allowlist is set.
-        $ok = $this->withToken($plain)->postJson('/api/v1/console/graphql', [
+        // Loopback is not allowed implicitly: behind a proxy without TRUSTED_PROXIES
+        // every request looks like 127.0.0.1, which would bypass the allowlist.
+        $blocked = $this->withToken($plain)->postJson('/api/v1/console/graphql', [
             'query' => '{ __typename }',
         ]);
+        $blocked->assertStatus(401);
+
+        $ok = $this->withToken($plain)
+            ->withServerVariables(['REMOTE_ADDR' => '203.0.113.10'])
+            ->postJson('/api/v1/console/graphql', ['query' => '{ __typename }']);
         $ok->assertOk();
     }
 }

@@ -30,15 +30,16 @@ class SellerBookingsRestController extends Controller
         $from = $request->query('from') ?? $request->query('date_from');
         $to = $request->query('to') ?? $request->query('date_to');
 
+        // seller_order_items has no seller_id column: scope through the seller's orders.
         $orderItemIds = SellerOrderItem::query()
-            ->where('seller_id', $seller->id)
+            ->whereHas('sellerOrder', fn ($q) => $q->where('seller_id', $seller->id))
             ->pluck('order_item_id')
             ->filter()
             ->map(fn ($id) => (int) $id)
             ->all();
 
         $query = OrderItem::query()
-            ->with(['order:id,number,status,email,grand_total,created_at'])
+            ->with(['order:id,number,status,email,created_at'])
             ->whereNotNull('booking_date')
             ->whereIn('id', $orderItemIds !== [] ? $orderItemIds : [0])
             ->orderBy('booking_date')
@@ -64,8 +65,11 @@ class SellerBookingsRestController extends Controller
                 'sku' => (string) $item->sku,
                 'from' => optional($item->booking_date)?->toDateString(),
                 'to' => optional($item->booking_end_date ?? $item->booking_date)?->toDateString(),
-                'price' => (float) ($item->order?->grand_total ?? $item->total),
-                'customerEmail' => (string) ($item->order?->email ?? ''),
+                // Security: this seller's booked line only, never the whole (multi-seller) order total.
+                'price' => (float) $item->total,
+                'customerEmail' => \App\Domain\Marketplace\SellerCustomerPrivacy::visible()
+                    ? (string) ($item->order?->email ?? '')
+                    : \App\Domain\Marketplace\SellerCustomerPrivacy::maskEmail((string) ($item->order?->email ?? '')),
                 'bookingDate' => optional($item->booking_date)?->toDateString(),
             ])->values()->all(),
             'meta' => [

@@ -20,16 +20,18 @@ import {
     TONE_HEX,
 } from '../../ui';
 import { catalogImageUrl } from '../../lib/catalogMedia';
+import PaymentInsights from './paymentInsights';
+import { confirmDialog } from '../../ui';
 
 function statusLabel(status) {
     if (status === 'completed') {
         return t('admin.orders.delivered', 'Delivered');
     }
     if (status === 'partial') {
-        return t('admin.orders.partially_paid', 'Partially Paid');
+        return t('admin.orders.partially_paid', 'Partially paid');
     }
     if (status === 'partially_refunded') {
-        return t('admin.orders.partially_refunded', 'Partially Refunded');
+        return t('admin.orders.partially_refunded', 'Partially refunded');
     }
 
     return (status || 'pending').replace(/^\w/, (c) => c.toUpperCase());
@@ -149,16 +151,16 @@ function Totals({ order }) {
                 <div className={`${ui.muted} text-xs mb-2`}>FX rate at place: {order.currency_rate}</div>
             ) : null}
             <div className={`${ui.summaryGrand} border-0 pt-2`}>
-                <span className={ui.cellStrong}>{t('admin.orders.order_total', 'Order Total')}</span>
+                <span className={ui.cellStrong}>{t('admin.orders.order_total', 'Order total')}</span>
                 <span className={ui.orderTotalChip}>{money(order.grand_total, order.currency_code)}</span>
             </div>
             <div className={`${ui.summaryRow} pt-2 border-t border-neutral-100`}>
-                <span>{t('admin.orders.paid_amount', 'Amount Paid')}</span>
+                <span>{t('admin.orders.paid_amount', 'Amount paid')}</span>
                 <span className="font-medium text-emerald-600">{money(paid, order.currency_code)}</span>
             </div>
             {due > 0.009 ? (
                 <div className={ui.summaryRow}>
-                    <span className="font-medium text-amber-700">{t('admin.orders.balance_due', 'Balance Due')}</span>
+                    <span className="font-medium text-amber-700">{t('admin.orders.balance_due', 'Balance due')}</span>
                     <span className="font-semibold text-amber-600">{money(due, order.currency_code)}</span>
                 </div>
             ) : null}
@@ -174,7 +176,7 @@ function SectionIcon({ name }) {
     );
 }
 
-export default function Show({ order, moduleSlots = [], orderActionSlots = [], stages = [], timeline = [], shop_returns = [], eu_withdrawals = [], can_buy_label = false, can_void_label = false, has_credit_slip = false, refunds = [], order_pdf = true, invoices_enabled = true, invoice_ready = false }) {
+export default function Show({ order, moduleSlots = [], orderActionSlots = [], stages = [], timeline = [], shop_returns = [], eu_withdrawals = [], can_buy_label = false, can_void_label = false, has_credit_slip = false, refunds = [], order_pdf = true, invoices_enabled = true, invoice_ready = false, payment_insights = null }) {
     const [moreOpen, setMoreOpen] = useState(false);
     const moreActionsRef = useRef(null);
     const [statusOpen, setStatusOpen] = useState(false);
@@ -228,7 +230,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                 crumbs={[
                     { href: '/admin/orders', label: t('admin.orders.orders', 'Orders') },
                     { href: '/admin/orders', label: t('admin.orders.order', 'Order') },
-                    { label: t('admin.orders.order_details', 'Order Details') },
+                    { label: t('admin.orders.order_details', 'Order details') },
                 ]}
                 description={`${t('admin.orders.created_on', 'Created on')} ${created ? formatCreatedOn(order.created_at) : '—'}`}
                 actions={(
@@ -236,17 +238,17 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         {canInvoice ? (
                             <>
                                 <Button variant="secondary" native href={`/admin/orders/${order.id}/invoice/download`} icon="download">
-                                    {t('admin.orders.download_invoice', 'Download Invoice')}
+                                    {t('admin.orders.download_invoice', 'Download invoice')}
                                 </Button>
                                 <Button variant="secondary" href={`/admin/orders/${order.id}/invoice`} icon="eye">
-                                    {t('admin.orders.view_invoice', 'View Invoice')}
+                                    {t('admin.orders.view_invoice', 'View invoice')}
                                 </Button>
                             </>
                         ) : null}
                         <ModuleActionButtons slots={orderActionSlots} />
                         <div className="relative" ref={moreActionsRef}>
                             <Button variant="secondary" type="button" icon="more" onClick={() => setMoreOpen((open) => !open)}>
-                                {t('admin.orders.more_actions', 'More Actions')}
+                                {t('admin.orders.more_actions', 'More actions')}
                             </Button>
                             <PortalMenu open={moreOpen} onClose={() => setMoreOpen(false)} anchorRef={moreActionsRef}>
                                 {order_pdf ? (
@@ -263,33 +265,33 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                                                 window.print();
                                             }}
                                         >
-                                            {t('admin.orders.print_order', 'Print Order')}
+                                            {t('admin.orders.print_order', 'Print order')}
                                         </button>
                                     </>
                                 ) : null}
                                 {canCredit ? (
                                     <>
                                         <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/credit-slip`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.credit_slip', 'View Credit Slip')}
+                                            {t('admin.nav.credit_slip', 'View credit slip')}
                                         </Link>
                                         <a className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/credit-slip/download`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.orders.download_credit_slip', 'Download Credit Slip')}
+                                            {t('admin.orders.download_credit_slip', 'Download credit slip')}
                                         </a>
                                     </>
                                 ) : null}
                                 {canDelivery ? (
                                     <>
                                         <Link className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/delivery-slip`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.nav.delivery_slip', 'View Delivery Slip')}
+                                            {t('admin.nav.delivery_slip', 'View delivery slip')}
                                         </Link>
                                         <a className={ui.popItem} role="menuitem" href={`/admin/orders/${order.id}/delivery-slip/download`} onClick={() => setMoreOpen(false)}>
-                                            {t('admin.orders.download_delivery_slip', 'Download Delivery Slip')}
+                                            {t('admin.orders.download_delivery_slip', 'Download delivery slip')}
                                         </a>
                                     </>
                                 ) : null}
                             </PortalMenu>
                         </div>
-                        <Button href={`/admin/orders/${order.id}/edit`} icon="pencil">{t('admin.orders.edit_order', 'Edit Order')}</Button>
+                        <Button href={`/admin/orders/${order.id}/edit`} icon="pencil">{t('admin.orders.edit_order', 'Edit order')}</Button>
                     </>
                 )}
             />
@@ -300,7 +302,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         <div className={ui.sectionHead}>
                             <div className="flex min-w-0 items-center gap-3">
                                 <SectionIcon name="info" />
-                                <h2 className={ui.sectionTitle}>{t('admin.orders.order_information', 'Order Information')}</h2>
+                                <h2 className={ui.sectionTitle}>{t('admin.orders.order_information', 'Order information')}</h2>
                             </div>
                             {can_buy_label && !(order.shipments || []).some((row) => row.tracking_number && row.status !== 'cancelled') ? (
                                 <Button type="button" variant="secondary" onClick={() => router.post(`/admin/orders/${order.id}/label`)}>
@@ -312,8 +314,11 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                                     type="button"
                                     variant="outline"
                                     className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                                    onClick={() => {
-                                        if (window.confirm(t('admin.orders.confirm_void_label', 'Are you sure you want to void this shipping label? The carrier will be requested to refund postage.'))) {
+                                    onClick={async () => {
+                                        if (await confirmDialog({
+                                            message: t('admin.orders.confirm_void_label', 'Void this shipping label? It can no longer be used, and the carrier is asked to refund the postage.'),
+                                            confirmLabel: t('admin.orders.void_label', 'Void label'),
+                                        })) {
                                             router.post(`/admin/orders/${order.id}/label/void`);
                                         }
                                     }}
@@ -371,7 +376,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         <div className={ui.sectionHead}>
                             <div className="flex min-w-0 items-center gap-3">
                                 <SectionIcon name="package" />
-                                <h2 className={ui.sectionTitle}>{t('admin.orders.current_order_status', 'Current Order Status')}</h2>
+                                <h2 className={ui.sectionTitle}>{t('admin.orders.current_order_status', 'Current order status')}</h2>
                             </div>
                         </div>
                         <div className={ui.orderStatusHeroWrap}>
@@ -380,13 +385,28 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         </div>
                         <form
                             className="space-y-3"
-                            onSubmit={(e) => {
+                            onSubmit={async (e) => {
                                 e.preventDefault();
+                                const next = stageOptions.find((stage) => String(stage.id) === String(form.data.order_stage_id));
+                                if (next && next.code !== order.status && ['cancelled', 'refunded'].includes(next.code)) {
+                                    const ok = await confirmDialog({
+                                        message: next.code === 'cancelled'
+                                            ? t('admin.orders.cancel_confirm', 'Cancel this order? The customer may be emailed and the order can no longer be fulfilled. No money is refunded automatically.')
+                                            : t('admin.orders.mark_refunded_confirm', 'Mark this order as refunded? This only changes the status. Use Refund payment on the edit screen to send money back.'),
+                                        confirmLabel: next.code === 'cancelled'
+                                            ? t('admin.orders.cancel_order', 'Cancel order')
+                                            : t('admin.orders.mark_refunded', 'Mark refunded'),
+                                        cancelLabel: t('admin.orders.keep_status', 'Keep current status'),
+                                    });
+                                    if (!ok) {
+                                        return;
+                                    }
+                                }
                                 form.post(`/admin/orders/${order.id}/status`);
                             }}
                         >
                             <Button type="button" variant="outline" className="w-full" onClick={() => setStatusOpen((open) => !open)}>
-                                {t('admin.orders.update_status', 'Update Status')}
+                                {t('admin.orders.update_status', 'Update status')}
                             </Button>
                             {statusOpen ? (
                                 <>
@@ -402,7 +422,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                                         onChange={(e) => form.setData('comment', e.target.value)}
                                     />
                                     <Button icon="check" busy={form.processing} className="w-full">
-                                        {t('admin.orders.update_status', 'Update Status')}
+                                        {t('admin.orders.update_status', 'Update status')}
                                     </Button>
                                 </>
                             ) : null}
@@ -413,7 +433,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         <div className={ui.sectionHead}>
                             <div className="flex min-w-0 items-center gap-3">
                                 <SectionIcon name="clock" />
-                                <h2 className={ui.sectionTitle}>{t('admin.orders.order_status_history', 'Order Status History')}</h2>
+                                <h2 className={ui.sectionTitle}>{t('admin.orders.order_status_history', 'Order status history')}</h2>
                             </div>
                         </div>
                         {historiesOldest.length ? (
@@ -450,7 +470,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         <div className={ui.sectionHead}>
                             <div className="flex min-w-0 items-center gap-3">
                                 <SectionIcon name="user" />
-                                <h2 className={ui.sectionTitle}>{t('admin.orders.customer_details', 'Customer Details')}</h2>
+                                <h2 className={ui.sectionTitle}>{t('admin.orders.customer_details', 'Customer details')}</h2>
                             </div>
                             {order.customer_id ? (
                                 <Button variant="secondary" href={`/admin/customers/${order.customer_id}`}>
@@ -517,7 +537,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                         </div>
                         <div className="grid grid-cols-[minmax(0,1fr)_7rem_6rem_7rem] gap-3 text-xs font-medium text-neutral-500 pb-2 border-b border-neutral-100">
                             <span>{t('admin.orders.product', 'Product')}</span>
-                            <span className="text-right">{t('admin.orders.unit_price', 'Unit Price')}</span>
+                            <span className="text-right">{t('admin.orders.unit_price', 'Unit price')}</span>
                             <span className="text-center">{t('admin.orders.quantity', 'Quantity')}</span>
                             <span className="text-right">{t('admin.orders.total', 'Total')}</span>
                         </div>
@@ -583,27 +603,27 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                     <div className={ui.sectionHead}>
                         <div className="flex min-w-0 items-center gap-3">
                             <SectionIcon name="bag" />
-                            <h2 className={ui.sectionTitle}>{t('admin.orders.payment_information', 'Payment Information')}</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.orders.payment_information', 'Payment information')}</h2>
                         </div>
                     </div>
                     <div className={ui.orderPayGrid}>
                         <div className="grid gap-x-8 gap-y-1 sm:grid-cols-2">
                             <Row label={t('admin.orders.method', 'Method')}>{order.payment_method?.name || '—'}</Row>
-                            <Row label={t('admin.orders.payment_status', 'Payment Status')}>
+                            <Row label={t('admin.orders.payment_status', 'Payment status')}>
                                 <Badge tone={statusTone(order.payment_status)}>{statusLabel(order.payment_status)}</Badge>
                             </Row>
                             <Row label={t('admin.orders.transaction_id', 'Transaction ID')}>{order.number}</Row>
-                            <Row label={t('admin.orders.paid_on', 'Paid On')}>
+                            <Row label={t('admin.orders.paid_on', 'Paid on')}>
                                 {order.payment_status === 'paid' && created
                                     ? formatDateTime(order.created_at)
                                     : '—'}
                             </Row>
-                            <Row label={t('admin.orders.total_price', 'Total Price')}>{money(order.grand_total, order.currency_code)}</Row>
-                            <Row label={t('admin.orders.paid_amount', 'Amount Paid')}>
+                            <Row label={t('admin.orders.total_price', 'Total price')}>{money(order.grand_total, order.currency_code)}</Row>
+                            <Row label={t('admin.orders.paid_amount', 'Amount paid')}>
                                 <span className="font-medium text-emerald-600">{money(paid, order.currency_code)}</span>
                             </Row>
                             {due > 0.009 ? (
-                                <Row label={t('admin.orders.balance_due', 'Balance Due')}>
+                                <Row label={t('admin.orders.balance_due', 'Balance due')}>
                                     <span className="font-semibold text-amber-600">{money(due, order.currency_code)}</span>
                                 </Row>
                             ) : null}
@@ -614,13 +634,13 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                                     <Icon name="check" className="h-6 w-6" />
                                 </span>
                                 <div>
-                                    <div className={ui.cellStrong}>{t('admin.orders.invoice_available', 'Invoice Available')}</div>
+                                    <div className={ui.cellStrong}>{t('admin.orders.invoice_available', 'Invoice available')}</div>
                                     <p className={`${ui.muted} mt-1`}>
                                         {t('admin.orders.invoice_available_hint', 'You can view or download the invoice for this order.')}
                                     </p>
                                 </div>
                                 <Button variant="secondary" href={`/admin/orders/${order.id}/invoice`} icon="eye">
-                                    {t('admin.orders.view_invoice', 'View Invoice')}
+                                    {t('admin.orders.view_invoice', 'View invoice')}
                                 </Button>
                             </div>
                         ) : null}
@@ -641,6 +661,7 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                             </div>
                         ) : null}
                     </div>
+                    <PaymentInsights orderId={order.id} info={payment_insights} currency={order.currency_code} />
                 </section>
 
                 {(canCredit || refunds.length > 0) ? (
@@ -655,9 +676,9 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                             {canCredit ? (
                                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-3">
                                     <div>
-                                        <div className="font-medium text-neutral-900">{t('admin.nav.credit_slip', 'Credit Slip')}</div>
+                                        <div className="font-medium text-neutral-900">{t('admin.nav.credit_slip', 'Credit slip')}</div>
                                         <div className="text-sm text-neutral-500">
-                                            {t('admin.orders.total_refunded', 'Total Refunded')}: {money(order.refunded_total || 0, order.currency_code)}
+                                            {t('admin.orders.total_refunded', 'Total refunded')}: {money(order.refunded_total || 0, order.currency_code)}
                                         </div>
                                     </div>
                                     <div className="flex gap-2">
@@ -734,7 +755,18 @@ export default function Show({ order, moduleSlots = [], orderActionSlots = [], s
                                             </Button>
                                         ) : null}
                                         {['approved', 'received'].includes(row.status) ? (
-                                            <Button type="button" onClick={() => router.post(`/admin/orders/${order.id}/returns/${row.id}/refund`)}>
+                                            <Button
+                                                type="button"
+                                                onClick={async () => {
+                                                    if (await confirmDialog({
+                                                        tone: 'warning',
+                                                        message: t('admin.orders.refund_return_confirm', 'Refund this return of {amount}? The refund is recorded on the order and cannot be reversed here.', { amount: money(row.refund_total, order.currency_code) }),
+                                                        confirmLabel: t('admin.orders.refund_return', 'Refund return'),
+                                                    })) {
+                                                        router.post(`/admin/orders/${order.id}/returns/${row.id}/refund`, {}, { preserveScroll: true });
+                                                    }
+                                                }}
+                                            >
                                                 {t('admin.orders.refund_return', 'Refund return')}
                                             </Button>
                                         ) : null}

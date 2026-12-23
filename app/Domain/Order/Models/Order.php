@@ -22,7 +22,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'email', 'status', 'channel', 'currency_code', 'currency_rate',
     'tax_details', 'payment_method_id', 'shipping_method_id',
-    'payment_details', 'fulfillment_details', 'billing_address', 'shipping_address', 'customer_note',
+    'payment_details', 'fulfillment_details', 'billing_address', 'shipping_address', 'customer_note', 'po_number',
 ])]
 class Order extends Model
 {

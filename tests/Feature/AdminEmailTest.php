@@ -163,8 +163,8 @@ class AdminEmailTest extends TestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Shopper',
             'email' => 'pat.mail@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         Mail::assertSent(ShopHtmlMail::class, 2);
@@ -184,8 +184,8 @@ class AdminEmailTest extends TestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Shopper',
             'email' => 'pat.off@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         Mail::assertSent(ShopHtmlMail::class, 1);
@@ -254,7 +254,7 @@ class AdminEmailTest extends TestCase
 
         Mail::assertNothingSent();
 
-        $order->update(['payment_status' => 'paid']);
+        $order->updateTrusted(['payment_status' => 'paid']);
 
         Mail::assertSent(ShopHtmlMail::class, 2);
         Mail::assertSent(ShopHtmlMail::class, fn (ShopHtmlMail $mail) => $mail->hasTo('buyer.mail@example.com')

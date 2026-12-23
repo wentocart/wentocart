@@ -84,7 +84,7 @@ class SupportService
         $html = '<p>From '.e($ticket->name).' &lt;'.e($ticket->email).'&gt;</p>'
             .$order
             .'<p>'.nl2br(e($ticket->body)).'</p>'
-            .'<p><a href="'.e(url('/admin/support/'.$ticket->id)).'">Open in Support</a></p>';
+            .'<p><a href="'.e(\App\Domain\Security\AdminPath::publicAbsolute('/support/'.$ticket->id)).'">Open in Support</a></p>';
         $subject = 'Support message from '.$ticket->name;
 
         foreach ($recipients as $to) {

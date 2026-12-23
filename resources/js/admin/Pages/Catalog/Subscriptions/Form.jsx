@@ -13,6 +13,7 @@ import {
     Toggle,
     ui,
 } from '../../../ui';
+import { confirmDialog, t, notify } from '../../../ui';
 
 const defaultFrequencies = [
     { value: 'hour', label: 'Hour' },
@@ -167,13 +168,13 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
+                            onClick={async () => {
                                 const assigned = Number(plan.products_count) || 0;
                                 if (assigned > 0) {
-                                    window.alert(`This subscription plan is currently assigned to ${assigned} product${assigned === 1 ? '' : 's'}. Please remove the plan from these products before deleting it.`);
+                                    notify('warning', t('admin.subscriptions.delete_blocked', 'This subscription plan is assigned to {count} product(s). Remove the plan from those products before deleting it.', { count: assigned }));
                                     return;
                                 }
-                                if (window.confirm(`Delete “${plan.name}”?`)) {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: plan.name }))) {
                                     router.delete(`/admin/subscription-plans/${plan.id}`);
                                 }
                             }}
@@ -191,11 +192,11 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>General</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.general', 'General')}</h2>
                         </div>
                         <div className="grid gap-3">
                             <LocalizedField
-                                label="Plan name"
+                                label={t('admin.products.plan_name', 'Plan name')}
                                 required
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
@@ -207,7 +208,7 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                     invalid={!!errorForField('name')}
                                     value={valueForField('name')}
                                     onChange={(e) => setTranslationField('name', e.target.value)}
-                                    placeholder="e.g. Monthly"
+                                    placeholder={t('admin.subscriptions.e_g_monthly', 'e.g. Monthly')}
                                 />
                             </LocalizedField>
                         </div>
@@ -216,18 +217,18 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
                             <div>
-                                <h2 className={ui.sectionTitle}>Trial</h2>
-                                <p className={ui.muted}>Optional free period before billing starts.</p>
+                                <h2 className={ui.sectionTitle}>{t('admin.subscriptions.status_trial', 'Trial')}</h2>
+                                <p className={ui.muted}>{t('admin.subscriptions.optional_free_period_before_billing_starts', 'Optional free period before billing starts.')}</p>
                             </div>
                             <Toggle
-                                label="Enable trial"
+                                label={t('admin.subscriptions.enable_trial', 'Enable trial')}
                                 value={!!form.data.trial_enabled}
                                 onChange={(next) => form.setData('trial_enabled', next)}
                             />
                         </div>
                         {form.data.trial_enabled ? (
                             <div className={ui.fieldGrid3}>
-                                <Field label="Trial duration" required error={form.errors.trial_duration} hint="How many trial periods the customer receives.">
+                                <Field label={t('admin.products.trial_duration', 'Trial duration')} required error={form.errors.trial_duration} hint={t('admin.subscriptions.how_many_trial_periods_the_customer_receives', 'How many trial periods the customer receives.')}>
                                     <Input
                                         wide
                                         type="number"
@@ -238,7 +239,7 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                         onChange={(e) => form.setData('trial_duration', e.target.value)}
                                     />
                                 </Field>
-                                <Field label="Trial cycle" required error={form.errors.trial_cycle}>
+                                <Field label={t('admin.products.trial_cycle', 'Trial cycle')} required error={form.errors.trial_cycle}>
                                     <Input
                                         wide
                                         type="number"
@@ -249,7 +250,7 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                         onChange={(e) => form.setData('trial_cycle', e.target.value)}
                                     />
                                 </Field>
-                                <Field label="Trial frequency" error={form.errors.trial_frequency}>
+                                <Field label={t('admin.products.trial_frequency', 'Trial frequency')} error={form.errors.trial_frequency}>
                                     <Select
                                         wide
                                         value={form.data.trial_frequency}
@@ -262,23 +263,23 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                 </Field>
                             </div>
                         ) : (
-                            <p className={ui.muted}>Turn this on to offer a trial before the first payment.</p>
+                            <p className={ui.muted}>{t('admin.subscriptions.turn_this_on_to_offer_a_trial_before_the_first_p', 'Turn this on to offer a trial before the first payment.')}</p>
                         )}
                     </section>
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
                             <div>
-                                <h2 className={ui.sectionTitle}>Subscription</h2>
-                                <p className={ui.muted}>Billing rules reused by any product that assigns this plan.</p>
+                                <h2 className={ui.sectionTitle}>{t('admin.products.tab.subscription', 'Subscription')}</h2>
+                                <p className={ui.muted}>{t('admin.subscriptions.billing_rules_reused_by_any_product_that_assigns', 'Billing rules reused by any product that assigns this plan.')}</p>
                             </div>
                         </div>
                         <div className={ui.fieldGrid3}>
                             <Field
-                                label="Duration"
+                                label={t('admin.orders.rental_duration', 'Duration')}
                                 required
                                 error={form.errors.duration}
-                                hint="0 means the subscription continues until cancelled. Greater than 0 ends after that many billing cycles."
+                                hint={t('admin.subscriptions.0_means_the_subscription_continues_until_cancell', '0 means the subscription continues until cancelled. Greater than 0 ends after that many billing cycles.')}
                             >
                                 <Input
                                     wide
@@ -290,7 +291,7 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                     onChange={(e) => form.setData('duration', e.target.value)}
                                 />
                             </Field>
-                            <Field label="Cycle" required error={form.errors.cycle} hint="Billed every this many frequency units.">
+                            <Field label={t('admin.products.cycle', 'Cycle')} required error={form.errors.cycle} hint={t('admin.subscriptions.billed_every_this_many_frequency_units', 'Billed every this many frequency units.')}>
                                 <Input
                                     wide
                                     type="number"
@@ -302,7 +303,7 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                                     onChange={(e) => form.setData('cycle', e.target.value)}
                                 />
                             </Field>
-                            <Field label="Frequency" required error={form.errors.frequency}>
+                            <Field label={t('admin.products.frequency', 'Frequency')} required error={form.errors.frequency}>
                                 <Select
                                     wide
                                     value={form.data.frequency}
@@ -320,14 +321,14 @@ export default function Form({ plan, frequencies = defaultFrequencies, return_to
                 <div className={ui.formSide}>
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Status</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.status', 'Status')}</h2>
                         </div>
                         <Checkbox
-                            label="Enabled"
+                            label={t('admin.common.enabled', 'Enabled')}
                             checked={!!form.data.is_enabled}
                             onChange={(e) => form.setData('is_enabled', e.target.checked)}
                         />
-                        <p className={`${ui.metaK} mt-2`}>Disabled plans cannot be newly assigned to products. Existing assignments are kept.</p>
+                        <p className={`${ui.metaK} mt-2`}>{t('admin.subscriptions.disabled_plans_cannot_be_newly_assigned_to_produ', 'Disabled plans cannot be newly assigned to products. Existing assignments are kept.')}</p>
                     </section>
 
                     <section className={ui.sectionCard}>

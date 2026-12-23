@@ -23,6 +23,7 @@ import {
     t,
 } from '../../ui';
 import { catalogImageUrl } from '../../lib/catalogMedia';
+import { notify } from '../../ui';
 
 function initials(name) {
     return (name || 'C')
@@ -367,16 +368,16 @@ export default function Create({
     return (
         <Layout>
             <PageHeader
-                title={t('admin.orders.add_new_order', 'Add New Order')}
+                title={t('admin.orders.add_new_order', 'Add new order')}
                 crumbs={[
                     { href: '/admin/orders', label: t('admin.orders.orders', 'Orders') },
-                    { label: t('admin.orders.add_new_order', 'Add New Order') },
+                    { label: t('admin.orders.add_new_order', 'Add new order') },
                 ]}
                 actions={(
                     <>
                         <Button variant="secondary" href="/admin/orders">{t('admin.orders.discard', 'Discard')}</Button>
                         <Button variant="secondary" type="button" onClick={() => save(true)} busy={form.processing}>{t('admin.orders.save_as_draft', 'Save as Draft')}</Button>
-                        <Button type="button" icon="check" onClick={() => save(false)} busy={form.processing}>{t('admin.orders.save_order', 'Save Order')}</Button>
+                        <Button type="button" icon="check" onClick={() => save(false)} busy={form.processing}>{t('admin.orders.save_order', 'Save order')}</Button>
                     </>
                 )}
             />
@@ -389,7 +390,7 @@ export default function Create({
                         <div className={ui.sectionHead}>
                             <h2 className={ui.sectionTitle}>{t('admin.orders.customer', 'Customer')}</h2>
                         </div>
-                        <label className={ui.label}>{t('admin.orders.select_customer', 'Select Customer')}<span className={ui.req}>*</span></label>
+                        <label className={ui.label}>{t('admin.orders.select_customer', 'Select customer')}<span className={ui.req}>*</span></label>
                         <div className={cx(ui.row, 'mt-1 mb-3')}>
                             <Select
                                 className="flex-1"
@@ -406,7 +407,7 @@ export default function Create({
                         <FieldError>{form.errors.customer_id}</FieldError>
 
                         <div className="mt-3">
-                            <label className={ui.label}>{t('admin.orders.billing_address', 'Billing Address')}</label>
+                            <label className={ui.label}>{t('admin.orders.billing_address', 'Billing address')}</label>
                             <Select
                                 wide
                                 className="mt-1"
@@ -464,7 +465,7 @@ export default function Create({
                                     <Input wide className="mt-1" value={newCustomer.postal_code} onChange={(e) => setNewCustomer({ ...newCustomer, postal_code: e.target.value })} />
                                 </div>
                                 <div className="sm:col-span-2">
-                                    <Button type="submit" variant="sm" icon="check">{t('admin.orders.save_customer', 'Save Customer')}</Button>
+                                    <Button type="submit" variant="sm" icon="check">{t('admin.orders.save_customer', 'Save customer')}</Button>
                                 </div>
                             </form>
                         ) : null}
@@ -472,7 +473,7 @@ export default function Create({
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_items', 'Order Items')}</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_items', 'Order items')}</h2>
                             <div className={ui.toolbar}>
                                 <Button
                                     type="button"
@@ -482,9 +483,9 @@ export default function Create({
                                         setProductQuery('');
                                     }}
                                 >
-                                    {t('admin.orders.add_product', 'Add Product')}
+                                    {t('admin.orders.add_product', 'Add product')}
                                 </Button>
-                                <Button type="button" variant="secondary" onClick={addCustomItem}>{t('admin.orders.add_custom_item', 'Add Custom Item')}</Button>
+                                <Button type="button" variant="secondary" onClick={addCustomItem}>{t('admin.orders.add_custom_item', 'Add custom item')}</Button>
                             </div>
                         </div>
 
@@ -526,7 +527,7 @@ export default function Create({
                                                                 <div className={ui.cellStrong}>{item.name}</div>
                                                             )}
                                                             <div className={ui.cellSub}>{item.sku}</div>
-                                                            {item.stock_status !== 'out_of_stock' && !item.custom ? <div className={ui.cellSub}>{t('admin.orders.in_stock', 'In Stock')}</div> : null}
+                                                            {item.stock_status !== 'out_of_stock' && !item.custom ? <div className={ui.cellSub}>{t('admin.orders.in_stock', 'In stock')}</div> : null}
                                                         </div>
                                                     </div>
                                                 </Td>
@@ -602,7 +603,7 @@ export default function Create({
                         <FieldError>{form.errors.items}</FieldError>
 
                         <div className="mt-4">
-                            <label className={ui.label}>{t('admin.orders.add_order_note', 'Add Order Note')}</label>
+                            <label className={ui.label}>{t('admin.orders.add_order_note', 'Add order note')}</label>
                             <Textarea
                                 className="mt-1"
                                 maxLength={500}
@@ -616,11 +617,11 @@ export default function Create({
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_settings', 'Order Settings')}</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.orders.order_settings', 'Order settings')}</h2>
                         </div>
                         <div className={ui.fieldGrid3}>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.sales_channel', 'Sales Channel')}</label>
+                                <label className={ui.label}>{t('admin.orders.sales_channel', 'Sales channel')}</label>
                                 <Select wide className="mt-1" value={form.data.sales_channel_id} onChange={(e) => form.setData('sales_channel_id', e.target.value)}>
                                     {salesChannels.map((row) => (
                                         <option key={row.id} value={row.id}>{row.name}</option>
@@ -628,7 +629,7 @@ export default function Create({
                                 </Select>
                             </div>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.order_date', 'Order Date')}<span className={ui.req}>*</span></label>
+                                <label className={ui.label}>{t('admin.orders.order_date', 'Order date')}<span className={ui.req}>*</span></label>
                                 <Input wide className="mt-1" type="datetime-local" value={form.data.created_at} onChange={(e) => form.setData('created_at', e.target.value)} />
                             </div>
                             <div>
@@ -640,7 +641,7 @@ export default function Create({
                                 </Select>
                             </div>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.payment_method', 'Payment Method')}</label>
+                                <label className={ui.label}>{t('admin.orders.payment_method', 'Payment method')}</label>
                                 <Select wide className="mt-1" value={form.data.payment_method_id} onChange={(e) => form.setData('payment_method_id', e.target.value)}>
                                     <option value="">{t('admin.orders.select_a_method', 'Select a method')}</option>
                                     {paymentMethods.map((method) => (
@@ -649,7 +650,7 @@ export default function Create({
                                 </Select>
                             </div>
                             <div>
-                                <label className={ui.label}>{t('admin.orders.shipping_method', 'Shipping Method')}</label>
+                                <label className={ui.label}>{t('admin.orders.shipping_method', 'Shipping method')}</label>
                                 <Select wide className="mt-1" value={form.data.shipping_method_id} onChange={(e) => form.setData('shipping_method_id', e.target.value)}>
                                     <option value="">{t('admin.orders.select_a_method', 'Select a method')}</option>
                                     {shippingMethods.map((method) => (
@@ -660,7 +661,7 @@ export default function Create({
                             <div>
                                 <label className={ui.label}>{t('admin.orders.warehouse', 'Warehouse')}</label>
                                 <Select wide className="mt-1" value={form.data.warehouse} onChange={(e) => form.setData('warehouse', e.target.value)}>
-                                    <option>{t('admin.orders.default_warehouse', 'Default Warehouse')}</option>
+                                    <option>{t('admin.orders.default_warehouse', 'Default warehouse')}</option>
                                 </Select>
                             </div>
                         </div>
@@ -669,28 +670,28 @@ export default function Create({
 
                 <aside className={ui.formSide}>
                     <section className={ui.sectionCard}>
-                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_summary', 'Order Summary')}</h2>
+                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.order_summary', 'Order summary')}</h2>
                         <div className={ui.summaryRow}><span>{t('admin.orders.subtotal', 'Subtotal')}</span><span>{money(totals.subtotal, form.data.currency_code)}</span></div>
                         <div className={ui.summaryRow}><span>{t('admin.orders.discount', 'Discount')}</span><span>-{money(totals.discount, form.data.currency_code)}</span></div>
                         <div className={ui.summaryRow}><span>{t('admin.orders.shipping', 'Shipping')}</span><span>{money(totals.shipping, form.data.currency_code)}</span></div>
                         <div className={ui.summaryRow}><span>{t('admin.orders.tax', 'Tax')}</span><span>{money(totals.tax, form.data.currency_code)}</span></div>
                         <div className={ui.summaryGrand}>
-                            <span className="font-medium">{t('admin.orders.order_total', 'Order Total')}</span>
+                            <span className="font-medium">{t('admin.orders.order_total', 'Order total')}</span>
                             <span className={ui.summaryGrandAmt}>{money(totals.grand, form.data.currency_code)}</span>
                         </div>
                         <div className={ui.summaryRow}>
-                            <span>{t('admin.orders.total_items', 'Total Items')}</span>
+                            <span>{t('admin.orders.total_items', 'Total items')}</span>
                             <span>{form.data.items.length}</span>
                         </div>
                         <div className={ui.summaryRow}>
-                            <span>{t('admin.orders.total_quantity', 'Total Quantity')}</span>
+                            <span>{t('admin.orders.total_quantity', 'Total quantity')}</span>
                             <span>{totals.qty}</span>
                         </div>
                     </section>
 
                     <section className={ui.sectionCard}>
-                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.payment_summary', 'Payment Summary')}</h2>
-                        <label className={ui.label}>{t('admin.orders.payment_status', 'Payment Status')}</label>
+                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.payment_summary', 'Payment summary')}</h2>
+                        <label className={ui.label}>{t('admin.orders.payment_status', 'Payment status')}</label>
                         <Select
                             wide
                             className="mt-1"
@@ -721,7 +722,7 @@ export default function Create({
                                     <option key={row.id} value={row.id}>{row.name}</option>
                                 ))}
                         </Select>
-                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.paid_amount', 'Paid Amount')}</label>
+                        <label className={cx(ui.label, 'mt-3')}>{t('admin.orders.paid_amount', 'Paid amount')}</label>
                         <Input
                             wide
                             className="mt-1"
@@ -751,7 +752,7 @@ export default function Create({
                             }}
                         />
                         <div className="mt-3">
-                            <div className={ui.metaK}>{t('admin.orders.balance_due', 'Balance Due')}</div>
+                            <div className={ui.metaK}>{t('admin.orders.balance_due', 'Balance due')}</div>
                             <div className={cx('text-base font-semibold mt-0.5', balance > 0.009 ? 'text-amber-600' : 'text-emerald-600')}>
                                 {money(balance, form.data.currency_code)}
                             </div>
@@ -759,7 +760,7 @@ export default function Create({
                     </section>
 
                     <section className={ui.sectionCard}>
-                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.customer_summary', 'Customer Summary')}</h2>
+                        <h2 className={cx(ui.sectionTitle, 'mb-3')}>{t('admin.orders.customer_summary', 'Customer summary')}</h2>
                         {selectedCustomer ? (
                             <>
                                 <div className={ui.row}>
@@ -783,12 +784,12 @@ export default function Create({
                     <section className={ui.sectionCard}>
                         <h2 className={cx(ui.sectionTitle, 'mb-2')}>{t('admin.orders.actions', 'Actions')}</h2>
                         <div className={ui.actionList}>
-                            <button type="button" className={ui.actionItem} onClick={() => window.alert(t('admin.orders.save_the_order_first_to_send_email', 'Save the order first to send email.'))}>
-                                <Icon name="file" /> {t('admin.orders.send_order_email', 'Send Order Email')}
+                            <button type="button" className={ui.actionItem} onClick={() => notify('warning', t('admin.orders.save_the_order_first_to_send_email', 'Save the order first to send email.'))}>
+                                <Icon name="file" /> {t('admin.orders.send_order_email', 'Send order email')}
                             </button>
                             {order_pdf ? (
                                 <button type="button" className={ui.actionItem} onClick={() => window.print()}>
-                                    <Icon name="download" /> {t('admin.orders.print_order', 'Print Order')}
+                                    <Icon name="download" /> {t('admin.orders.print_order', 'Print order')}
                                 </button>
                             ) : null}
                             <button type="button" className={ui.actionItem} onClick={() => save(true)}>
@@ -804,7 +805,7 @@ export default function Create({
                     <div className={ui.modal} role="dialog" aria-labelledby="product-picker-title" onClick={(event) => event.stopPropagation()}>
                         <div className={ui.modalHead}>
                             <div>
-                                <h2 id="product-picker-title" className={ui.modalTitle}>{t('admin.orders.add_product', 'Add Product')}</h2>
+                                <h2 id="product-picker-title" className={ui.modalTitle}>{t('admin.orders.add_product', 'Add product')}</h2>
                                 <p className={ui.modalSub}>{t('admin.orders.search_by_product_name_or_sku_then_add_it_to_the', 'Search by product name or SKU, then add it to the order.')}</p>
                             </div>
                             <button type="button" className={ui.menuBtn} onClick={() => setPickerOpen(false)} aria-label={t('admin.orders.close', 'Close')}>

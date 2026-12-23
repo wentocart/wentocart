@@ -86,10 +86,10 @@ export default function Index({ orders, counts = {}, filters = {} }) {
     }, [apply, query.dir, query.sort]);
 
     const kpis = [
-        { key: 'total', label: t('admin.purchase_orders.total', 'Total'), value: (counts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'draft', label: statusLabel('draft'), value: (counts.draft ?? 0).toLocaleString(), trend: 0 },
-        { key: 'ordered', label: statusLabel('ordered'), value: (counts.ordered ?? 0).toLocaleString(), trend: 0 },
-        { key: 'received', label: statusLabel('received'), value: (counts.received ?? 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.purchase_orders.total', 'Total'), value: (counts.all ?? 0).toLocaleString() },
+        { key: 'draft', label: statusLabel('draft'), value: (counts.draft ?? 0).toLocaleString() },
+        { key: 'ordered', label: statusLabel('ordered'), value: (counts.ordered ?? 0).toLocaleString() },
+        { key: 'received', label: statusLabel('received'), value: (counts.received ?? 0).toLocaleString() },
     ];
 
     return (

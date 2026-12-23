@@ -45,12 +45,12 @@ class AdminRefundsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'order_id', 'order_number', 'payment_status', 'grand_total', 'refunded_total',
                 'currency_code', 'customer_email', 'created_at',
             ]);
             foreach ($rows as $o) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $o->id,
                     $o->number,
                     (string) $o->payment_status,

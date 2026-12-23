@@ -126,7 +126,7 @@ class SellerDiscountController extends Controller
             'is_enabled' => ['sometimes', 'boolean'],
         ]);
         $seller = Seller::query()->findOrFail((int) $data['seller_id']);
-        $this->sellers->saveDiscount($seller, $data, $row);
+        $this->sellers->saveDiscount($seller, $data, $row, true);
 
         return redirect('/admin/multivendor/discounts')->with('success', 'Seller discount saved.');
     }

@@ -55,7 +55,8 @@ class CommunityOptionalTest extends TestCase
             'title' => 'Accueil',
         ]);
 
-        $this->getJson('/api/v1/cms/blocks?location=home&locale=fr')
+        // The API takes the locale from X-Wento-Locale (the ?locale= query was dropped).
+        $this->getJson('/api/v1/cms/blocks?location=home', ['X-Wento-Locale' => 'fr'])
             ->assertOk()
             ->assertJsonFragment(['title' => 'Accueil', 'content' => 'Bonjour FR']);
     }
@@ -84,7 +85,7 @@ class CommunityOptionalTest extends TestCase
             ['label' => 'Catalogue'],
         );
 
-        $this->getJson('/api/v1/cms/menu/main?locale=fr')
+        $this->getJson('/api/v1/cms/menu/main', ['X-Wento-Locale' => 'fr'])
             ->assertOk()
             ->assertJsonFragment(['label' => 'Catalogue']);
     }

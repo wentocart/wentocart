@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\EncryptedSecret;
 use App\Domain\Api\Graphql\IntegrationTokenPermissions;
 use App\Domain\Auth\Models\Profile;
 use App\Domain\Auth\Models\Role;
@@ -9,7 +10,6 @@ use App\Domain\Auth\Models\Team;
 use App\Domain\Auth\PageCatalog;
 use App\Domain\Security\AdminPath;
 use App\Domain\Security\HasWebAuthn;
-use Laravel\Sanctum\PersonalAccessToken;
 use App\Domain\Settings\MailEvents;
 use App\Domain\Settings\Models\Setting;
 use App\Domain\Settings\ShopMailer;
@@ -22,9 +22,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
+use Laravel\Sanctum\PersonalAccessToken;
 
 #[Fillable(['name', 'first_name', 'last_name', 'email', 'password', 'is_enabled', 'team_id', 'profile_id', 'job_title', 'phone', 'note', 'avatar_path', 'jump_shortcut'])]
-#[Hidden(['password', 'remember_token', 'totp_secret'])]
+#[Hidden(['password', 'remember_token', 'totp_secret', 'totp_last_step'])]
 class Admin extends Authenticatable
 {
     /** @use HasFactory<AdminFactory> */
@@ -44,6 +45,7 @@ class Admin extends Authenticatable
             'password' => 'hashed',
             'is_enabled' => 'boolean',
             'totp_confirmed_at' => 'datetime',
+            'totp_secret' => EncryptedSecret::class,
         ];
     }
 
@@ -72,9 +74,29 @@ class Admin extends Authenticatable
         return static::query()->whereHas('roles', fn ($query) => $query->where('slug', 'super_admin'))->count();
     }
 
+    public static function activeSuperAdminCount(): int
+    {
+        return static::query()
+            ->where('is_enabled', true)
+            ->whereHas('roles', fn ($query) => $query->where('slug', 'super_admin'))
+            ->count();
+    }
+
+    /**
+     * True when removing, disabling or demoting this admin would leave the store without an
+     * enabled super admin. Security: the old check counted disabled super admins too, so with
+     * one enabled and one disabled super admin the enabled one could be disabled or demoted.
+     */
     public function isLastSuperAdmin(): bool
     {
-        return $this->isSuperAdmin() && static::superAdminCount() <= 1;
+        if (! $this->isSuperAdmin()) {
+            return false;
+        }
+        if (static::superAdminCount() <= 1) {
+            return true;
+        }
+
+        return (bool) $this->getOriginal('is_enabled', $this->is_enabled) && static::activeSuperAdminCount() <= 1;
     }
 
     public function applyProfile(?Profile $profile): void

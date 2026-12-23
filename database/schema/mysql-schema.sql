@@ -6,6 +6,28 @@ SET FOREIGN_KEY_CHECKS=0;
 SET UNIQUE_CHECKS=0;
 SET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';
 
+DROP TABLE IF EXISTS `__DB_PREFIX__admin_api_audits`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__admin_api_audits` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `admin_id` bigint(20) unsigned DEFAULT NULL,
+  `token_id` bigint(20) unsigned DEFAULT NULL,
+  `method` varchar(16) NOT NULL,
+  `path` varchar(255) NOT NULL,
+  `operation` varchar(120) DEFAULT NULL,
+  `status` int(11) DEFAULT NULL,
+  `ip_address` varchar(45) DEFAULT NULL,
+  `user_agent` varchar(255) DEFAULT NULL,
+  `request_payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`request_payload`)),
+  `response_summary` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`response_summary`)),
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__admin_api_audits_admin_id_index` (`admin_id`),
+  KEY `__DB_PREFIX__admin_api_audits_token_id_index` (`token_id`),
+  KEY `__DB_PREFIX__admin_api_audits_path_index` (`path`),
+  KEY `__DB_PREFIX__admin_api_audits_created_at_index` (`created_at`),
+  KEY `__DB_PREFIX__admin_api_audits_operation_index` (`operation`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__admin_impersonations`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__admin_impersonations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -80,8 +102,9 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__admins` (
   `email` varchar(255) NOT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,
   `password` varchar(255) NOT NULL,
-  `totp_secret` varchar(64) DEFAULT NULL,
+  `totp_secret` text DEFAULT NULL,
   `totp_confirmed_at` timestamp NULL DEFAULT NULL,
+  `totp_last_step` bigint(20) unsigned DEFAULT NULL,
   `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `remember_token` varchar(100) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -235,20 +258,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__attribute_values` (
   CONSTRAINT `__DB_PREFIX__attribute_values_attribute_id_foreign` FOREIGN KEY (`attribute_id`) REFERENCES `__DB_PREFIX__attributes` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
-DROP TABLE IF EXISTS `__DB_PREFIX__product_templates`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_templates` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(80) NOT NULL,
-  `name` varchar(160) NOT NULL,
-  `is_default` tinyint(1) NOT NULL DEFAULT 0,
-  `template_groups` json DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__product_templates_code_unique` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__attributes`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__attributes` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -294,8 +303,10 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__automations` (
   `action_input` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`action_input`)),
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `author_admin_id` bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__automations_store_id_index` (`store_id`),
+  KEY `__DB_PREFIX__automations_author_admin_id_index` (`author_admin_id`),
   KEY `__DB_PREFIX__automations_event_index` (`event`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -478,30 +489,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__carts` (
   CONSTRAINT `__DB_PREFIX__carts_discount_rule_id_foreign` FOREIGN KEY (`discount_rule_id`) REFERENCES `__DB_PREFIX__discount_rules` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__checkout_groups`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__checkout_groups` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `reference` varchar(255) NOT NULL,
-  `customer_id` bigint(20) unsigned DEFAULT NULL,
-  `email` varchar(255) DEFAULT NULL,
-  `payment_method_id` bigint(20) unsigned DEFAULT NULL,
-  `payment_status` varchar(255) NOT NULL DEFAULT 'pending',
-  `currency_code` varchar(8) DEFAULT NULL,
-  `grand_total` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `capture_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
-  `payment_details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`payment_details`)),
-  `store_id` bigint(20) unsigned DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__checkout_groups_reference_unique` (`reference`),
-  KEY `__DB_PREFIX__checkout_groups_customer_id_foreign` (`customer_id`),
-  KEY `__DB_PREFIX__checkout_groups_payment_method_id_foreign` (`payment_method_id`),
-  KEY `__DB_PREFIX__checkout_groups_store_id_index` (`store_id`),
-  CONSTRAINT `__DB_PREFIX__checkout_groups_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `__DB_PREFIX__checkout_groups_payment_method_id_foreign` FOREIGN KEY (`payment_method_id`) REFERENCES `__DB_PREFIX__payment_methods` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__categories`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__categories` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -551,21 +538,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__category_store` (
   CONSTRAINT `__DB_PREFIX__category_store_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__shop_lookups`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__shop_lookups` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `family` varchar(32) NOT NULL,
-  `lookup_id` bigint(20) unsigned NOT NULL,
-  `store_id` bigint(20) unsigned NOT NULL,
-  `is_visible` tinyint(1) NOT NULL DEFAULT 1,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__shop_lookups_family_lookup_store_unique` (`family`,`lookup_id`,`store_id`),
-  KEY `__DB_PREFIX__shop_lookups_store_id_index` (`store_id`),
-  CONSTRAINT `__DB_PREFIX__shop_lookups_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__category_translations`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__category_translations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -585,6 +557,30 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__category_translations` (
   UNIQUE KEY `__DB_PREFIX__category_translations_language_code_slug_unique` (`language_code`,`slug`),
   FULLTEXT KEY `__DB_PREFIX__category_search` (`name`,`description`),
   CONSTRAINT `__DB_PREFIX__category_translations_category_id_foreign` FOREIGN KEY (`category_id`) REFERENCES `__DB_PREFIX__categories` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__checkout_groups`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__checkout_groups` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `reference` varchar(255) NOT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `email` varchar(255) DEFAULT NULL,
+  `payment_method_id` bigint(20) unsigned DEFAULT NULL,
+  `payment_status` varchar(255) NOT NULL DEFAULT 'pending',
+  `currency_code` varchar(8) DEFAULT NULL,
+  `grand_total` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `capture_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `payment_details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`payment_details`)),
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__checkout_groups_reference_unique` (`reference`),
+  KEY `__DB_PREFIX__checkout_groups_customer_id_foreign` (`customer_id`),
+  KEY `__DB_PREFIX__checkout_groups_payment_method_id_foreign` (`payment_method_id`),
+  KEY `__DB_PREFIX__checkout_groups_store_id_index` (`store_id`),
+  CONSTRAINT `__DB_PREFIX__checkout_groups_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `__DB_PREFIX__checkout_groups_payment_method_id_foreign` FOREIGN KEY (`payment_method_id`) REFERENCES `__DB_PREFIX__payment_methods` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__cities`;
@@ -680,6 +676,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__cms_pages` (
   `robots` varchar(64) NOT NULL DEFAULT 'index,follow',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `blocks` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`blocks`)),
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__cms_pages_cms_category_id_foreign` (`cms_category_id`),
   KEY `__DB_PREFIX__cms_pages_menu_id_foreign` (`menu_id`),
@@ -908,6 +905,41 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_product_prices` (
   CONSTRAINT `__DB_PREFIX__customer_product_prices_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__customer_social_identities`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_social_identities` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned NOT NULL,
+  `customer_id` bigint(20) unsigned NOT NULL,
+  `provider` varchar(64) NOT NULL,
+  `provider_id` varchar(191) NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__csi_store_provider_subject_unique` (`store_id`,`provider`,`provider_id`),
+  KEY `__DB_PREFIX__csi_customer_provider_index` (`customer_id`,`provider`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__customer_stock_alerts`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_stock_alerts` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `product_id` bigint(20) unsigned NOT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `product_variant_id` bigint(20) unsigned NOT NULL DEFAULT 0,
+  `email` varchar(190) NOT NULL,
+  `first_name` varchar(120) DEFAULT NULL,
+  `last_name` varchar(120) DEFAULT NULL,
+  `notified_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__customer_stock_alerts_email_product_variant_unique` (`email`,`product_id`,`product_variant_id`),
+  KEY `__DB_PREFIX__customer_stock_alerts_notified_at_index` (`notified_at`),
+  KEY `__DB_PREFIX__customer_stock_alerts_product_id_index` (`product_id`),
+  KEY `__DB_PREFIX__customer_stock_alerts_customer_id_index` (`customer_id`),
+  CONSTRAINT `__DB_PREFIX__customer_stock_alerts_customer_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `__DB_PREFIX__customer_stock_alerts_product_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__customer_subscriptions`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_subscriptions` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -932,6 +964,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_subscriptions` (
   `last_renewal_error` varchar(500) DEFAULT NULL,
   `last_pending_action_url` varchar(500) DEFAULT NULL,
   `last_dunning_at` timestamp NULL DEFAULT NULL,
+  `renewal_unit_price` decimal(14,2) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__customer_subscriptions_order_id_foreign` (`order_id`),
   KEY `__DB_PREFIX__customer_subscriptions_order_item_id_foreign` (`order_item_id`),
@@ -968,8 +1001,9 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customers` (
   `avatar_path` varchar(255) DEFAULT NULL,
   `email_verified_at` timestamp NULL DEFAULT NULL,
   `password` varchar(255) NOT NULL,
-  `totp_secret` varchar(64) DEFAULT NULL,
+  `totp_secret` text DEFAULT NULL,
   `totp_confirmed_at` timestamp NULL DEFAULT NULL,
+  `totp_last_step` bigint(20) unsigned DEFAULT NULL,
   `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `customer_group_id` bigint(20) unsigned DEFAULT NULL,
   `company_id` bigint(20) unsigned DEFAULT NULL,
@@ -981,6 +1015,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customers` (
   `google_id` varchar(191) DEFAULT NULL,
   `facebook_id` varchar(191) DEFAULT NULL,
   `linkedin_id` varchar(191) DEFAULT NULL,
+  `legacy_password` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__customers_email_store_id_unique` (`email`,`store_id`),
   UNIQUE KEY `customers_store_google_unique` (`store_id`,`google_id`),
@@ -1062,6 +1097,47 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__dashboards` (
   CONSTRAINT `__DB_PREFIX__dashboards_created_by_admin_id_foreign` FOREIGN KEY (`created_by_admin_id`) REFERENCES `__DB_PREFIX__admins` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__data_transfer_imports`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__data_transfer_imports` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(60) NOT NULL,
+  `action` varchar(20) NOT NULL DEFAULT 'append',
+  `state` varchar(40) NOT NULL DEFAULT 'pending',
+  `file_name` varchar(255) DEFAULT NULL,
+  `csv_content` longtext DEFAULT NULL,
+  `processed_rows_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `invalid_rows_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `errors_count` int(10) unsigned NOT NULL DEFAULT 0,
+  `errors_json` longtext DEFAULT NULL,
+  `summary_json` longtext DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__data_transfer_imports_code_index` (`code`),
+  KEY `__DB_PREFIX__data_transfer_imports_state_index` (`state`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__discount_redemptions`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__discount_redemptions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `discount_rule_id` bigint(20) unsigned NOT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `email` varchar(190) DEFAULT NULL,
+  `order_id` bigint(20) unsigned DEFAULT NULL,
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__discount_redemptions_rule_order_unique` (`discount_rule_id`,`order_id`),
+  KEY `__DB_PREFIX__discount_redemptions_rule_customer_index` (`discount_rule_id`,`customer_id`),
+  KEY `__DB_PREFIX__discount_redemptions_email_index` (`email`),
+  KEY `__DB_PREFIX__discount_redemptions_customer_id_foreign` (`customer_id`),
+  KEY `__DB_PREFIX__discount_redemptions_order_id_foreign` (`order_id`),
+  CONSTRAINT `__DB_PREFIX__discount_redemptions_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `__DB_PREFIX__discount_redemptions_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `__DB_PREFIX__orders` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `__DB_PREFIX__discount_redemptions_rule_id_foreign` FOREIGN KEY (`discount_rule_id`) REFERENCES `__DB_PREFIX__discount_rules` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__discount_rule_conditions`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__discount_rule_conditions` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1107,25 +1183,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__discount_rules` (
   KEY `__DB_PREFIX__discount_rules_seller_id_index` (`seller_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__discount_redemptions`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__discount_redemptions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `discount_rule_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned DEFAULT NULL,
-  `email` varchar(190) DEFAULT NULL,
-  `order_id` bigint(20) unsigned DEFAULT NULL,
-  `store_id` bigint(20) unsigned DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__discount_redemptions_rule_order_unique` (`discount_rule_id`,`order_id`),
-  KEY `__DB_PREFIX__discount_redemptions_rule_customer_index` (`discount_rule_id`,`customer_id`),
-  KEY `__DB_PREFIX__discount_redemptions_email_index` (`email`),
-  CONSTRAINT `__DB_PREFIX__discount_redemptions_rule_id_foreign` FOREIGN KEY (`discount_rule_id`) REFERENCES `__DB_PREFIX__discount_rules` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `__DB_PREFIX__discount_redemptions_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `__DB_PREFIX__discount_redemptions_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `__DB_PREFIX__orders` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__document_sequences`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__document_sequences` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1135,6 +1192,21 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__document_sequences` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__document_sequences_name_unique` (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__document_template_translations`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__document_template_translations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `document_template_id` bigint(20) unsigned NOT NULL,
+  `language_code` varchar(8) NOT NULL,
+  `email_subject` varchar(255) DEFAULT NULL,
+  `body` longtext DEFAULT NULL,
+  `design_json` longtext DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__doc_tpl_tr_lang_unique` (`document_template_id`,`language_code`),
+  CONSTRAINT `__DB_PREFIX__doc_tpl_tr_fk` FOREIGN KEY (`document_template_id`) REFERENCES `__DB_PREFIX__document_templates` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__document_templates`;
@@ -1158,21 +1230,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__document_templates` (
   UNIQUE KEY `__DB_PREFIX__document_templates_store_id_code_unique` (`store_id`,`code`),
   KEY `__DB_PREFIX__document_templates_type_is_enabled_index` (`type`,`is_enabled`),
   CONSTRAINT `__DB_PREFIX__document_templates_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__document_template_translations`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__document_template_translations` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `document_template_id` bigint(20) unsigned NOT NULL,
-  `language_code` varchar(8) NOT NULL,
-  `email_subject` varchar(255) DEFAULT NULL,
-  `body` longtext DEFAULT NULL,
-  `design_json` longtext DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__doc_tpl_tr_lang_unique` (`document_template_id`,`language_code`),
-  CONSTRAINT `__DB_PREFIX__doc_tpl_tr_fk` FOREIGN KEY (`document_template_id`) REFERENCES `__DB_PREFIX__document_templates` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__email_event_settings`;
@@ -1203,6 +1260,21 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__email_logs` (
   KEY `__DB_PREFIX__email_logs_store_id_index` (`store_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__email_template_translations`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__email_template_translations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `email_template_id` bigint(20) unsigned NOT NULL,
+  `language_code` varchar(8) NOT NULL,
+  `subject` varchar(255) DEFAULT NULL,
+  `body` longtext DEFAULT NULL,
+  `design_json` longtext DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__email_tpl_tr_lang_unique` (`email_template_id`,`language_code`),
+  CONSTRAINT `__DB_PREFIX__email_tpl_tr_fk` FOREIGN KEY (`email_template_id`) REFERENCES `__DB_PREFIX__email_templates` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__email_templates`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__email_templates` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1222,19 +1294,51 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__email_templates` (
   UNIQUE KEY `__DB_PREFIX__email_templates_code_store_id_unique` (`code`,`store_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__email_template_translations`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__email_template_translations` (
+DROP TABLE IF EXISTS `__DB_PREFIX__eu_withdrawal_requests`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__eu_withdrawal_requests` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `email_template_id` bigint(20) unsigned NOT NULL,
-  `language_code` varchar(8) NOT NULL,
-  `subject` varchar(255) DEFAULT NULL,
-  `body` longtext DEFAULT NULL,
-  `design_json` longtext DEFAULT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `order_id` bigint(20) unsigned NOT NULL,
+  `reference` varchar(32) DEFAULT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'pending',
+  `reason` varchar(500) DEFAULT NULL,
+  `admin_note` text DEFAULT NULL,
+  `requested_at` timestamp NULL DEFAULT NULL,
+  `decided_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__email_tpl_tr_lang_unique` (`email_template_id`,`language_code`),
-  CONSTRAINT `__DB_PREFIX__email_tpl_tr_fk` FOREIGN KEY (`email_template_id`) REFERENCES `__DB_PREFIX__email_templates` (`id`) ON DELETE CASCADE
+  UNIQUE KEY `__DB_PREFIX__eu_withdrawal_requests_reference_unique` (`reference`),
+  KEY `__DB_PREFIX__eu_withdrawal_requests_status_customer_id_index` (`status`,`customer_id`),
+  KEY `__DB_PREFIX__eu_withdrawal_requests_order_id_status_index` (`order_id`,`status`),
+  KEY `__DB_PREFIX__eu_withdrawal_requests_customer_id_foreign` (`customer_id`),
+  CONSTRAINT `__DB_PREFIX__eu_withdrawal_requests_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `__DB_PREFIX__eu_withdrawal_requests_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `__DB_PREFIX__orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__extension_meta`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__extension_meta` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `extension` varchar(120) NOT NULL,
+  `entity_type` varchar(32) NOT NULL,
+  `entity_id` bigint(20) unsigned NOT NULL,
+  `meta_key` varchar(120) NOT NULL,
+  `meta_value` longtext DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__extension_meta_unique` (`extension`,`entity_type`,`entity_id`,`meta_key`),
+  KEY `__DB_PREFIX__extension_meta_entity_index` (`entity_type`,`entity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__extension_migrations`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__extension_migrations` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `extension` varchar(120) NOT NULL,
+  `migration` varchar(191) NOT NULL,
+  `ran_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__extension_migrations_extension_migration_unique` (`extension`,`migration`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__failed_jobs`;
@@ -1319,6 +1423,38 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__file_change_logs` (
   KEY `__DB_PREFIX__file_change_logs_admin_id_index` (`admin_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__gdpr_cookie_consents`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__gdpr_cookie_consents` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `customer_id` bigint(20) unsigned NOT NULL,
+  `strictly_necessary` tinyint(1) NOT NULL DEFAULT 1,
+  `basic` tinyint(1) NOT NULL DEFAULT 0,
+  `experience` tinyint(1) NOT NULL DEFAULT 0,
+  `measurements` tinyint(1) NOT NULL DEFAULT 0,
+  `targeting` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__gdpr_cookie_consents_customer_id_unique` (`customer_id`),
+  CONSTRAINT `__DB_PREFIX__gdpr_cookie_consents_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__gdpr_requests`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__gdpr_requests` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `customer_id` bigint(20) unsigned NOT NULL,
+  `type` varchar(16) NOT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'pending',
+  `message` varchar(500) NOT NULL,
+  `requested_changes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`requested_changes`)),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__gdpr_requests_status_type_index` (`status`,`type`),
+  KEY `__DB_PREFIX__gdpr_requests_customer_id_foreign` (`customer_id`),
+  CONSTRAINT `__DB_PREFIX__gdpr_requests_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__gift_card_transactions`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__gift_card_transactions` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1401,6 +1537,26 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__health_ai_proposals` (
   KEY `__DB_PREFIX__health_ai_proposals_task_type_index` (`task_type`),
   KEY `__DB_PREFIX__health_ai_proposals_status_index` (`status`),
   CONSTRAINT `__DB_PREFIX__health_ai_proposals_fix_job_id_foreign` FOREIGN KEY (`fix_job_id`) REFERENCES `__DB_PREFIX__health_fix_jobs` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__storefront_not_found`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__storefront_not_found` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned NOT NULL DEFAULT 0,
+  `path` varchar(500) NOT NULL,
+  `path_hash` char(40) NOT NULL,
+  `language_code` varchar(12) DEFAULT NULL,
+  `hits` int(10) unsigned NOT NULL DEFAULT 0,
+  `referrer_host` varchar(190) DEFAULT NULL,
+  `status` varchar(16) NOT NULL DEFAULT 'open',
+  `redirect_to` varchar(500) DEFAULT NULL,
+  `first_seen_at` timestamp NULL DEFAULT NULL,
+  `last_seen_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__storefront_not_found_store_path_unique` (`store_id`,`path_hash`),
+  KEY `__DB_PREFIX__storefront_not_found_status_hits_index` (`status`,`hits`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__health_findings`;
@@ -1546,14 +1702,14 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__inbound_webhook_events` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__inbound_webhook_events_driver_payload_hash_unique` (`driver`,`payload_hash`),
+  UNIQUE KEY `__DB_PREFIX__inbound_webhook_events_driver_event_id_unique` (`driver`,`event_id`),
   KEY `__DB_PREFIX__inbound_webhook_events_driver_event_id_index` (`driver`,`event_id`),
   KEY `__DB_PREFIX__inbound_webhook_events_driver_payload_hash_index` (`driver`,`payload_hash`),
   KEY `__DB_PREFIX__inbound_webhook_events_driver_index` (`driver`),
   KEY `__DB_PREFIX__inbound_webhook_events_event_id_index` (`event_id`),
   KEY `__DB_PREFIX__inbound_webhook_events_payload_hash_index` (`payload_hash`),
-  KEY `__DB_PREFIX__inbound_webhook_events_status_index` (`status`),
-  UNIQUE KEY `__DB_PREFIX__inbound_webhook_events_driver_payload_hash_unique` (`driver`,`payload_hash`),
-  UNIQUE KEY `__DB_PREFIX__inbound_webhook_events_driver_event_id_unique` (`driver`,`event_id`)
+  KEY `__DB_PREFIX__inbound_webhook_events_status_index` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__inventory_movements`;
@@ -1613,6 +1769,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__languages` (
   `name` varchar(255) NOT NULL,
   `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `is_default` tinyint(1) NOT NULL DEFAULT 0,
+  `is_rtl` tinyint(1) NOT NULL DEFAULT 0,
   `position` int(10) unsigned NOT NULL DEFAULT 0,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -1660,6 +1817,31 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__loyalty_movements` (
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__loyalty_movements_customer_id_created_at_index` (`customer_id`,`created_at`),
   CONSTRAINT `__DB_PREFIX__loyalty_movements_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__marketing_events`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__marketing_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(190) NOT NULL,
+  `description` text DEFAULT NULL,
+  `date` date NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__marketing_events_date_index` (`date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__marketing_sitemaps`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__marketing_sitemaps` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `file_name` varchar(120) NOT NULL,
+  `path` varchar(255) NOT NULL DEFAULT '/',
+  `store_ids` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`store_ids`)),
+  `generated_at` timestamp NULL DEFAULT NULL,
+  `generated_files` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`generated_files`)),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__marketplace_audit_logs`;
@@ -1766,52 +1948,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__migrations` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__data_transfer_imports`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__data_transfer_imports` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(60) NOT NULL,
-  `action` varchar(20) NOT NULL DEFAULT 'append',
-  `state` varchar(40) NOT NULL DEFAULT 'pending',
-  `file_name` varchar(255) DEFAULT NULL,
-  `csv_content` longtext DEFAULT NULL,
-  `processed_rows_count` int(10) unsigned NOT NULL DEFAULT 0,
-  `invalid_rows_count` int(10) unsigned NOT NULL DEFAULT 0,
-  `errors_count` int(10) unsigned NOT NULL DEFAULT 0,
-  `errors_json` longtext DEFAULT NULL,
-  `summary_json` longtext DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `__DB_PREFIX__data_transfer_imports_code_index` (`code`),
-  KEY `__DB_PREFIX__data_transfer_imports_state_index` (`state`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
-DROP TABLE IF EXISTS `__DB_PREFIX__marketing_sitemaps`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__marketing_sitemaps` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `file_name` varchar(120) NOT NULL,
-  `path` varchar(255) NOT NULL DEFAULT '/',
-  `store_ids` json DEFAULT NULL,
-  `generated_at` timestamp NULL DEFAULT NULL,
-  `generated_files` json DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__marketing_events`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__marketing_events` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(190) NOT NULL,
-  `description` text DEFAULT NULL,
-  `date` date NOT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `__DB_PREFIX__marketing_events_date_index` (`date`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__newsletter_campaigns`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__newsletter_campaigns` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -1839,6 +1975,40 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__newsletter_subscribers` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__newsletter_subscribers_email_unique` (`email`),
   KEY `__DB_PREFIX__newsletter_subscribers_created_at_index` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__oauth2_clients`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__oauth2_clients` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(120) NOT NULL,
+  `client_id` varchar(80) NOT NULL,
+  `client_secret_hash` varchar(255) NOT NULL,
+  `redirect_uris` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`redirect_uris`)),
+  `scopes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`scopes`)),
+  `is_confidential` tinyint(1) NOT NULL DEFAULT 1,
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__oauth2_clients_client_id_unique` (`client_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__oauth2_refresh_tokens`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__oauth2_refresh_tokens` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `oauth2_client_id` bigint(20) unsigned NOT NULL,
+  `subject_type` varchar(24) NOT NULL DEFAULT 'client',
+  `subject_id` bigint(20) unsigned DEFAULT NULL,
+  `token_hash` varchar(64) NOT NULL,
+  `scopes` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`scopes`)),
+  `expires_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `revoked_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__oauth2_refresh_tokens_token_hash_unique` (`token_hash`),
+  KEY `__DB_PREFIX__oauth2_refresh_tokens_oauth2_client_id_foreign` (`oauth2_client_id`),
+  CONSTRAINT `__DB_PREFIX__oauth2_refresh_tokens_oauth2_client_id_foreign` FOREIGN KEY (`oauth2_client_id`) REFERENCES `__DB_PREFIX__oauth2_clients` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__operation_items`;
@@ -2038,30 +2208,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__order_stage_profile` (
   CONSTRAINT `__DB_PREFIX__order_stage_profile_profile_id_foreign` FOREIGN KEY (`profile_id`) REFERENCES `__DB_PREFIX__profiles` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-DROP TABLE IF EXISTS `__DB_PREFIX__payment_statuses`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__payment_statuses` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(64) NOT NULL,
-  `name` varchar(120) NOT NULL,
-  `position` int(10) unsigned NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__payment_statuses_code_unique` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__sales_channels`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sales_channels` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `code` varchar(32) NOT NULL,
-  `name` varchar(120) NOT NULL,
-  `position` int(10) unsigned NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__sales_channels_code_unique` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 DROP TABLE IF EXISTS `__DB_PREFIX__order_stages`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__order_stages` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -2112,6 +2258,8 @@ DROP TABLE IF EXISTS `__DB_PREFIX__orders`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__orders` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   `store_id` bigint(20) unsigned DEFAULT NULL,
+  `pos_outlet_id` bigint(20) unsigned DEFAULT NULL,
+  `offline_uuid` varchar(64) DEFAULT NULL,
   `checkout_group_id` bigint(20) unsigned DEFAULT NULL,
   `number` varchar(255) NOT NULL,
   `checkout_reference` varchar(255) DEFAULT NULL,
@@ -2143,9 +2291,11 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__orders` (
   `billing_address` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`billing_address`)),
   `shipping_address` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`shipping_address`)),
   `customer_note` text DEFAULT NULL,
+  `po_number` varchar(80) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__orders_offline_uuid_unique` (`offline_uuid`),
   KEY `__DB_PREFIX__orders_checkout_group_id_foreign` (`checkout_group_id`),
   KEY `__DB_PREFIX__orders_checkout_reference_index` (`checkout_reference`),
   KEY `__DB_PREFIX__orders_payment_method_id_foreign` (`payment_method_id`),
@@ -2209,7 +2359,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__payment_checkouts` (
   KEY `__DB_PREFIX__payment_checkouts_customer_id_index` (`customer_id`),
   KEY `__DB_PREFIX__payment_checkouts_payment_method_id_index` (`payment_method_id`),
   KEY `__DB_PREFIX__payment_checkouts_status_index` (`status`),
-  KEY `__DB_PREFIX__payment_checkouts_provider_reference_index` (`provider_reference`),
+  UNIQUE KEY `__DB_PREFIX__payment_checkouts_provider_reference_unique` (`provider_reference`),
   KEY `__DB_PREFIX__payment_checkouts_expires_at_index` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -2245,6 +2395,18 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__payment_methods` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__payment_methods_code_unique` (`code`),
   KEY `__DB_PREFIX__payment_methods_seller_id_index` (`seller_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__payment_statuses`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__payment_statuses` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(64) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `position` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__payment_statuses_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__permission_role`;
@@ -2335,6 +2497,102 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__plugins` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__plugins_vendor_name_unique` (`vendor`,`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__pos_cash_movements`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__pos_cash_movements` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `pos_session_id` bigint(20) unsigned NOT NULL,
+  `admin_id` bigint(20) unsigned DEFAULT NULL,
+  `type` varchar(20) NOT NULL,
+  `amount` decimal(12,2) NOT NULL,
+  `reason` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__pos_cash_movements_pos_session_id_foreign` (`pos_session_id`),
+  CONSTRAINT `__DB_PREFIX__pos_cash_movements_pos_session_id_foreign` FOREIGN KEY (`pos_session_id`) REFERENCES `__DB_PREFIX__pos_sessions` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__pos_held_orders`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__pos_held_orders` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `outlet_id` bigint(20) unsigned DEFAULT NULL,
+  `admin_id` bigint(20) unsigned DEFAULT NULL,
+  `reference` varchar(80) NOT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `customer_name` varchar(120) DEFAULT NULL,
+  `items` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`items`)),
+  `discount_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `note` varchar(255) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__pos_held_orders_store_id_outlet_id_index` (`store_id`,`outlet_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__pos_outlets`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__pos_outlets` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `warehouse_id` bigint(20) unsigned DEFAULT NULL,
+  `name` varchar(120) NOT NULL,
+  `code` varchar(40) NOT NULL,
+  `address` varchar(255) DEFAULT NULL,
+  `city` varchar(100) DEFAULT NULL,
+  `country_code` varchar(2) DEFAULT NULL,
+  `phone` varchar(40) DEFAULT NULL,
+  `email` varchar(120) DEFAULT NULL,
+  `default_tax_rate` decimal(8,4) NOT NULL DEFAULT 0.0000,
+  `receipt_header` text DEFAULT NULL,
+  `receipt_footer` text DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__pos_outlets_code_unique` (`code`),
+  KEY `__DB_PREFIX__pos_outlets_store_id_is_active_index` (`store_id`,`is_active`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__pos_sessions`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__pos_sessions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `outlet_id` bigint(20) unsigned DEFAULT NULL,
+  `admin_id` bigint(20) unsigned DEFAULT NULL,
+  `register_name` varchar(80) NOT NULL DEFAULT 'Main Register',
+  `opening_cash` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `closing_cash` decimal(12,2) DEFAULT NULL,
+  `expected_cash` decimal(12,2) DEFAULT NULL,
+  `cash_sales` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `card_sales` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `other_sales` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `variance` decimal(12,2) DEFAULT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'open',
+  `opened_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `closed_at` timestamp NULL DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__pos_sessions_store_id_status_index` (`store_id`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__preorder_notify_subscriptions`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__preorder_notify_subscriptions` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `product_id` bigint(20) unsigned NOT NULL,
+  `customer_id` bigint(20) unsigned NOT NULL,
+  `notified_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__preorder_notify_product_customer_unique` (`product_id`,`customer_id`),
+  KEY `__DB_PREFIX__preorder_notify_notified_at_index` (`notified_at`),
+  KEY `__DB_PREFIX__preorder_notify_customer_foreign` (`customer_id`),
+  CONSTRAINT `__DB_PREFIX__preorder_notify_customer_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `__DB_PREFIX__preorder_notify_product_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__price_alerts`;
@@ -2514,6 +2772,25 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_gift_cards` (
   CONSTRAINT `__DB_PREFIX__product_gift_cards_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__product_group_prices`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_group_prices` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `product_id` bigint(20) unsigned NOT NULL,
+  `customer_group_id` bigint(20) unsigned NOT NULL,
+  `min_qty` decimal(10,3) NOT NULL DEFAULT 1.000,
+  `price` decimal(12,2) NOT NULL,
+  `starts_at` timestamp NULL DEFAULT NULL,
+  `ends_at` timestamp NULL DEFAULT NULL,
+  `is_active` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__product_group_prices_customer_group_id_foreign` (`customer_group_id`),
+  KEY `pgp_lookup_idx` (`product_id`,`customer_group_id`,`is_active`),
+  CONSTRAINT `__DB_PREFIX__product_group_prices_customer_group_id_foreign` FOREIGN KEY (`customer_group_id`) REFERENCES `__DB_PREFIX__customer_groups` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `__DB_PREFIX__product_group_prices_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__product_images`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_images` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -2569,10 +2846,11 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_price_history` (
   `store_id` bigint(20) unsigned DEFAULT NULL,
   `price` decimal(12,2) NOT NULL,
   `recorded_on` date NOT NULL,
-  `recorded_at` timestamp NOT NULL,
+  `recorded_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__price_history_product_day` (`product_id`,`recorded_on`,`store_id`),
   KEY `__DB_PREFIX__product_price_history_product_id_recorded_at_index` (`product_id`,`recorded_at`),
+  KEY `__DB_PREFIX__product_price_history_store_id_foreign` (`store_id`),
   CONSTRAINT `__DB_PREFIX__product_price_history_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE,
   CONSTRAINT `__DB_PREFIX__product_price_history_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2786,6 +3064,19 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_tag` (
   KEY `__DB_PREFIX__product_tag_tag_id_foreign` (`tag_id`),
   CONSTRAINT `__DB_PREFIX__product_tag_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE,
   CONSTRAINT `__DB_PREFIX__product_tag_tag_id_foreign` FOREIGN KEY (`tag_id`) REFERENCES `__DB_PREFIX__tags` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__product_templates`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__product_templates` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(80) NOT NULL,
+  `name` varchar(160) NOT NULL,
+  `is_default` tinyint(1) NOT NULL DEFAULT 0,
+  `template_groups` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`template_groups`)),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__product_templates_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__product_translations`;
@@ -3057,34 +3348,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__purchase_orders` (
   CONSTRAINT `__DB_PREFIX__purchase_orders_warehouse_id_foreign` FOREIGN KEY (`warehouse_id`) REFERENCES `__DB_PREFIX__warehouses` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-
-DROP TABLE IF EXISTS `__DB_PREFIX__return_rules`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_rules` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `name` varchar(120) NOT NULL,
-  `description` text DEFAULT NULL,
-  `return_period` int(10) unsigned NOT NULL DEFAULT 30,
-  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
-  `is_default` tinyint(1) NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__return_statuses`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_statuses` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `title` varchar(120) NOT NULL,
-  `color` varchar(20) NOT NULL DEFAULT '#6B7280',
-  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
-  `is_default` tinyint(1) NOT NULL DEFAULT 0,
-  `position` smallint(5) unsigned NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
 DROP TABLE IF EXISTS `__DB_PREFIX__return_custom_fields`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_custom_fields` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -3095,13 +3358,12 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_custom_fields` (
   `position` smallint(5) unsigned NOT NULL DEFAULT 0,
   `input_validation` varchar(80) DEFAULT NULL,
   `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
-  `options` json DEFAULT NULL,
+  `options` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`options`)),
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__return_custom_fields_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 
 DROP TABLE IF EXISTS `__DB_PREFIX__return_messages`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_messages` (
@@ -3128,6 +3390,32 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_reasons` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__return_reasons_code_unique` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__return_rules`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_rules` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `name` varchar(120) NOT NULL,
+  `description` text DEFAULT NULL,
+  `return_period` int(10) unsigned NOT NULL DEFAULT 30,
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `is_default` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__return_statuses`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__return_statuses` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `title` varchar(120) NOT NULL,
+  `color` varchar(20) NOT NULL DEFAULT '#6B7280',
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `is_default` tinyint(1) NOT NULL DEFAULT 0,
+  `position` smallint(5) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__review_votes`;
@@ -3187,6 +3475,18 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__roles` (
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__roles_slug_unique` (`slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__sales_channels`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sales_channels` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(32) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `position` int(10) unsigned NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__sales_channels_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__saved_payment_methods`;
@@ -3262,29 +3562,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__search_synonyms` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
-DROP TABLE IF EXISTS `__DB_PREFIX__admin_api_audits`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__admin_api_audits` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `admin_id` bigint(20) unsigned DEFAULT NULL,
-  `token_id` bigint(20) unsigned DEFAULT NULL,
-  `method` varchar(16) NOT NULL,
-  `path` varchar(255) NOT NULL,
-  `operation` varchar(120) DEFAULT NULL,
-  `status` int(11) DEFAULT NULL,
-  `ip_address` varchar(45) DEFAULT NULL,
-  `user_agent` varchar(255) DEFAULT NULL,
-  `request_payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`request_payload`)),
-  `response_summary` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`response_summary`)),
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
-  PRIMARY KEY (`id`),
-  KEY `__DB_PREFIX__admin_api_audits_admin_id_index` (`admin_id`),
-  KEY `__DB_PREFIX__admin_api_audits_token_id_index` (`token_id`),
-  KEY `__DB_PREFIX__admin_api_audits_path_index` (`path`),
-  KEY `__DB_PREFIX__admin_api_audits_created_at_index` (`created_at`),
-  KEY `__DB_PREFIX__admin_api_audits_operation_index` (`operation`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__security_audit_logs`;
@@ -3406,6 +3683,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_discounts` (
   `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `admin_locked` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__seller_discounts_seller_id_foreign` (`seller_id`),
   CONSTRAINT `__DB_PREFIX__seller_discounts_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
@@ -3463,6 +3741,24 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_features` (
   CONSTRAINT `__DB_PREFIX__seller_features_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__seller_kyc_documents`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_kyc_documents` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `seller_id` bigint(20) unsigned NOT NULL,
+  `document_type` varchar(40) NOT NULL,
+  `document_number` varchar(120) DEFAULT NULL,
+  `file_path` varchar(255) NOT NULL,
+  `status` varchar(24) NOT NULL DEFAULT 'pending',
+  `rejection_reason` text DEFAULT NULL,
+  `reviewed_by` bigint(20) unsigned DEFAULT NULL,
+  `reviewed_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__seller_kyc_documents_seller_id_status_index` (`seller_id`,`status`),
+  CONSTRAINT `__DB_PREFIX__seller_kyc_documents_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__seller_ledger_entries`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_ledger_entries` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -3490,6 +3786,25 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_ledger_entries` (
   KEY `__DB_PREFIX__seller_ledger_entries_seller_withdrawal_id_index` (`seller_withdrawal_id`),
   CONSTRAINT `__DB_PREFIX__seller_ledger_entries_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`),
   CONSTRAINT `__DB_PREFIX__seller_ledger_entries_seller_order_id_foreign` FOREIGN KEY (`seller_order_id`) REFERENCES `__DB_PREFIX__seller_orders` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__seller_message_threads`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_message_threads` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `seller_id` bigint(20) unsigned NOT NULL,
+  `customer_id` bigint(20) unsigned DEFAULT NULL,
+  `order_id` bigint(20) unsigned DEFAULT NULL,
+  `seller_order_id` bigint(20) unsigned DEFAULT NULL,
+  `subject` varchar(200) NOT NULL,
+  `status` varchar(24) NOT NULL DEFAULT 'open',
+  `dispute_reason` text DEFAULT NULL,
+  `last_message_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__seller_message_threads_seller_id_status_index` (`seller_id`,`status`),
+  KEY `__DB_PREFIX__seller_message_threads_customer_id_status_index` (`customer_id`,`status`),
+  CONSTRAINT `__DB_PREFIX__seller_message_threads_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__seller_messages`;
@@ -3558,6 +3873,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_orders` (
   `commission_rule_id` bigint(20) unsigned DEFAULT NULL,
   `commission_total` decimal(12,2) NOT NULL DEFAULT 0.00,
   `earning_total` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `earning_currency_code` varchar(8) DEFAULT NULL,
   `grand_total` decimal(12,2) NOT NULL DEFAULT 0.00,
   `billing_address` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`billing_address`)),
   `shipping_address` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`shipping_address`)),
@@ -3618,6 +3934,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_products` (
   `approval_note` text DEFAULT NULL,
   `reviewed_by` bigint(20) unsigned DEFAULT NULL,
   `reviewed_at` timestamp NULL DEFAULT NULL,
+  `admin_locked` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__seller_products_seller_id_product_id_unique` (`seller_id`,`product_id`),
   KEY `__DB_PREFIX__seller_products_product_id_foreign` (`product_id`),
@@ -3782,6 +4099,42 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_suppliers` (
   CONSTRAINT `__DB_PREFIX__seller_suppliers_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__seller_tax_rules`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_tax_rules` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `seller_id` bigint(20) unsigned NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `country_code` varchar(2) NOT NULL,
+  `region_code` varchar(16) DEFAULT NULL,
+  `rate` decimal(8,4) NOT NULL,
+  `tax_class_id` bigint(20) unsigned DEFAULT NULL,
+  `vat_registration` varchar(64) DEFAULT NULL,
+  `is_compound` tinyint(1) NOT NULL DEFAULT 0,
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `priority` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `seller_tax_lookup_idx` (`seller_id`,`country_code`,`is_enabled`),
+  CONSTRAINT `__DB_PREFIX__seller_tax_rules_seller_id_foreign` FOREIGN KEY (`seller_id`) REFERENCES `__DB_PREFIX__sellers` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__seller_thread_messages`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_thread_messages` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `thread_id` bigint(20) unsigned NOT NULL,
+  `sender_type` varchar(24) NOT NULL,
+  `sender_id` bigint(20) unsigned DEFAULT NULL,
+  `body` text NOT NULL,
+  `attachments` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`attachments`)),
+  `is_read` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__seller_thread_messages_thread_id_is_read_index` (`thread_id`,`is_read`),
+  CONSTRAINT `__DB_PREFIX__seller_thread_messages_thread_id_foreign` FOREIGN KEY (`thread_id`) REFERENCES `__DB_PREFIX__seller_message_threads` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__seller_translations`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_translations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -3804,10 +4157,15 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__seller_withdrawals` (
   `seller_id` bigint(20) unsigned NOT NULL,
   `seller_payment_method_id` bigint(20) unsigned DEFAULT NULL,
   `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `currency_code` varchar(8) DEFAULT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'pending',
   `note` text DEFAULT NULL,
   `payout_reference` varchar(80) DEFAULT NULL,
   `payout_rail` varchar(32) DEFAULT NULL,
+  `gateway_driver` varchar(40) DEFAULT NULL,
+  `gateway_reference` varchar(120) DEFAULT NULL,
+  `gateway_status` varchar(40) DEFAULT NULL,
+  `gateway_payload` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`gateway_payload`)),
   `processed_by` bigint(20) unsigned DEFAULT NULL,
   `processed_at` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
@@ -3825,6 +4183,11 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sellers` (
   `store_id` bigint(20) unsigned DEFAULT NULL,
   `customer_id` bigint(20) unsigned NOT NULL,
   `status` varchar(20) NOT NULL DEFAULT 'pending',
+  `kyc_status` varchar(24) NOT NULL DEFAULT 'unverified',
+  `kyc_verified_at` timestamp NULL DEFAULT NULL,
+  `stripe_connect_account_id` varchar(120) DEFAULT NULL,
+  `paypal_merchant_id` varchar(120) DEFAULT NULL,
+  `razorpay_account_id` varchar(120) DEFAULT NULL,
   `first_name` varchar(255) NOT NULL,
   `last_name` varchar(255) NOT NULL,
   `shop_name` varchar(255) NOT NULL,
@@ -3843,6 +4206,7 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sellers` (
   `country_code` varchar(4) NOT NULL,
   `description` text DEFAULT NULL,
   `tax_id` varchar(255) DEFAULT NULL,
+  `vat_number` varchar(64) DEFAULT NULL,
   `logo_path` varchar(255) DEFAULT NULL,
   `commission_rate` decimal(8,2) DEFAULT NULL,
   `review_note` text DEFAULT NULL,
@@ -3866,12 +4230,13 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sellers` (
   `payout_bank_ifsc` varchar(32) DEFAULT NULL,
   `payout_upi_id` varchar(80) DEFAULT NULL,
   `payout_paypal_email` varchar(160) DEFAULT NULL,
-  `health_score` tinyint unsigned DEFAULT NULL,
+  `health_score` tinyint(3) unsigned DEFAULT NULL,
   `health_band` varchar(32) DEFAULT NULL,
   `health_cancellation_rate` decimal(8,4) DEFAULT NULL,
   `health_avg_rating` decimal(3,2) DEFAULT NULL,
-  `health_flag_count` int unsigned DEFAULT NULL,
+  `health_flag_count` int(10) unsigned DEFAULT NULL,
   `health_refreshed_at` timestamp NULL DEFAULT NULL,
+  `admin_locked` tinyint(1) NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__sellers_customer_id_unique` (`customer_id`),
   UNIQUE KEY `__DB_PREFIX__sellers_shop_slug_unique` (`shop_slug`),
@@ -3893,30 +4258,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sessions` (
   PRIMARY KEY (`id`),
   KEY `__DB_PREFIX__sessions_user_id_index` (`user_id`),
   KEY `__DB_PREFIX__sessions_last_activity_index` (`last_activity`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__wento_upgrade_log`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wento_upgrade_log` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `version` varchar(32) NOT NULL,
-  `status` varchar(32) NOT NULL DEFAULT 'applied',
-  `message` text DEFAULT NULL,
-  `applied_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `__DB_PREFIX__wento_upgrade_log_version_status_index` (`version`,`status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__wento_platform_meta`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wento_platform_meta` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `platform_version` varchar(32) NOT NULL DEFAULT '1.0.0',
-  `schema_version` varchar(32) NOT NULL DEFAULT '1.0.0',
-  `upgraded_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__settings`;
@@ -4034,6 +4375,21 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__shipping_zones` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__shop_lookups`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__shop_lookups` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `family` varchar(32) NOT NULL,
+  `lookup_id` bigint(20) unsigned NOT NULL,
+  `store_id` bigint(20) unsigned NOT NULL,
+  `is_visible` tinyint(1) NOT NULL DEFAULT 1,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__shop_lookups_family_lookup_store_unique` (`family`,`lookup_id`,`store_id`),
+  KEY `__DB_PREFIX__shop_lookups_store_id_index` (`store_id`),
+  CONSTRAINT `__DB_PREFIX__shop_lookups_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__shop_urls`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__shop_urls` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -4062,42 +4418,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__sms_logs` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__customer_stock_alerts`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__customer_stock_alerts` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `product_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned DEFAULT NULL,
-  `product_variant_id` bigint(20) unsigned NOT NULL DEFAULT 0,
-  `email` varchar(190) NOT NULL,
-  `first_name` varchar(120) DEFAULT NULL,
-  `last_name` varchar(120) DEFAULT NULL,
-  `notified_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__customer_stock_alerts_email_product_variant_unique` (`email`,`product_id`,`product_variant_id`),
-  KEY `__DB_PREFIX__customer_stock_alerts_notified_at_index` (`notified_at`),
-  KEY `__DB_PREFIX__customer_stock_alerts_product_id_index` (`product_id`),
-  KEY `__DB_PREFIX__customer_stock_alerts_customer_id_index` (`customer_id`),
-  CONSTRAINT `__DB_PREFIX__customer_stock_alerts_product_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `__DB_PREFIX__customer_stock_alerts_customer_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__preorder_notify_subscriptions`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__preorder_notify_subscriptions` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `product_id` bigint(20) unsigned NOT NULL,
-  `customer_id` bigint(20) unsigned NOT NULL,
-  `notified_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__preorder_notify_product_customer_unique` (`product_id`,`customer_id`),
-  KEY `__DB_PREFIX__preorder_notify_notified_at_index` (`notified_at`),
-  CONSTRAINT `__DB_PREFIX__preorder_notify_product_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `__DB_PREFIX__preorder_notify_customer_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 DROP TABLE IF EXISTS `__DB_PREFIX__stock_alerts`;
@@ -4146,6 +4466,24 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__store_sharing_policies` (
   CONSTRAINT `__DB_PREFIX__store_sharing_policies_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__storefront_api_keys`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__storefront_api_keys` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `store_id` bigint(20) unsigned DEFAULT NULL,
+  `name` varchar(120) NOT NULL,
+  `key_prefix` varchar(40) NOT NULL,
+  `key_hash` varchar(64) NOT NULL,
+  `rate_limit` int(10) unsigned DEFAULT NULL,
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `last_used_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__storefront_api_keys_key_hash_unique` (`key_hash`),
+  KEY `__DB_PREFIX__storefront_api_keys_store_id_index` (`store_id`),
+  CONSTRAINT `__DB_PREFIX__storefront_api_keys_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__stores`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__stores` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -4166,26 +4504,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__stores` (
   KEY `__DB_PREFIX__stores_store_group_id_foreign` (`store_group_id`),
   CONSTRAINT `__DB_PREFIX__stores_store_group_id_foreign` FOREIGN KEY (`store_group_id`) REFERENCES `__DB_PREFIX__store_groups` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__storefront_api_keys`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__storefront_api_keys` (
-  `id` bigint unsigned NOT NULL AUTO_INCREMENT,
-  `store_id` bigint unsigned DEFAULT NULL,
-  `name` varchar(120) NOT NULL,
-  `key_prefix` varchar(40) NOT NULL,
-  `key_hash` varchar(64) NOT NULL,
-  `rate_limit` int unsigned DEFAULT NULL,
-  `is_enabled` tinyint(1) NOT NULL DEFAULT '1',
-  `last_used_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__storefront_api_keys_key_hash_unique` (`key_hash`),
-  KEY `__DB_PREFIX__storefront_api_keys_store_id_index` (`store_id`),
-  CONSTRAINT `__DB_PREFIX__storefront_api_keys_store_id_foreign` FOREIGN KEY (`store_id`) REFERENCES `__DB_PREFIX__stores` (`id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-
 
 DROP TABLE IF EXISTS `__DB_PREFIX__subscription_plan_translations`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__subscription_plan_translations` (
@@ -4403,6 +4721,33 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__teams` (
   CONSTRAINT `__DB_PREFIX__teams_default_profile_id_foreign` FOREIGN KEY (`default_profile_id`) REFERENCES `__DB_PREFIX__profiles` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__themes`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__themes` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(64) NOT NULL,
+  `name` varchar(120) NOT NULL,
+  `version` varchar(32) NOT NULL DEFAULT '1.0.0',
+  `schema_version` int(10) unsigned NOT NULL DEFAULT 1,
+  `package_type` varchar(32) NOT NULL DEFAULT 'spa-dist',
+  `parent_code` varchar(64) DEFAULT NULL,
+  `checksum` varchar(64) DEFAULT NULL,
+  `install_source` varchar(32) NOT NULL DEFAULT 'bundled',
+  `status` varchar(32) NOT NULL DEFAULT 'disabled',
+  `previous_version` varchar(32) DEFAULT NULL,
+  `rollback_target` varchar(255) DEFAULT NULL,
+  `previewed_at` timestamp NULL DEFAULT NULL,
+  `installed_at` timestamp NULL DEFAULT NULL,
+  `activated_at` timestamp NULL DEFAULT NULL,
+  `enabled_stores` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`enabled_stores`)),
+  `manifest_meta` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`manifest_meta`)),
+  `error_log` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `__DB_PREFIX__themes_code_unique` (`code`),
+  KEY `__DB_PREFIX__themes_status_index` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__ui_string_translations`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__ui_string_translations` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -4614,6 +4959,30 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__webservice_keys` (
   KEY `__DB_PREFIX__webservice_keys_key_prefix_index` (`key_prefix`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+DROP TABLE IF EXISTS `__DB_PREFIX__wento_platform_meta`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wento_platform_meta` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `platform_version` varchar(32) NOT NULL DEFAULT '1.0.0',
+  `schema_version` varchar(32) NOT NULL DEFAULT '1.0.0',
+  `upgraded_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+DROP TABLE IF EXISTS `__DB_PREFIX__wento_upgrade_log`;
+CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wento_upgrade_log` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `version` varchar(32) NOT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'applied',
+  `message` text DEFAULT NULL,
+  `applied_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `__DB_PREFIX__wento_upgrade_log_version_status_index` (`version`,`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 DROP TABLE IF EXISTS `__DB_PREFIX__wishlist_shares`;
 CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wishlist_shares` (
   `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
@@ -4640,58 +5009,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__wishlists` (
   KEY `__DB_PREFIX__wishlists_product_id_foreign` (`product_id`),
   CONSTRAINT `__DB_PREFIX__wishlists_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE,
   CONSTRAINT `__DB_PREFIX__wishlists_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `__DB_PREFIX__products` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__gdpr_requests`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__gdpr_requests` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `customer_id` bigint(20) unsigned NOT NULL,
-  `type` varchar(16) NOT NULL,
-  `status` varchar(16) NOT NULL DEFAULT 'pending',
-  `message` varchar(500) NOT NULL,
-  `requested_changes` json DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  KEY `__DB_PREFIX__gdpr_requests_status_type_index` (`status`,`type`),
-  CONSTRAINT `__DB_PREFIX__gdpr_requests_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__gdpr_cookie_consents`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__gdpr_cookie_consents` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `customer_id` bigint(20) unsigned NOT NULL,
-  `strictly_necessary` tinyint(1) NOT NULL DEFAULT 1,
-  `basic` tinyint(1) NOT NULL DEFAULT 0,
-  `experience` tinyint(1) NOT NULL DEFAULT 0,
-  `measurements` tinyint(1) NOT NULL DEFAULT 0,
-  `targeting` tinyint(1) NOT NULL DEFAULT 0,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__gdpr_cookie_consents_customer_id_unique` (`customer_id`),
-  CONSTRAINT `__DB_PREFIX__gdpr_cookie_consents_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-DROP TABLE IF EXISTS `__DB_PREFIX__eu_withdrawal_requests`;
-CREATE TABLE IF NOT EXISTS `__DB_PREFIX__eu_withdrawal_requests` (
-  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  `customer_id` bigint(20) unsigned DEFAULT NULL,
-  `order_id` bigint(20) unsigned NOT NULL,
-  `reference` varchar(32) DEFAULT NULL,
-  `status` varchar(16) NOT NULL DEFAULT 'pending',
-  `reason` varchar(500) DEFAULT NULL,
-  `admin_note` text DEFAULT NULL,
-  `requested_at` timestamp NULL DEFAULT NULL,
-  `decided_at` timestamp NULL DEFAULT NULL,
-  `created_at` timestamp NULL DEFAULT NULL,
-  `updated_at` timestamp NULL DEFAULT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__eu_withdrawal_requests_reference_unique` (`reference`),
-  KEY `__DB_PREFIX__eu_withdrawal_requests_status_customer_id_index` (`status`,`customer_id`),
-  KEY `__DB_PREFIX__eu_withdrawal_requests_order_id_status_index` (`order_id`,`status`),
-  CONSTRAINT `__DB_PREFIX__eu_withdrawal_requests_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `__DB_PREFIX__customers` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `__DB_PREFIX__eu_withdrawal_requests_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `__DB_PREFIX__orders` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET UNIQUE_CHECKS=1;

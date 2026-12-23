@@ -40,6 +40,17 @@ class SellerWithdrawal extends Model
         return $this->forceFill($attributes)->save();
     }
 
+    /**
+     * Currency of `amount`: the shop's default currency, which seller earnings are
+     * recorded in. Rows created before the column existed were also in the default.
+     */
+    public function payoutCurrency(): string
+    {
+        $code = strtoupper(trim((string) ($this->currency_code ?? '')));
+
+        return $code !== '' ? $code : \App\Domain\Localization\Money::defaultCode();
+    }
+
     public const STATUS_REQUESTED = 'requested';
 
     public const STATUS_UNDER_REVIEW = 'under_review';

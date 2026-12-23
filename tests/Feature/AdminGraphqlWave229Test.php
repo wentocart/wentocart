@@ -100,7 +100,7 @@ class AdminGraphqlWave229Test extends TestCase
         $this->assertSame((int) $order->id, (int) $list->json('0.id'));
         $this->assertSame('INV-W229-1', $list->json('0.incrementId'));
         $this->assertSame('paid', $list->json('0.state'));
-        $this->assertStringContainsString('/shop/customer-invoices/'.$order->id.'/pdf', (string) $list->json('0.downloadUrl'));
+        $this->assertStringContainsString('/api/v1/store/customer-invoices/'.$order->id.'/pdf', (string) $list->json('0.downloadUrl'));
 
         $byOrder = $this->actingAs($customer, 'customer')
             ->getJson('/api/v1/store/customer-invoices?order_id='.$order->id);

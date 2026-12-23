@@ -72,6 +72,7 @@ class ShippingCarrierRegistry
             'zip' => trim((string) $zip),
             'currency' => strtoupper(trim((string) ($context['currency_code'] ?? (\App\Domain\Localization\Money::currentCode())))),
             'customer_id' => $context['customer_id'] ?? null,
+            'items' => ShippingQuoteContext::itemsFingerprint($context),
         ]));
     }
 
@@ -115,6 +116,7 @@ class ShippingCarrierRegistry
         if (! $carrier) {
             return null;
         }
+        $context = ShippingQuoteContext::enrich($context);
 
         $cached = $this->getCachedQuote($driver, $method, $subtotal, $weight, $context);
         if ($cached !== null) {

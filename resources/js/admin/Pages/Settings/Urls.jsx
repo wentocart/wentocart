@@ -323,7 +323,7 @@ export default function Urls({ schemas, suffix, defaults, tokens }) {
                         <SettingsSectionHead
                             className="mb-3"
                             icon="code"
-                            title={t('admin.urls.tokens', 'Available Keyword')}
+                            title={t('admin.urls.tokens', 'Available keyword')}
                         />
                         <ul className="space-y-2.5 text-sm">
                             {(tokens || []).map((row) => (

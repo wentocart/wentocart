@@ -59,12 +59,12 @@ class AdminCustomersExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'email', 'name', 'first_name', 'last_name', 'phone',
                 'is_enabled', 'newsletter', 'created_at',
             ]);
             foreach ($rows as $c) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $c->id,
                     (string) $c->email,
                     (string) ($c->name ?? ''),

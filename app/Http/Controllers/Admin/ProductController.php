@@ -697,10 +697,27 @@ class ProductController extends Controller
 
     public function upload(Request $request, Product $product, ProductService $products): RedirectResponse
     {
-        $request->validate(['image' => ['required', 'file']]);
-        $products->storeImage($product, $request->file('image'), $request->string('alt')->toString(), $request->boolean('cover'));
+        $request->validate([
+            'image' => ['required_without:images', 'file'],
+            'images' => ['required_without:image', 'array', 'min:1'],
+            'images.*' => ['file'],
+        ]);
 
-        return back()->with('success', 'Image uploaded.');
+        $files = array_values($request->file('images', []) ?: []);
+        if ($files === [] && $request->hasFile('image')) {
+            $files = [$request->file('image')];
+        }
+
+        $alt = $request->string('alt')->toString();
+        $makeFirstCover = $request->boolean('cover') || ! $product->images()->exists();
+
+        foreach ($files as $index => $file) {
+            $products->storeImage($product, $file, $alt, $makeFirstCover && $index === 0);
+        }
+
+        $count = count($files);
+
+        return back()->with('success', $count === 1 ? 'Image uploaded.' : "{$count} images uploaded.");
     }
 
     public function destroyImage(Product $product, ProductImage $image, ProductService $products): RedirectResponse
@@ -825,7 +842,7 @@ class ProductController extends Controller
             'upc' => ['nullable', 'string', 'max:64'],
             'mpn' => ['nullable', 'string', 'max:64'],
             'gtin' => ['nullable', 'string', 'max:64'],
-            'video_url' => ['nullable', 'string', 'max:255'],
+            'video_url' => ['nullable', 'string', 'max:255', 'regex:#^(https?://|/storage/)#i'],
             'display_condition' => ['nullable', 'boolean'],
             'condition' => ['nullable', 'in:new,new_open_box,new_minor_defect,used,refurbished,damaged'],
             'min_qty' => ['nullable', 'numeric', 'min:0'],
@@ -1218,7 +1235,8 @@ class ProductController extends Controller
             $out['product']['manage_stock'] = false;
         }
 
-        if (($out['product']['type'] ?? 'simple') === 'virtual') {
+        // Virtual products default to no stock tracking; a merchant may turn it on (limited licences or seats).
+        if (($out['product']['type'] ?? 'simple') === 'virtual' && ! $request->has('manage_stock')) {
             $out['product']['manage_stock'] = false;
         }
 
@@ -1316,9 +1334,14 @@ class ProductController extends Controller
                 ->contains(fn ($value) => is_string($value) ? trim($value) !== '' : $value !== null);
 
             if ($language !== $default && $hasContent && $row['name'] === '') {
-                throw ValidationException::withMessages([
-                    "translations.$language.name" => 'Product name is required when saving a translation.',
-                ]);
+                $errors = [];
+                // Report a missing default-language name too, not only the translation's.
+                if (($rows[$default]['name'] ?? '') === '') {
+                    $errors["translations.$default.name"] = 'Product name is required for the default language.';
+                }
+                $errors["translations.$language.name"] = 'Product name is required when saving a translation.';
+
+                throw ValidationException::withMessages($errors);
             }
 
             if ($row['slug'] !== '') {

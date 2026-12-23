@@ -13,7 +13,10 @@ use App\Domain\Customer\Models\Customer;
 use App\Domain\Localization\Money;
 use App\Domain\Marketplace\MarketplaceSettings;
 use App\Domain\Marketplace\Models\SellerProduct;
+use App\Domain\Plugin\HookCatalog;
 use App\Domain\Plugin\Support\ModuleBuses;
+use App\Domain\Security\ShopperPayload;
+use App\Support\Hooks\HookManager;
 use App\Domain\Promo\DiscountContext;
 use App\Domain\Promo\DiscountEngine;
 use App\Domain\Promo\Models\DiscountRule;
@@ -35,6 +38,9 @@ class CartService
 {
     /** @var list<array<string, mixed>> */
     protected array $quantityNotices = [];
+
+    /** @var list<int>|null cart item ids summary() is limited to (split-shipping group). */
+    private ?array $scopedItemIds = null;
 
     public function __construct(
         protected TaxEngine $tax,
@@ -158,11 +164,16 @@ class CartService
         $storeId = app(StoreContext::class)->cartStoreId();
         $guest = null;
         if ($guestCartId !== null && $guestCartId > 0) {
-            $guest = Cart::query()
+            // Cart ids are sequential: an id alone proves nothing. Only merge a cart
+            // whose guest token the caller actually holds (body, header, cookie or session).
+            $candidate = Cart::query()
                 ->whereKey($guestCartId)
                 ->whereNull('customer_id')
                 ->where('store_id', $storeId)
                 ->first();
+            if ($candidate && $this->callerHoldsGuestToken((string) $candidate->session_id, $guestCartToken)) {
+                $guest = $candidate;
+            }
         }
         if (! $guest && is_string($guestCartToken) && $guestCartToken !== '') {
             $token = trim($guestCartToken);
@@ -193,6 +204,28 @@ class CartService
             'items.product.seller',
             'items.subscriptionPlan.translations',
         ]);
+    }
+
+    /** True when one of the caller's own guest cart tokens matches $sessionId. */
+    protected function callerHoldsGuestToken(string $sessionId, ?string $bodyToken): bool
+    {
+        if ($sessionId === '') {
+            return false;
+        }
+        $presented = [
+            $bodyToken,
+            request()->header('X-Cart-Token'),
+            request()->header('X-Guest-Cart'),
+            request()->cookie('wento_cart'),
+            request()->hasSession() ? request()->session()->get('wento_cart') : null,
+        ];
+        foreach ($presented as $token) {
+            if (is_string($token) && trim($token) !== '' && hash_equals($sessionId, trim($token))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     protected function cartCookieMinutes(): int
@@ -227,7 +260,7 @@ class CartService
                     && $product
                     && ! $product->inStockFor((float) $item->qty);
                 if ($gone || $oos) {
-                    $item->delete();
+                    \App\Domain\Checkout\CartEvents::deleteItem($item);
                 }
             }
             $cart->unsetRelation('items');
@@ -281,6 +314,17 @@ class CartService
         $preorderActive = $preorders->isActive($product);
 
         $this->assertInStock($product, $combinationId, $qty, $preorderActive);
+
+        $hook = wento_action('cart.add', 'before', [
+            'cart_id' => (int) $cart->id,
+            'product_id' => (int) $product->id,
+            'combination_id' => $combinationId,
+            'qty' => $qty,
+            'customer_id' => $cart->customer_id ? (int) $cart->customer_id : null,
+        ]);
+        if (! empty($hook['abort']) && is_string($hook['abort'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['qty' => $hook['abort']]);
+        }
 
         $rentalPeriod = null;
         $rentalData = null;
@@ -427,6 +471,14 @@ class CartService
         }
 
         wento_hook('checkout.cart.updated', ['cart' => $cart]);
+        wento_action('cart.add', 'after', [
+            'cart_id' => (int) $cart->id,
+            'item_id' => (int) $item->id,
+            'product_id' => (int) $item->product_id,
+            'combination_id' => $item->combination_id ? (int) $item->combination_id : null,
+            'qty' => (float) $item->qty,
+            'customer_id' => $cart->customer_id ? (int) $cart->customer_id : null,
+        ]);
 
         return $item;
     }
@@ -499,6 +551,16 @@ class CartService
         $this->assertPurchasable($product);
 
         $before = (float) $item->qty;
+        $hook = wento_action('cart.update', 'before', [
+            'cart_id' => (int) $cart->id,
+            'item_id' => (int) $item->id,
+            'product_id' => (int) $item->product_id,
+            'qty' => $qty,
+            'previous_qty' => $before,
+        ]);
+        if (! empty($hook['abort']) && is_string($hook['abort'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['qty' => $hook['abort']]);
+        }
         $wanted = $qty;
         $qty = $this->quantityForLine($product, $qty);
         $this->rememberQuantityAdjustment($product, $before, $wanted, $qty);
@@ -552,6 +614,13 @@ class CartService
         $item->update($payload);
 
         wento_hook('checkout.cart.updated', ['cart' => $cart]);
+        wento_action('cart.update', 'after', [
+            'cart_id' => (int) $cart->id,
+            'item_id' => (int) $item->id,
+            'product_id' => (int) $item->product_id,
+            'qty' => (float) $qty,
+            'previous_qty' => $before,
+        ]);
 
         return $item->fresh(['product.translations', 'product.seller']);
     }
@@ -831,10 +900,15 @@ class CartService
         ]);
 
         $groups = $this->sellerGroups($cart);
+        $lineByItemId = [];
         // Prefer live catalog line totals from summary when available.
         if (! empty($totals['lines']) && is_array($totals['lines'])) {
             $byProduct = [];
             foreach ($totals['lines'] as $line) {
+                $itemId = (int) ($line['cart_item_id'] ?? 0);
+                if ($itemId > 0) {
+                    $lineByItemId[$itemId] = $line;
+                }
                 $pid = (int) ($line['product_id'] ?? 0);
                 if ($pid > 0) {
                     $byProduct[$pid] = (float) ($line['line_total'] ?? 0);
@@ -847,19 +921,29 @@ class CartService
                         continue;
                     }
                     $pid = (int) $item->product_id;
-                    $sum += $byProduct[$pid] ?? round((float) $item->unit_price * (float) $item->qty, 2);
+                    $live = $lineByItemId[(int) $item->id] ?? null;
+                    $sum += $live !== null
+                        ? (float) ($live['line_total'] ?? 0)
+                        : ($byProduct[$pid] ?? round((float) $item->unit_price * (float) $item->qty, 2));
                 }
                 $group['subtotal'] = round($sum, 2);
             }
             unset($group);
         }
 
-        return [
+        // Shopper-facing: strip seller payout/KYC data, cost prices and other merchant-only
+        // columns that ride along on the eager-loaded product and seller models.
+        return ShopperPayload::clean([
             'id' => $cart->id,
             'minimum_order_violations' => $this->minimumOrderViolations($cart),
-            'items' => $cart->items->map(function (CartItem $item) {
+            'items' => $cart->items->map(function (CartItem $item) use ($lineByItemId) {
                 $row = $item->toArray();
                 $qty = (float) $item->qty;
+                if (isset($lineByItemId[(int) $item->id])) {
+                    $live = $lineByItemId[(int) $item->id];
+                    $row['unit_price'] = (float) ($live['unit_price'] ?? $item->unit_price);
+                    $row['line_total'] = (float) ($live['line_total'] ?? round($row['unit_price'] * $qty, 2));
+                }
                 $row['qty'] = fmod($qty, 1.0) === 0.0 ? (int) $qty : $qty;
                 $row['booking_date'] = $item->booking_date?->toDateString();
                 $row['booking_end_date'] = $item->booking_end_date?->toDateString();
@@ -895,16 +979,31 @@ class CartService
                 || ! empty((is_array($cart->meta) ? $cart->meta : [])['apply_store_credit']),
             'apply_loyalty' => ! array_key_exists('apply_loyalty', is_array($cart->meta) ? $cart->meta : [])
                 || ! empty((is_array($cart->meta) ? $cart->meta : [])['apply_loyalty']),
-        ];
+        ]) ?? [];
     }
 
-    public function applyCoupon(Cart $cart, string $code): DiscountRule
+    /** Failed coupon attempts per client before a temporary lockout (same policy as gift cards). */
+    public const COUPON_FAIL_LIMIT = 5;
+
+    public const COUPON_FAIL_WINDOW_SECONDS = 900;
+
+    public const COUPON_LOCKOUT_SECONDS = 900;
+
+    public function applyCoupon(Cart $cart, string $code, ?string $clientKey = null): DiscountRule
     {
         if (! CartCheckoutSettings::couponsEnabled()) {
             abort(422, 'Coupons are disabled.');
         }
+        // Security: coupon codes are guessable; lock a client out after repeated misses
+        // like gift cards. Both miss reasons count, so the lockout does not reveal which
+        // codes exist.
+        $lockKey = $this->couponLockKey($clientKey ?? request()?->ip());
+        if ($lockKey !== null && cache()->has($lockKey.':lock')) {
+            abort(429, 'Too many invalid coupon attempts. Please try again later.');
+        }
         $rule = $this->discounts->findLiveCoupon($code);
         if (! $rule) {
+            $this->recordFailedCoupon($lockKey);
             abort(422, 'This coupon cannot be applied.');
         }
 
@@ -914,15 +1013,42 @@ class CartService
         $context->cartSubtotal = (float) array_sum(array_map(fn (array $line) => $line['line_total'], $priced));
 
         if (! $this->discounts->applies($rule, $context, $priced)) {
+            $this->recordFailedCoupon($lockKey);
             abort(422, 'This coupon cannot be applied.');
+        }
+
+        $hook = wento_action('discount.apply', 'before', ['cart_id' => (int) $cart->id, 'discount_rule_id' => (int) $rule->id, 'code' => $code]);
+        if (! empty($hook['abort']) && is_string($hook['abort'])) {
+            abort(422, $hook['abort']);
         }
 
         $cart->update([
             'discount_rule_id' => $rule->id,
             'coupon_id' => null,
         ]);
+        wento_action('discount.apply', 'after', ['cart_id' => (int) $cart->id, 'discount_rule_id' => (int) $rule->id, 'code' => $code]);
 
         return $rule;
+    }
+
+    protected function couponLockKey(?string $clientKey): ?string
+    {
+        $clientKey = trim((string) $clientKey);
+
+        return $clientKey === '' ? null : 'coupon_apply:'.sha1($clientKey);
+    }
+
+    protected function recordFailedCoupon(?string $lockKey): void
+    {
+        if ($lockKey === null) {
+            return;
+        }
+        $fails = (int) cache()->get($lockKey.':fails', 0) + 1;
+        cache()->put($lockKey.':fails', $fails, self::COUPON_FAIL_WINDOW_SECONDS);
+        if ($fails >= self::COUPON_FAIL_LIMIT) {
+            cache()->put($lockKey.':lock', 1, self::COUPON_LOCKOUT_SECONDS);
+            cache()->forget($lockKey.':fails');
+        }
     }
 
     public function applyGiftCard(Cart $cart, string $code, ?string $clientKey = null): array
@@ -973,8 +1099,12 @@ class CartService
             return;
         }
 
-        $grand = (float) ($totals['grand_total'] ?? 0) + (float) ($totals['gift_card_credit'] ?? 0);
-        $credit = (float) ($totals['gift_card_credit'] ?? 0);
+        // Card limits and balances are in the default currency; totals are in the shopper's.
+        $rate = (float) ($totals['currency_rate'] ?? 1);
+        $credit = array_key_exists('gift_card_credit_base', $totals)
+            ? (float) $totals['gift_card_credit_base']
+            : Money::toDefaultAtRate((float) ($totals['gift_card_credit'] ?? 0), $rate);
+        $grand = round(Money::toDefaultAtRate((float) ($totals['grand_total'] ?? 0), $rate) + $credit, 2);
 
         $cart->loadMissing('items.product.categories');
         $lines = $this->giftCards->restrictionLines($cart->items);
@@ -1084,7 +1214,12 @@ class CartService
         return round($weight, 3);
     }
 
-    public function quoteShipping(Cart $cart, ?ShippingMethod $method, ?string $countryCode = null, $items = null): float
+    /**
+     * Shipping price for display, in $currencyCode (default: the shopper's currency).
+     * Totals maths (summary()) works in the shop's default currency and converts once:
+     * feed it quoteShippingInDefault() instead.
+     */
+    public function quoteShipping(Cart $cart, ?ShippingMethod $method, ?string $countryCode = null, $items = null, ?string $currencyCode = null): float
     {
         if (! $method) {
             return 0.0;
@@ -1097,11 +1232,27 @@ class CartService
         }
         $weight = $this->cartWeight($cart, $source);
 
-        return $method->quoteFor($subtotal, $weight, [
+        $context = [
             'country_code' => $countryCode,
             'cart_subtotal' => $subtotal,
             'cart_weight' => $weight,
-        ]);
+        ];
+        if ($currencyCode !== null && $currencyCode !== '') {
+            $context['currency_code'] = strtoupper($currencyCode);
+        }
+        // Carriers get the destination address and the lines being shipped, not only the country.
+        $context = \App\Domain\Shipping\ShippingQuoteContext::enrich($context, $cart, $source);
+
+        return $method->quoteFor($subtotal, $weight, $context);
+    }
+
+    /**
+     * Shipping price in the shop's default currency: the amount summary() expects.
+     * Passing a shopper-currency quote to summary() converted it twice.
+     */
+    public function quoteShippingInDefault(Cart $cart, ?ShippingMethod $method, ?string $countryCode = null, $items = null): float
+    {
+        return $this->quoteShipping($cart, $method, $countryCode, $items, Money::defaultCode());
     }
 
     /**
@@ -1127,7 +1278,12 @@ class CartService
         ?ShippingMethod $shippingMethod = null,
     ): array {
         $original = $cart->relationLoaded('items') ? $cart->items : null;
-        $cart->setRelation('items', collect($items)->values());
+        $items = collect($items)->values();
+        $cart->setRelation('items', $items);
+        // summary() reloads the whole cart (it must price the cart discount on every line),
+        // then keeps only these items: a split-shipping group pays only for its own lines.
+        $previousScope = $this->scopedItemIds;
+        $this->scopedItemIds = $items->map(fn ($item) => (int) $item->id)->all();
         try {
             return $this->summary(
                 $cart,
@@ -1140,6 +1296,7 @@ class CartService
                 $shippingMethod,
             );
         } finally {
+            $this->scopedItemIds = $previousScope;
             if ($original !== null) {
                 $cart->setRelation('items', $original);
             } else {
@@ -1174,25 +1331,27 @@ class CartService
         $cartDiscount = $onlyFinalPayment
             ? ['amount' => 0.0, 'rule' => null]
             : $this->discounts->cartReduction($cart, $context, $priced);
-        $discount = $cartDiscount['amount'];
+        // Security/correctness: the discount is shared only across the lines it applies to
+        // (a seller's deal is never charged to other sellers' or platform lines), and is
+        // computed once for the whole cart so split-shipping groups split it, not repeat it.
+        $shares = $this->discountShares($cartDiscount, $context, $priced);
+        if ($this->scopedItemIds !== null) {
+            $keep = array_flip($this->scopedItemIds);
+            $priced = array_filter($priced, fn (array $row) => isset($keep[(int) $row['item']->id]));
+            $cart->setRelation('items', $cart->items->filter(fn (CartItem $item) => isset($keep[(int) $item->id]))->values());
+            $subtotal = (float) array_sum(array_map(fn (array $line) => $line['line_total'], $priced));
+        }
+        $discount = round((float) array_sum(array_intersect_key($shares, $priced)), 2);
         $taxableBase = max(0, $subtotal - $discount);
 
         $lines = [];
         $taxTotal = 0.0;
         $taxDetails = [];
-        $lineCount = max(1, count($priced));
-        $allocatedDiscount = 0.0;
-        $i = 0;
 
-        foreach ($priced as $row) {
-            $i++;
+        foreach ($priced as $key => $row) {
             $item = $row['item'];
             $lineTotal = $row['line_total'];
-            $share = $subtotal > 0 ? ($lineTotal / $subtotal) * $discount : ($discount / $lineCount);
-            if ($i === count($priced)) {
-                $share = $discount - $allocatedDiscount;
-            }
-            $allocatedDiscount += $share;
+            $share = $shares[$key] ?? 0.0;
             $lineTaxable = max(0, $lineTotal - $share);
 
             $resolved = $this->tax->resolve(
@@ -1268,6 +1427,7 @@ class CartService
             'store_credit_balance' => $customer ? app(\App\Domain\Customer\Services\StoreCreditService::class)->balance($customer) : 0.0,
             'loyalty' => 0.0,
             'loyalty_points' => 0,
+            'loyalty_points_used' => 0,
             'apply_store_credit' => true,
             'apply_loyalty' => true,
         ];
@@ -1284,6 +1444,12 @@ class CartService
         $loyaltyBalance = (int) $credits['loyalty_points'];
         $applyStoreCredit = (bool) $credits['apply_store_credit'];
         $applyLoyalty = (bool) $credits['apply_loyalty'];
+        // Balances live in the default currency: keep what each one gives up in that
+        // currency so checkout debits exactly this, whatever currency the shopper sees.
+        $giftCardCreditBase = $giftCardCredit;
+        $storeCreditBase = $storeCredit;
+        $loyaltyBase = $loyalty;
+        $loyaltyPointsUsed = (int) ($credits['loyalty_points_used'] ?? 0);
 
         if (strtoupper($currency) !== strtoupper(Money::defaultCode())) {
             $fx = fn (float $amount) => Money::fromDefault($amount, $currency);
@@ -1339,18 +1505,62 @@ class CartService
         $dueNow = $adjust['due_now'];
         $balanceDue = $dueNow !== null ? round(max(0, $grandWithFees - $dueNow), 2) : 0.0;
 
-        return $this->withStorefrontPriceDisplay([
+        $taxFiltered = HookManager::fire(HookCatalog::FILTER_TAX_CALCULATE, [
+            'tax' => $taxTotal,
+            'subtotal' => round($subtotal, 2),
+            'shipping' => round($shipping, 2),
+            'currency' => $currency,
+            'cart_id' => $cart->id,
+        ]);
+        if (isset($taxFiltered['tax']) && is_numeric($taxFiltered['tax'])) {
+            $filteredTax = max(0.0, round((float) $taxFiltered['tax'], 2));
+            // A tax provider's figure is what the shopper pays, so the grand total moves with it.
+            $grandWithFees = round(max(0, $grandWithFees + ($filteredTax - $taxTotal)), 2);
+            $taxTotal = $filteredTax;
+            $balanceDue = $dueNow !== null ? round(max(0, $grandWithFees - $dueNow), 2) : 0.0;
+        }
+
+        // Tax lines added by extensions (checkout.adjust type "tax") come on top of the shop or provider tax,
+        // and show in the tax breakdown under their own label.
+        $extraTax = round((float) ($adjust['taxes'] ?? 0), 2);
+        if ($extraTax > 0) {
+            $taxTotal = round($taxTotal + $extraTax, 2);
+            $grandWithFees = round($grandWithFees + $extraTax, 2);
+            $balanceDue = $dueNow !== null ? round(max(0, $grandWithFees - $dueNow), 2) : 0.0;
+            foreach ($adjustments as $row) {
+                if (($row['type'] ?? '') === 'tax') {
+                    $key = $row['label'].'|'.($row['rate'] ?? 0);
+                    $taxDetails[$key] = round((float) ($taxDetails[$key] ?? 0) + (float) $row['amount'], 2);
+                }
+            }
+        }
+
+        $totalsPayload = HookManager::fire(HookCatalog::FILTER_CHECKOUT_TOTALS, [
             'subtotal' => round($subtotal, 2),
             'discount' => round($discount, 2),
             'tax' => $taxTotal,
             'shipping' => round($shipping, 2),
-            'shipping_tax' => $shipTax,
             'fee_total' => round($feeTotal, 2),
+            'credit_total' => round($creditTotal, 2),
+            'grand_total' => $grandWithFees,
+            'currency' => $currency,
+            'cart_id' => $cart->id,
+        ]);
+        $finalGrand = round((float) ($totalsPayload['grand_total'] ?? $grandWithFees), 2);
+        $balanceDue = $dueNow !== null ? round(max(0, $finalGrand - $dueNow), 2) : 0.0;
+
+        return $this->withStorefrontPriceDisplay([
+            'subtotal' => round((float) ($totalsPayload['subtotal'] ?? $subtotal), 2),
+            'discount' => round((float) ($totalsPayload['discount'] ?? $discount), 2),
+            'tax' => round((float) ($totalsPayload['tax'] ?? $taxTotal), 2),
+            'shipping' => round((float) ($totalsPayload['shipping'] ?? $shipping), 2),
+            'shipping_tax' => $shipTax,
+            'fee_total' => round((float) ($totalsPayload['fee_total'] ?? $feeTotal), 2),
             'travel_fee_total' => (float) $travel['total'],
             'rental_deposit_total' => (float) $rentalFees['deposit'],
             'rental_cleaning_fee_total' => (float) $rentalFees['cleaning'],
-            'credit_total' => round($creditTotal, 2),
-            'grand_total' => $grandWithFees,
+            'credit_total' => round((float) ($totalsPayload['credit_total'] ?? $creditTotal), 2),
+            'grand_total' => $finalGrand,
             'due_now' => $dueNow,
             'balance_due' => $balanceDue,
             'adjustments' => $adjustments,
@@ -1375,6 +1585,11 @@ class CartService
             'loyalty_points' => $loyaltyBalance,
             'apply_store_credit' => $applyStoreCredit,
             'apply_loyalty' => $applyLoyalty,
+            // Default-currency amounts taken from the gift card / store credit / points.
+            'gift_card_credit_base' => round($giftCardCreditBase, 2),
+            'store_credit_base' => round($storeCreditBase, 2),
+            'loyalty_base' => round($loyaltyBase, 2),
+            'loyalty_points_used' => $loyaltyPointsUsed,
         ]);
     }
 
@@ -1435,6 +1650,10 @@ class CartService
     /**
      * Gift wrap / gift card / store credit / loyalty after merchandise + shipping.
      *
+     * Every amount in and out is in the shop's default currency: that is the currency
+     * gift card, store credit and loyalty balances are kept in. Callers convert $grand
+     * to the default currency first and convert the results for display.
+     *
      * @return array{
      *   grand_total: float,
      *   gift_wrap_fee: float,
@@ -1444,6 +1663,7 @@ class CartService
      *   store_credit_balance: float,
      *   loyalty: float,
      *   loyalty_points: int,
+     *   loyalty_points_used: int,
      *   apply_store_credit: bool,
      *   apply_loyalty: bool
      * }
@@ -1480,13 +1700,17 @@ class CartService
 
         $loyalty = 0.0;
         $loyaltyBalance = 0;
+        $loyaltyPointsUsed = 0;
         $applyLoyalty = $customer && \App\Domain\Settings\LoyaltySettings::enabled()
             && (! array_key_exists('apply_loyalty', $meta) || ! empty($meta['apply_loyalty']));
         if ($applyLoyalty && $customer) {
             $loyaltyBalance = app(\App\Domain\Customer\Services\LoyaltyService::class)->balance($customer);
-            $loyaltyValue = app(\App\Domain\Customer\Services\LoyaltyService::class)->valueOf($loyaltyBalance);
+            $loyaltyService = app(\App\Domain\Customer\Services\LoyaltyService::class);
+            $loyaltyValue = $loyaltyService->valueOf($loyaltyBalance);
             $loyalty = min($loyaltyValue, $grand);
             $grand = round(max(0, $grand - $loyalty), 2);
+            // Points are spent whole: round up, never past the balance (valueOf rounds down).
+            $loyaltyPointsUsed = $loyalty > 0 ? min($loyaltyBalance, $loyaltyService->pointsForAmount($loyalty)) : 0;
         }
 
         return [
@@ -1498,6 +1722,7 @@ class CartService
             'store_credit_balance' => round($storeCreditBalance, 2),
             'loyalty' => round($loyalty, 2),
             'loyalty_points' => $loyaltyBalance,
+            'loyalty_points_used' => $loyaltyPointsUsed,
             'apply_store_credit' => $applyStoreCredit,
             'apply_loyalty' => $applyLoyalty,
         ];
@@ -1518,8 +1743,49 @@ class CartService
     /**
      * @return list<array{item: CartItem, product: ?Product, qty: float, unit_price: float, line_total: float}>
      */
+    /**
+     * Each line's part of the cart discount, keyed like $priced. Only lines the rule applies
+     * to carry a share; the last one takes the rounding remainder.
+     *
+     * @param  array{amount: float, rule: ?DiscountRule}  $cartDiscount
+     * @param  array<int|string, array<string, mixed>>  $priced
+     * @return array<int|string, float>
+     */
+    protected function discountShares(array $cartDiscount, DiscountContext $context, array $priced): array
+    {
+        $shares = array_fill_keys(array_keys($priced), 0.0);
+        $discount = round((float) ($cartDiscount['amount'] ?? 0), 2);
+        if ($discount <= 0 || $priced === []) {
+            return $shares;
+        }
+        $rule = $cartDiscount['rule'] ?? null;
+        $keys = $rule instanceof DiscountRule ? $this->discounts->eligibleLineKeys($rule, $context, $priced) : [];
+        if ($keys === []) {
+            $keys = array_keys($priced);
+        }
+        // Security: never put a discount share on a gift-card line (the card is issued at face value).
+        $keys = array_values(array_filter($keys, fn ($key) => ! (($priced[$key]['product'] ?? null) instanceof Product && $priced[$key]['product']->isGiftCard())));
+        if ($keys === []) {
+            return $shares;
+        }
+        $base = (float) array_sum(array_map(fn ($key) => (float) $priced[$key]['line_total'], $keys));
+        $discount = min($discount, round($base, 2));
+        $last = $keys[array_key_last($keys)];
+        $allocated = 0.0;
+        foreach ($keys as $key) {
+            $share = $key === $last
+                ? round($discount - $allocated, 2)
+                : ($base > 0 ? round(((float) $priced[$key]['line_total'] / $base) * $discount, 2) : round($discount / count($keys), 2));
+            $shares[$key] = $share;
+            $allocated += $share;
+        }
+
+        return $shares;
+    }
+
     protected function catalogLines(Cart $cart, DiscountContext $context): array
     {
+        $packPrices = $this->groupPackPrices($cart);
         $lines = [];
         foreach ($cart->items as $item) {
             $product = $item->product;
@@ -1539,8 +1805,15 @@ class CartService
             // Active pre-order lines also keep charge/deposit unit price frozen.
             $lockedQuote = ! empty((is_array($cart->meta) ? $cart->meta : [])['quote_id']);
             $lockedPreorder = is_array($item->preorder_data) && ! empty($item->preorder_data['enabled']);
-            if ($lockedQuote || $item->parent_product_id || ! empty($item->bundle_selection) || $item->rental_duration || $lockedPreorder) {
+            if ($lockedQuote || ! empty($item->bundle_selection) || $item->rental_duration || $lockedPreorder) {
                 $unit = (float) $item->unit_price;
+            } elseif ($item->parent_product_id) {
+                // Security: pack pricing only while the pack is still whole (every required
+                // component, in pack quantities); otherwise the child is charged its normal price.
+                $packUnit = $packPrices[(int) $item->parent_product_id][(int) $item->product_id] ?? null;
+                if ($packUnit !== null) {
+                    $unit = (float) $packUnit;
+                }
             }
             $lines[] = [
                 'item' => $item,
@@ -1552,6 +1825,42 @@ class CartService
         }
 
         return $lines;
+    }
+
+    /**
+     * Current pack unit prices for each grouped product in the cart, keyed
+     * parent product id => child product id => unit price. A group whose lines
+     * no longer form whole packs is left out.
+     *
+     * @return array<int, array<int, float>>
+     */
+    protected function groupPackPrices(Cart $cart): array
+    {
+        $byParent = [];
+        foreach ($cart->items as $item) {
+            if (! $item->parent_product_id) {
+                continue;
+            }
+            $parentId = (int) $item->parent_product_id;
+            $childId = (int) $item->product_id;
+            $byParent[$parentId][$childId] = ($byParent[$parentId][$childId] ?? 0) + (float) $item->qty;
+        }
+        if ($byParent === []) {
+            return [];
+        }
+
+        $composition = app(\App\Domain\Catalog\Services\CompositionService::class);
+        $parents = Product::query()->with('components.child')->whereIn('id', array_keys($byParent))->get()->keyBy('id');
+        $prices = [];
+        foreach ($byParent as $parentId => $qtys) {
+            $parent = $parents->get($parentId);
+            $unitPrices = $parent ? $composition->packUnitPricesForCartLines($parent, $qtys) : null;
+            if ($unitPrices !== null) {
+                $prices[$parentId] = $unitPrices;
+            }
+        }
+
+        return $prices;
     }
 
     protected function merge(Cart $from, Cart $to): void

@@ -5,6 +5,7 @@ import { Icon } from './Icons.jsx';
 import { classicAssetUrl } from '../classicAssets.js';
 import { entityState, rewriteThemeHtmlHrefs } from '../lib/links.js';
 import { pricesHidden } from '../lib/commerce.js';
+import { loadingProps, responsiveImgProps, themeImageMeta } from '../lib/responsiveImage.js';
 import { useStore } from '../state/StoreState.jsx';
 
 /** Theme text may be a legacy string or a locale map { en: '…', fr: '…' }. */
@@ -155,23 +156,24 @@ function heroImageSrc(url) {
     return src + (src.includes('?') ? '&' : '?') + 'v=4';
 }
 
-function Slide({ item, fallbackBody, priority, compact, headingLevel = 1, hasCatalog = true, categories = [] }) {
-    const src = heroImageSrc(classicAssetUrl(item.image_url) || item.product?.cover_url || HERO_PLACEHOLDER);
+function slideImage(item, fallbackWidth, fallbackHeight, sizes) {
+    const url = classicAssetUrl(item.image_url);
+    const src = heroImageSrc(url || item.product?.cover_url || HERO_PLACEHOLDER);
+    const meta = url ? themeImageMeta(item.image_url) || themeImageMeta(url) : item.product?.cover_image;
+
+    return responsiveImgProps(meta, src, { sizes, width: fallbackWidth, height: fallbackHeight });
+}
+
+function Slide({ item, fallbackBody, priority, compact, headingLevel = 1, hasCatalog = true, categories = [], sizes = '100vw' }) {
+    const image = slideImage(item, compact ? 800 : 1920, compact ? 600 : 640, sizes);
+    const src = image.src;
     const alt = lines(item.title || item.product?.name) || 'Collection';
 
     return (
         <div className={`cx-hero-slide${compact ? ' is-compact' : ''}`}>
             <div className="cx-hero-media" aria-hidden={src ? undefined : true}>
                 {src ? (
-                    <img
-                        src={src}
-                        alt={alt}
-                        width={compact ? 800 : 1920}
-                        height={compact ? 600 : 640}
-                        decoding="async"
-                        loading={priority ? 'eager' : 'lazy'}
-                        fetchPriority={priority ? 'high' : 'auto'}
-                    />
+                    <img {...image} alt={alt} {...loadingProps(priority)} />
                 ) : (
                     <ProductImage product={item.product || { name: alt }} priority={priority} fit="cover" />
                 )}
@@ -185,14 +187,15 @@ function SideCard({ item, fallbackBody, hasCatalog = true, categories = [] }) {
     if (!item) {
         return null;
     }
-    const src = heroImageSrc(classicAssetUrl(item.image_url) || item.product?.cover_url || HERO_PLACEHOLDER);
+    const image = slideImage(item, 800, 600, '(min-width: 1024px) 33vw, 100vw');
+    const src = image.src;
     const alt = lines(item.title || item.product?.name) || 'Offer';
 
     return (
         <div className="cx-hero-side">
             <div className="cx-hero-side-media">
                 {src ? (
-                    <img src={src} alt={alt} width={800} height={600} loading="lazy" decoding="async" />
+                    <img {...image} alt={alt} {...loadingProps(false)} />
                 ) : (
                     <ProductImage product={item.product || { name: alt }} fit="cover" />
                 )}
@@ -203,6 +206,8 @@ function SideCard({ item, fallbackBody, hasCatalog = true, categories = [] }) {
 }
 
 function ColumnCarousel({
+    primary = false,
+    sizes = '100vw',
     slides = [],
     autoplayMs = 5000,
     fallbackBody = '',
@@ -286,7 +291,8 @@ function ColumnCarousel({
                                 <Slide
                                     item={item}
                                     fallbackBody={fallbackBody}
-                                    priority={i === 0}
+                                    priority={i === 0 ? (primary ? 'high' : true) : false}
+                                    sizes={sizes}
                                     headingLevel={headingLevel}
                                     hasCatalog={hasCatalog}
                                     categories={categories}
@@ -382,6 +388,8 @@ export default function HeroBanner({
                     return (
                         <ColumnCarousel
                             key={`${hint}-${index}`}
+                            primary={index === 0}
+                            sizes={hint === 'full' || resolvedColumns.length === 1 ? '100vw' : (hint === 'main' ? '(min-width: 1024px) 66vw, 100vw' : '(min-width: 1024px) 33vw, 100vw')}
                             slides={column.slides}
                             autoplayMs={autoplayMs}
                             fallbackBody={fallbackBody}

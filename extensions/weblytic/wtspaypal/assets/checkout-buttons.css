@@ -1,0 +1,74 @@
+.wtspaypal-panel {
+    margin-top: 0.75rem;
+    padding: 1rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    background: #fff;
+}
+
+.wtspaypal-panel.is-done {
+    opacity: 0.6;
+    pointer-events: none;
+}
+
+.wtspaypal-title {
+    margin: 0 0 0.75rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.wtspaypal-buttons-box {
+    max-width: 420px;
+}
+
+.wtspaypal-card-fields {
+    max-width: 420px;
+    margin-top: 0.75rem;
+}
+
+.wtspaypal-or {
+    margin: 0.25rem 0 0.5rem;
+    font-size: 0.8rem;
+    color: #6b7280;
+    text-align: center;
+}
+
+.wtspaypal-card-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+}
+
+.wtspaypal-card-pay {
+    width: 100%;
+    margin-top: 0.5rem;
+    padding: 0.7rem 1rem;
+    border: 0;
+    border-radius: 8px;
+    background: var(--shop-accent, #111827);
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.wtspaypal-card-pay:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.wtspaypal-other {
+    margin-top: 0.75rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: #4b5563;
+    font-size: 0.8rem;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.wtspaypal-error {
+    margin: 0.5rem 0 0;
+    color: #b91c1c;
+    font-size: 0.85rem;
+}

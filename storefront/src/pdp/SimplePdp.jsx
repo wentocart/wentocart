@@ -150,6 +150,9 @@ function galleryFrom(product) {
             id: img.id || index,
             thumb: img.src_url || img.large_url || mediaUrlOrDefault(product.cover_url || product.cover, 'md'),
             large: img.large_url || img.src_url || mediaUrlOrDefault(product.cover_url || product.cover, 'lg'),
+            // srcset copies for display; the untouched original opens in the zoom view.
+            responsive: img.responsive || null,
+            zoom: img.zoom_url || img.large_url || img.src_url || null,
             alt: img.alt || product.name,
         }));
     }
@@ -158,6 +161,7 @@ function galleryFrom(product) {
             id: 'cover',
             thumb: mediaUrlOrDefault(product.cover_url || product.cover, 'md'),
             large: mediaUrlOrDefault(product.cover_url || product.cover, 'lg'),
+            responsive: product.cover_image || null,
             alt: product.name,
         }];
     }
@@ -688,6 +692,7 @@ export default function SimplePdp({ product: rawProduct, actionSlots = [], trust
                                             role="radio"
                                             aria-checked={color === opt.name}
                                             title={opt.name}
+                                            aria-label={opt.name}
                                             className={color === opt.name ? 'is-on' : ''}
                                             style={{ backgroundColor: opt.hex || '#d1d5db' }}
                                             onClick={() => setColor(opt.name)}

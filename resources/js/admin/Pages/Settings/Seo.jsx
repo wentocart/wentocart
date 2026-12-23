@@ -216,6 +216,7 @@ function SettingsForm({ seo }) {
         title_pattern: seo.title_pattern || '{name} | {shop}',
         product_title_pattern: seo.product_title_pattern || '',
         default_description: seo.default_description || '',
+        home_title: seo.home_title || '',
         default_robots: seo.default_robots || 'index,follow',
         og_image: seo.og_image || '',
         robots_txt: seo.robots_txt || '',
@@ -242,6 +243,7 @@ function SettingsForm({ seo }) {
             'title_pattern',
             'product_title_pattern',
             'default_description',
+            'home_title',
             'og_image',
             'robots_txt',
             'age_min',
@@ -286,6 +288,24 @@ function SettingsForm({ seo }) {
                             hint={form.errors.product_title_pattern || t('admin.seo.product_title_pattern_hint', 'Optional override for product pages only. Leave blank to use the default pattern.')}
                         >
                             <Input wide invalid={!!form.errors.product_title_pattern} value={form.data.product_title_pattern} onChange={(e) => form.setData('product_title_pattern', e.target.value)} placeholder="{name} | {shop}" />
+                        </FeatureTile>
+                        <FeatureTile
+                            icon="home"
+                            tone="bg-violet-100 text-violet-600"
+                            title={t('admin.seo.home_title', 'Home page title')}
+                            hint={form.errors.home_title || (() => {
+                                const shop = seo.shop_name || 'Shop';
+                                const shown = (form.data.home_title.trim() || shop).split('{shop}').join(shop);
+                                return `${t('admin.seo.home_title_hint', 'The title Google shows for your home page. Aim for 30–60 characters; {shop} is your shop name. Empty = just the shop name.')} ${t('admin.seo.home_title_now', 'Google sees')}: "${shown}" (${shown.length} ${t('admin.seo.characters', 'characters')})`;
+                            })()}
+                        >
+                            <Input
+                                wide
+                                invalid={!!form.errors.home_title}
+                                value={form.data.home_title}
+                                onChange={(e) => form.setData('home_title', e.target.value)}
+                                placeholder={t('admin.seo.home_title_placeholder', '{shop} – electronics, gadgets and accessories online')}
+                            />
                         </FeatureTile>
                         <FeatureTile
                             icon="file"
@@ -408,6 +428,7 @@ function SettingsForm({ seo }) {
                             hint={t('admin.seo.admin_mfa_hint', 'Staff without TOTP are sent to enroll after password. Staff who already enrolled must enter a code.')}
                             value={!!form.data.admin_mfa}
                             onChange={(on) => form.setData('admin_mfa', on)}
+                            disabled={!seo.can_manage_mfa}
                         />
                         <FeatureTile
                             icon="users"
@@ -416,6 +437,7 @@ function SettingsForm({ seo }) {
                             hint={t('admin.seo.customer_mfa_hint', 'Customers can enroll TOTP from their account. When required, sign-in asks them to set it up.')}
                             value={!!form.data.customer_mfa}
                             onChange={(on) => form.setData('customer_mfa', on)}
+                            disabled={!seo.can_manage_mfa}
                         />
                         <FeatureTile
                             icon="code"
@@ -512,7 +534,7 @@ function SettingsForm({ seo }) {
     );
 }
 
-export default function Seo({ seo, tab = 'dashboard', audit = {}, pages = null }) {
+export default function Seo({ seo, tab = 'dashboard', audit = {}, pages = null, store_health: storeHealth = null }) {
     const scores = audit.scores || {};
     const issues = audit.issues || [];
     const counts = audit.counts || {};
@@ -576,9 +598,27 @@ export default function Seo({ seo, tab = 'dashboard', audit = {}, pages = null }
 
             {tab === 'dashboard' ? (
                 <div className="space-y-4">
+                    {storeHealth ? (
+                        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                            <Icon name="info" className="h-4 w-4 shrink-0" />
+                            <p className="min-w-0 flex-1">
+                                {storeHealth.score !== null
+                                    ? t('admin.seo.store_health_score', 'Store health score: :score (SEO :seo). Store health also loads your live pages, checks robots.txt, the sitemap and 404s.')
+                                        .replace(':score', String(storeHealth.score))
+                                        .replace(':seo', storeHealth.seo !== null ? String(storeHealth.seo) : '–')
+                                    : t('admin.seo.store_health_none', 'Store health checks your live pages, robots.txt, the sitemap and 404s. Run a scan there for the full picture.')}
+                            </p>
+                            {storeHealth.can_open ? (
+                                <Button href="/admin/health" variant="secondary" icon="arrow-right">
+                                    {t('admin.seo.open_store_health', 'Open Store health')}
+                                </Button>
+                            ) : null}
+                        </div>
+                    ) : null}
+                    <h2 className={ui.sectionTitle}>{t('admin.seo.metadata_checks', 'SEO metadata checks')}</h2>
                     <ScoreCards scores={liveScores} />
                     <p className={ui.muted}>
-                        {t('admin.seo.scores_disclaimer', 'These scores are store health checks (meta, sitemap, indexing hygiene). They are not Google rankings or Merchant Center approval.')}
+                        {t('admin.seo.scores_disclaimer_meta', 'These checks cover titles, descriptions, images and indexing settings, and can be fixed in bulk here. They are not Google rankings.')}
                     </p>
                     <StatCards
                         items={[

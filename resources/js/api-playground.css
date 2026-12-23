@@ -1,0 +1,53 @@
+body {
+    margin: 0;
+    background: #fafafa;
+}
+
+.wento-banner {
+    font-family: system-ui, sans-serif;
+    padding: 12px 20px;
+    background: #111827;
+    color: #e5e7eb;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.wento-banner a {
+    color: #93c5fd;
+}
+
+.wento-banner code {
+    background: #1f2937;
+    padding: 1px 6px;
+    border-radius: 4px;
+}
+
+.wento-banner .wento-actions {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.wento-banner .wento-button {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 6px;
+    background: #7c3aed;
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.wento-banner .wento-button.secondary {
+    background: transparent;
+    border: 1px solid #4b5563;
+    color: #e5e7eb;
+}
+
+/* Reference page: read only. */
+.wento-reference .swagger-ui .auth-wrapper,
+.wento-reference .swagger-ui .authorization__btn,
+.wento-reference .swagger-ui .try-out {
+    display: none;
+}

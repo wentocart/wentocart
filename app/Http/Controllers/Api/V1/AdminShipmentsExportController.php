@@ -47,11 +47,11 @@ class AdminShipmentsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'order_id', 'order_number', 'status', 'carrier', 'tracking_number', 'created_at',
             ]);
             foreach ($rows as $s) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $s->id,
                     $s->order_id,
                     (string) ($s->order?->number ?? ''),

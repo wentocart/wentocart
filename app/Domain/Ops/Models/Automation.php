@@ -16,7 +16,7 @@ class Automation extends Model
 
     protected $fillable = [
         'store_id', 'name', 'is_enabled', 'event', 'condition_path', 'condition_equals',
-        'ability', 'action_input',
+        'ability', 'action_input', 'author_admin_id',
     ];
 
     protected function casts(): array

@@ -165,6 +165,20 @@ final class GraphqlAdminSettingsUsers
         } elseif (array_key_exists('enabled', $input) && $input['enabled'] !== null) {
             $row->is_enabled = (bool) $input['enabled'];
         }
+        // Security: refuse to disable or demote the last enabled super admin. Checked before
+        // save(); the old code saved is_enabled=false first and only guarded the role change.
+        if ($row->isLastSuperAdmin()) {
+            if (! $row->is_enabled) {
+                throw new UserError('The store must keep at least one enabled super admin.');
+            }
+            $newRoleId = $input['roleId'] ?? $input['role_id'] ?? null;
+            if ($newRoleId !== null && $newRoleId !== '') {
+                $newRole = Role::query()->find((int) $newRoleId);
+                if ($newRole && ! $newRole->isSuperAdminRole()) {
+                    throw new UserError('Cannot remove the last super admin role.');
+                }
+            }
+        }
         $row->save();
         $roleKey = array_key_exists('roleId', $input) ? 'roleId' : (array_key_exists('role_id', $input) ? 'role_id' : null);
         if ($roleKey !== null && $input[$roleKey] !== null && $input[$roleKey] !== '') {

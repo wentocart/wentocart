@@ -159,6 +159,29 @@ class Money
         }, $value) ?? $value;
     }
 
+    /**
+     * Convert an amount in a currency quoted at $rate (units per 1 default, as stored
+     * in orders.currency_rate) back to the default currency.
+     */
+    public static function toDefaultAtRate(float $amount, float $rate): float
+    {
+        if ($rate <= 0 || abs($rate - 1.0) < 1e-9) {
+            return round($amount, 2);
+        }
+
+        return round($amount / $rate, 2);
+    }
+
+    /** Convert a default-currency amount to a currency quoted at $rate. */
+    public static function fromDefaultAtRate(float $amount, float $rate): float
+    {
+        if ($rate <= 0 || abs($rate - 1.0) < 1e-9) {
+            return round($amount, 2);
+        }
+
+        return round($amount * $rate, 2);
+    }
+
     public static function rateFor(?string $code): float
     {
         if (! $code) {

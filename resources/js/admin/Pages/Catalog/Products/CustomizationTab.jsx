@@ -12,6 +12,7 @@ import {
     ui,
     cx,
 } from '../../../ui';
+import { t } from '../../../ui';
 
 export const CUSTOMIZATION_FIELD_TYPES = [
     { value: 'text', label: 'Text' },
@@ -232,17 +233,17 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                         <h2 id="custom-field-title" className={ui.modalTitle}>
                             {draft.id ? 'Edit customization field' : 'Add customization field'}
                         </h2>
-                        <p className={ui.modalSub}>Shown to customers on the product page when customization is enabled.</p>
+                        <p className={ui.modalSub}>{t('admin.products.shown_to_customers_on_the_product_page_when_cust', 'Shown to customers on the product page when customization is enabled.')}</p>
                     </div>
-                    <Button type="button" variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
+                    <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={onClose} />
                 </div>
                 <div className={ui.modalBody}>
                     <FormErrors errors={errors} />
                     <div className={ui.fieldGrid}>
-                        <Field label={<>Field label <span className={ui.req}>*</span></>} error={errors.label}>
+                        <Field label={<>{t('admin.products.field_label', 'Field label')}<span className={ui.req}>*</span></>} error={errors.label}>
                             <Input wide value={draft.label} invalid={!!errors.label} onChange={(e) => set({ label: e.target.value })} />
                         </Field>
-                        <Field label="Field type">
+                        <Field label={t('admin.products.field_type', 'Field type')}>
                             <Select
                                 wide
                                 value={draft.type}
@@ -263,39 +264,39 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                         </Field>
                     </div>
                     {isText || draft.type === 'select' ? (
-                        <Field label="Placeholder">
+                        <Field label={t('admin.products.placeholder', 'Placeholder')}>
                             <Input wide value={draft.placeholder} onChange={(e) => set({ placeholder: e.target.value })} />
                         </Field>
                     ) : null}
-                    <Field label="Help text">
+                    <Field label={t('admin.products.help_text', 'Help text')}>
                         <Input wide value={draft.help_text} onChange={(e) => set({ help_text: e.target.value })} />
                     </Field>
                     <div className={ui.fieldGrid}>
                         <div>
-                            <span className={ui.label}>Required</span>
+                            <span className={ui.label}>{t('admin.email.required', 'Required')}</span>
                             <div className="mt-1">
                                 <Toggle value={!!draft.is_required} onChange={(next) => set({ is_required: next })} />
                             </div>
                         </div>
                         {isText ? (
-                            <Field label="Default value">
+                            <Field label={t('admin.products.default_value', 'Default value')}>
                                 <Input wide value={draft.default_value} onChange={(e) => set({ default_value: e.target.value })} />
                             </Field>
                         ) : <span />}
                     </div>
                     {isText ? (
                         <div className={ui.fieldGrid}>
-                            <Field label="Minimum length">
+                            <Field label={t('admin.products.minimum_length', 'Minimum length')}>
                                 <Input wide type="number" min="0" value={draft.min_length} onChange={(e) => set({ min_length: e.target.value })} />
                             </Field>
-                            <Field label="Maximum length" error={errors.max_length}>
+                            <Field label={t('admin.products.maximum_length', 'Maximum length')} error={errors.max_length}>
                                 <Input wide type="number" min="0" invalid={!!errors.max_length} value={draft.max_length} onChange={(e) => set({ max_length: e.target.value })} />
                             </Field>
                         </div>
                     ) : null}
                     {isFile ? (
                         <div className={ui.fieldGrid}>
-                            <Field label="Allowed file types" hint="Comma-separated, e.g. jpg, png, pdf">
+                            <Field label={t('admin.products.allowed_file_types', 'Allowed file types')} hint={t('admin.products.comma_separated_e_g_jpg_png_pdf', 'Comma-separated, e.g. jpg, png, pdf')}>
                                 <Input
                                     wide
                                     value={draft.allowed_file_types}
@@ -303,17 +304,17 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                                     onChange={(e) => set({ allowed_file_types: e.target.value })}
                                 />
                             </Field>
-                            <Field label="Maximum file size (KB)">
+                            <Field label={t('admin.products.maximum_file_size_kb', 'Maximum file size (KB)')}>
                                 <Input wide type="number" min="1" value={draft.max_file_size_kb} onChange={(e) => set({ max_file_size_kb: e.target.value })} />
                             </Field>
                         </div>
                     ) : null}
                     <div className={ui.fieldGrid}>
-                        <Field label="Additional price">
+                        <Field label={t('admin.products.additional_price', 'Additional price')}>
                             <Select wide value={draft.price_type} onChange={(e) => set({ price_type: e.target.value })}>
-                                <option value="none">No extra charge</option>
-                                <option value="fixed">Fixed amount</option>
-                                <option value="percent">Percentage</option>
+                                <option value="none">{t('admin.products.no_extra_charge', 'No extra charge')}</option>
+                                <option value="fixed">{t('admin.products.fixed_amount', 'Fixed amount')}</option>
+                                <option value="percent">{t('admin.products.percentage', 'Percentage')}</option>
                             </Select>
                         </Field>
                         {draft.price_type !== 'none' ? (
@@ -335,7 +336,7 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                     {isChoice ? (
                         <div>
                             <div className={ui.sectionHead}>
-                                <h3 className={ui.sectionTitle}>Options</h3>
+                                <h3 className={ui.sectionTitle}>{t('admin.ai.options', 'Options')}</h3>
                                 <Button
                                     type="button"
                                     variant="secondary"
@@ -369,8 +370,8 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                                             <button
                                                 type="button"
                                                 className={ui.dragHandle}
-                                                title="Reorder"
-                                                aria-label="Reorder option"
+                                                title={t('admin.common.reorder', 'Reorder')}
+                                                aria-label={t('admin.products.reorder_option', 'Reorder option')}
                                                 draggable
                                                 onDragStart={(e) => {
                                                     e.dataTransfer.setData('text/plain', String(index));
@@ -387,33 +388,33 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                                             <button
                                                 type="button"
                                                 className={ui.menuBtn}
-                                                title="Remove option"
+                                                title={t('admin.products.remove_option', 'Remove option')}
                                                 onClick={() => set({ options: draft.options.filter((_, i) => i !== index) })}
                                             >
                                                 <Icon name="x" />
                                             </button>
                                         </div>
                                         <div className={ui.fieldGrid}>
-                                            <Field label="Option label">
+                                            <Field label={t('admin.products.option_label', 'Option label')}>
                                                 <Input wide value={opt.label} onChange={(e) => updateOption(index, { label: e.target.value })} />
                                             </Field>
-                                            <Field label="Option value">
-                                                <Input wide value={opt.value} placeholder="Auto from label" onChange={(e) => updateOption(index, { value: e.target.value })} />
+                                            <Field label={t('admin.products.option_value', 'Option value')}>
+                                                <Input wide value={opt.value} placeholder={t('admin.products.auto_from_label', 'Auto from label')} onChange={(e) => updateOption(index, { value: e.target.value })} />
                                             </Field>
-                                            <Field label="Price type">
+                                            <Field label={t('admin.products.price_type', 'Price type')}>
                                                 <Select wide value={opt.price_type} onChange={(e) => updateOption(index, { price_type: e.target.value })}>
-                                                    <option value="none">No extra</option>
-                                                    <option value="fixed">Fixed</option>
-                                                    <option value="percent">Percent</option>
+                                                    <option value="none">{t('admin.products.no_extra', 'No extra')}</option>
+                                                    <option value="fixed">{t('admin.purchase_orders.fixed', 'Fixed')}</option>
+                                                    <option value="percent">{t('admin.purchase_orders.percent', 'Percent')}</option>
                                                 </Select>
                                             </Field>
-                                            <Field label="Additional price">
+                                            <Field label={t('admin.products.additional_price', 'Additional price')}>
                                                 <Input wide type="number" min="0" step="0.01" value={opt.price} onChange={(e) => updateOption(index, { price: e.target.value })} />
                                             </Field>
                                         </div>
                                         <div className="mt-3">
                                             <Checkbox
-                                                label="Default selection"
+                                                label={t('admin.products.default_selection', 'Default selection')}
                                                 checked={!!opt.is_default}
                                                 onChange={(e) => updateOption(index, { is_default: e.target.checked })}
                                             />
@@ -425,8 +426,8 @@ function FieldEditor({ draft, onChange, onClose, onSave, currencySymbol }) {
                     ) : null}
                 </div>
                 <div className={ui.modalFoot}>
-                    <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-                    <Button type="submit" icon="check">Save</Button>
+                    <Button type="button" variant="secondary" onClick={onClose}>{t('admin.common.cancel', 'Cancel')}</Button>
+                    <Button type="submit" icon="check">{t('admin.currencies.save', 'Save')}</Button>
                 </div>
             </form>
         </div>
@@ -456,14 +457,14 @@ export default function CustomizationTab({ enabled, fields, onEnabled, onChange,
         <section className={ui.sectionCard}>
             <div className={ui.sectionHead}>
                 <div>
-                    <h2 className={ui.sectionTitle}>Customization</h2>
-                    <p className={cx(ui.muted, 'mt-1')}>Let customers add text, choices, or files before buying. Extra prices are added to the product price.</p>
+                    <h2 className={ui.sectionTitle}>{t('admin.products.customization', 'Customization')}</h2>
+                    <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.let_customers_add_text_choices_or_files_before_b', 'Let customers add text, choices, or files before buying. Extra prices are added to the product price.')}</p>
                 </div>
-                <Toggle label="Enable customization" value={!!enabled} onChange={onEnabled} />
+                <Toggle label={t('admin.products.enable_customization', 'Enable customization')} value={!!enabled} onChange={onEnabled} />
             </div>
             <FormErrors errors={Object.fromEntries(Object.entries(errors || {}).filter(([key]) => String(key).startsWith('customization')))} />
             {!enabled ? (
-                <p className={ui.muted}>Turn this on to add customization fields.</p>
+                <p className={ui.muted}>{t('admin.products.turn_this_on_to_add_customization_fields', 'Turn this on to add customization fields.')}</p>
             ) : (
                 <>
                     <div className={cx(ui.row, 'justify-end mb-3')}>
@@ -472,7 +473,7 @@ export default function CustomizationTab({ enabled, fields, onEnabled, onChange,
                         </Button>
                     </div>
                     {fields.length === 0 ? (
-                        <p className={ui.muted}>No customization fields yet.</p>
+                        <p className={ui.muted}>{t('admin.products.no_customization_fields_yet', 'No customization fields yet.')}</p>
                     ) : (
                         <div className={ui.stack}>
                             {fields.map((field, index) => (
@@ -498,8 +499,8 @@ export default function CustomizationTab({ enabled, fields, onEnabled, onChange,
                                             <button
                                                 type="button"
                                                 className={ui.dragHandle}
-                                                title="Reorder"
-                                                aria-label="Reorder field"
+                                                title={t('admin.common.reorder', 'Reorder')}
+                                                aria-label={t('admin.products.reorder_field', 'Reorder field')}
                                                 draggable
                                                 onDragStart={(e) => {
                                                     e.dataTransfer.setData('text/plain', String(index));
@@ -523,13 +524,13 @@ export default function CustomizationTab({ enabled, fields, onEnabled, onChange,
                                                 {field.is_required ? 'Required' : 'Optional'}
                                             </Badge>
                                             <Badge tone="info" dot={false}>{typeLabel(field.type)}</Badge>
-                                            <button type="button" className={ui.menuBtn} title="Edit" onClick={() => openEdit(field)}>
+                                            <button type="button" className={ui.menuBtn} title={t('admin.common.edit', 'Edit')} onClick={() => openEdit(field)}>
                                                 <Icon name="pencil" />
                                             </button>
                                             <button
                                                 type="button"
                                                 className={ui.menuBtn}
-                                                title="Delete"
+                                                title={t('admin.common.delete', 'Delete')}
                                                 onClick={() => onChange(fields.filter((item) => item.key !== field.key))}
                                             >
                                                 <Icon name="trash" />

@@ -29,6 +29,7 @@ import {
     statusCountKpis,
     useListSelection,
 } from '../../ui';
+import { confirmDialog, notify } from '../../ui';
 
 function pageTabs() {
     return [
@@ -313,12 +314,12 @@ export default function Index({ stages, counts = {}, filters = {}, can_manage = 
                                                 label: t('admin.common.delete', 'Delete'),
                                                 icon: 'trash',
                                                 danger: true,
-                                                onClick: () => {
+                                                onClick: async () => {
                                                     if (stage.is_system) {
-                                                        window.alert(t('admin.order_stages.system_cannot_delete', 'System statuses cannot be deleted. Disable them instead.'));
+                                                        notify('warning', t('admin.order_stages.system_cannot_delete', 'System statuses cannot be deleted. Disable them instead.'));
                                                         return;
                                                     }
-                                                    if (window.confirm(t('admin.order_stages.delete_confirm', 'Delete “:name”?', { name: stage.name }).replace(':name', stage.name))) {
+                                                    if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: stage.name }))) {
                                                         router.delete(`/admin/order-stages/${stage.id}`, { preserveScroll: true });
                                                     }
                                                 },

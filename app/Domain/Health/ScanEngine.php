@@ -122,6 +122,7 @@ final class ScanEngine
             ]);
             Cache::forget(self::LIVE_KEY);
             HealthOverview::flush();
+            app(HealthAlerts::class)->afterScan($scan->fresh() ?? $scan, $previous);
 
             return $scan->fresh() ?? $scan;
         } catch (Throwable $e) {
@@ -271,6 +272,13 @@ final class ScanEngine
                 'status' => 'resolved',
                 'resolved_at' => $now,
             ]);
+
+        // Checks this scan did not run (removed rules, or live checks skipped because the
+        // storefront could not be loaded) must not keep showing an old "passed".
+        HealthFinding::query()
+            ->where('status', 'passed')
+            ->whereNotIn('rule_code', array_column($hits, 'code'))
+            ->delete();
 
         foreach ($hits as $hit) {
             if (empty($hit['passed'])) {

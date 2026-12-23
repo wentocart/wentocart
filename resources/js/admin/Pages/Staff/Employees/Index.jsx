@@ -72,10 +72,10 @@ export default function Index({ employees, counts = {}, filters = {}, teams = []
     const tabItems = pageTabs().map((tab) => ({ ...tab, count: counts[tab.key] ?? 0 }));
 
     const kpis = [
-        { key: 'total', label: t('admin.employees.employees', 'Employees'), value: (counts.all ?? 0).toLocaleString(), trend: 0 },
-        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString(), trend: 0 },
-        { key: 'inactive', label: t('admin.employees.disabled', 'Disabled'), value: (counts.inactive ?? 0).toLocaleString(), trend: 0 },
-        { key: 'super', label: t('admin.employees.super_admins', 'Super admins'), value: (counts.super ?? 0).toLocaleString(), trend: 0 },
+        { key: 'total', label: t('admin.employees.employees', 'Employees'), value: (counts.all ?? 0).toLocaleString() },
+        { key: 'active', label: t('admin.common.active', 'Active'), value: (counts.active ?? 0).toLocaleString() },
+        { key: 'inactive', label: t('admin.employees.disabled', 'Disabled'), value: (counts.inactive ?? 0).toLocaleString() },
+        { key: 'super', label: t('admin.employees.super_admins', 'Super admins'), value: (counts.super ?? 0).toLocaleString() },
     ];
 
     return (

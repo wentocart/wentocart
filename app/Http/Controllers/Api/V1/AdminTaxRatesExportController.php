@@ -34,9 +34,9 @@ class AdminTaxRatesExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, ['id', 'name', 'rate', 'is_enabled', 'created_at']);
+            \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'name', 'rate', 'is_enabled', 'created_at']);
             foreach ($rows as $row) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $row->id,
                     (string) $row->name,
                     $row->rate,

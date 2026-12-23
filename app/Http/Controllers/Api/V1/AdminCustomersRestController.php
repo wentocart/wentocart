@@ -10,6 +10,7 @@ use App\Domain\Localization\Money;
 use App\Domain\Order\Models\Order;
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -29,7 +30,17 @@ class AdminCustomersRestController extends Controller
 
         $perPage = min(100, max(1, (int) $request->query('per_page', $request->query('limit', 20))));
         $page = max(1, (int) $request->query('page', 1));
-        $q = Customer::query()->orderByDesc('id');
+        $q = Customer::query();
+        $sort = trim((string) $request->query('sort', ''));
+        if ($sort === 'updated_at') {
+            $q->orderByDesc('updated_at')->orderByDesc('id');
+        } else {
+            $q->orderByDesc('id');
+        }
+        $email = trim((string) ($request->query('email') ?? ''));
+        if ($email !== '') {
+            $q->where('email', $email);
+        }
         $term = trim((string) ($request->query('q') ?? $request->query('search') ?? ''));
         if ($term !== '') {
             $like = '%'.$term.'%';
@@ -39,7 +50,22 @@ class AdminCustomersRestController extends Controller
                     ->orWhere('phone', 'like', $like);
             });
         }
+        $updatedSince = trim((string) ($request->query('updated_since') ?? ''));
+        if ($updatedSince !== '') {
+            try {
+                $q->where('updated_at', '>=', Carbon::parse($updatedSince));
+            } catch (\Throwable) {
+            }
+        }
+        $createdFrom = trim((string) ($request->query('created_from') ?? ''));
+        if ($createdFrom !== '') {
+            try {
+                $q->where('created_at', '>=', Carbon::parse($createdFrom));
+            } catch (\Throwable) {
+            }
+        }
         $total = (clone $q)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
         $rows = $q->forPage($page, $perPage)->get()
             ->map(fn (Customer $c) => $this->customerRow($c))
             ->values()
@@ -49,6 +75,7 @@ class AdminCustomersRestController extends Controller
             'X-Total-Count' => (string) $total,
             'X-Page' => (string) $page,
             'X-Per-Page' => (string) $perPage,
+            'X-Last-Page' => (string) $lastPage,
         ]);
     }
 

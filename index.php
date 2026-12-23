@@ -1,5 +1,12 @@
 <?php
 
+$reqPath = trim((string) parse_url((string) ($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH), '/');
+if (str_ends_with($reqPath, 'wento-recovery.php') && is_file(__DIR__.'/public/wento-recovery.php')) {
+    require __DIR__.'/public/wento-recovery.php';
+
+    return;
+}
+
 if (is_file(__DIR__.'/setup/guard.php')) {
     require_once __DIR__.'/setup/guard.php';
     wento_setup_guard_boot(__DIR__);

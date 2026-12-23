@@ -9,6 +9,8 @@ use App\Domain\Catalog\Services\UrlRewriteService;
 use App\Domain\Localization\Models\Language;
 use App\Domain\Settings\ShopSetting;
 use App\Domain\Settings\ShopTools;
+use App\Domain\Store\ShopIdentity;
+use App\Domain\Store\StoreContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -64,8 +66,10 @@ class SeoFixer
             };
         } finally {
             $count = (int) ($result['fixed'] ?? 0);
-            $journal->finish($result['message'] ?? ('Store health: '.$id.' · '.$count.' records'));
+            $operation = $journal->finish($result['message'] ?? ('Store health: '.$id.' · '.$count.' records'));
         }
+        // The backup of this run (old values), so callers can offer Undo.
+        $result['operation_id'] = $operation?->id;
         if ($flush) {
             ShopAudit::flush();
         }
@@ -262,7 +266,9 @@ class SeoFixer
         foreach ($rows as $row) {
             $update = [];
             if (trim((string) $row->meta_title) === '') {
-                $update['meta_title'] = Str::limit(trim((string) $row->title), 60, '');
+                // What the storefront shows when the field is empty ("About Us | Shop"), not the bare
+                // page title: copying "About Us" in would override the pattern with a shorter title.
+                $update['meta_title'] = $this->pageTitleFrom((string) $row->title);
             }
             if (Schema::hasColumn('cms_page_translations', 'meta_description') && trim((string) ($row->meta_description ?? '')) === '') {
                 $source = trim((string) ($row->short_description ?: strip_tags((string) ($row->body ?? ''))));
@@ -784,6 +790,19 @@ class SeoFixer
         );
 
         return true;
+    }
+
+    /** A CMS/category page title from the shop title pattern, as StorefrontController::title() builds it. */
+    protected function pageTitleFrom(string $name): string
+    {
+        $shop = (string) config('app.name');
+        try {
+            $store = app(StoreContext::class)->store();
+            $shop = (string) (ShopIdentity::forStorefront($store)['name'] ?? '') ?: (string) ($store?->name ?: $shop);
+        } catch (\Throwable) {
+        }
+
+        return Str::limit(trim(strtr(ShopTools::titlePattern(), ['{name}' => trim($name), '{shop}' => $shop])), 60, '');
     }
 
     protected function titleFrom(string $name): string

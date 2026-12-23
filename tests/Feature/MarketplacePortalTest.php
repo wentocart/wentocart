@@ -44,8 +44,8 @@ class MarketplacePortalTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Portal User',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -378,7 +378,7 @@ class MarketplacePortalTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'docs-a@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
 
         $this->get('/api/v1/account/seller/orders/'.$sellerOrder->id.'/invoice')
@@ -397,7 +397,7 @@ class MarketplacePortalTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/logout');
         $this->postJson('/api/v1/auth/login', [
             'email' => 'docs-b@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->get('/api/v1/account/seller/orders/'.$sellerOrder->id.'/invoice')->assertNotFound();
     }
@@ -442,7 +442,7 @@ class MarketplacePortalTest extends MarketplaceTestCase
 
         $this->postJson('/api/v1/auth/login', [
             'email' => 'docs-pending@example.com',
-            'password' => 'password123',
+            'password' => 'Password123',
         ])->assertOk();
         $this->get('/api/v1/account/seller/orders/'.$sellerOrder->id.'/invoice')->assertNotFound();
         $this->get('/api/v1/account/seller/orders/'.$sellerOrder->id.'/delivery-slip')->assertNotFound();

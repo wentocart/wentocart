@@ -9,6 +9,7 @@ import {
     ListPanel,
     PageHeader,
     Select,
+    StatusTabs,
     useListSelection,
     ui,
     cx,
@@ -23,8 +24,29 @@ import {
 import { ModuleGroup, UploadModuleModal } from './ModuleRow';
 import { ExtensionGridGroup } from './ExtensionCard';
 import { ExtensionBusyProvider, EXTENSION_RELOAD_PROPS } from './extensionBusy';
+import MarketplaceBrowse from './MarketplaceBrowse';
 
 const VIEW_STORAGE_KEY = 'admin.extensions.view';
+
+function readTabFromUrl() {
+    if (typeof window === 'undefined') {
+        return 'installed';
+    }
+    return new URLSearchParams(window.location.search).get('tab') === 'browse' ? 'browse' : 'installed';
+}
+
+function writeTabToUrl(tab) {
+    if (typeof window === 'undefined' || !window.history?.replaceState) {
+        return;
+    }
+    const url = new URL(window.location.href);
+    if (tab === 'browse') {
+        url.searchParams.set('tab', 'browse');
+    } else {
+        url.searchParams.delete('tab');
+    }
+    window.history.replaceState(window.history.state, '', url.toString());
+}
 
 function readStoredView() {
     if (typeof window === 'undefined') {
@@ -71,7 +93,10 @@ function ViewToggle({ value, onChange }) {
     );
 }
 
-export default function Index({ apps = [], catalog = [], errors = {} }) {
+export default function Index({ apps = [], catalog = [], marketplace = {}, errors = {} }) {
+    const [tab, setTab] = useState(readTabFromUrl);
+    // Keep the browse view mounted once opened so its search and page survive tab switches.
+    const [browseOpened, setBrowseOpened] = useState(() => readTabFromUrl() === 'browse');
     const [search, setSearch] = useState('');
     const [category, setCategory] = useState('all');
     const [status, setStatus] = useState('all');
@@ -84,6 +109,15 @@ export default function Index({ apps = [], catalog = [], errors = {} }) {
         if (typeof window !== 'undefined') {
             window.localStorage.setItem(VIEW_STORAGE_KEY, next);
         }
+    }, []);
+
+    const switchTab = useCallback((next) => {
+        const value = next === 'browse' ? 'browse' : 'installed';
+        setTab(value);
+        if (value === 'browse') {
+            setBrowseOpened(true);
+        }
+        writeTabToUrl(value);
     }, []);
 
     const allRows = useMemo(() => buildModuleRows(apps, catalog), [apps, catalog]);
@@ -135,9 +169,15 @@ export default function Index({ apps = [], catalog = [], errors = {} }) {
         },
     ], [runBulk]);
 
-    const emptyMessage = search || category !== 'all' || status !== 'all'
+    const filtering = Boolean(search || category !== 'all' || status !== 'all');
+    const emptyMessage = filtering
         ? t('admin.apps.empty_search', 'No extensions found for this search or filter.')
         : t('admin.apps.empty', 'No extensions installed yet.');
+
+    const tabs = [
+        { key: 'installed', label: t('admin.apps.tab_installed', 'Your extensions'), count: allRows.length },
+        { key: 'browse', label: t('admin.apps.tab_browse', 'Browse marketplace') },
+    ];
 
     return (
         <Layout>
@@ -157,6 +197,20 @@ export default function Index({ apps = [], catalog = [], errors = {} }) {
                 />
 
                 <div className="space-y-4">
+                    <StatusTabs tabs={tabs} value={tab} onChange={switchTab} />
+
+                    {browseOpened ? (
+                        <div className={cx(ui.card, tab !== 'browse' && 'hidden')}>
+                            <MarketplaceBrowse
+                                active={tab === 'browse'}
+                                enabled={marketplace?.browse !== false}
+                                website={marketplace?.website || null}
+                                onUpload={() => setUploadOpen(true)}
+                            />
+                        </div>
+                    ) : null}
+
+                    {tab === 'installed' ? (
                     <ListPanel
                         filters={(
                             <div className={cx(ui.filterBar, 'gap-2')}>
@@ -214,7 +268,19 @@ export default function Index({ apps = [], catalog = [], errors = {} }) {
                         {filteredRows.length === 0 ? (
                             <div className={ui.empty}>
                                 <Icon name="package" className="mx-auto mb-3 h-8 w-8 text-neutral-300" />
-                                {emptyMessage}
+                                <p className={filtering ? undefined : 'font-medium text-neutral-700'}>{emptyMessage}</p>
+                                {!filtering ? (
+                                    <>
+                                        <p className="mx-auto mt-1 max-w-md">
+                                            {t('admin.apps.empty_browse_hint', 'Find free extensions for payments, shipping, marketing and more on the marketplace.')}
+                                        </p>
+                                        <div className="mt-4 flex justify-center">
+                                            <Button type="button" icon="store" onClick={() => switchTab('browse')}>
+                                                {t('admin.apps.tab_browse', 'Browse marketplace')}
+                                            </Button>
+                                        </div>
+                                    </>
+                                ) : null}
                             </div>
                         ) : view === 'grid' ? (
                             <div className="space-y-3 p-3">
@@ -244,6 +310,7 @@ export default function Index({ apps = [], catalog = [], errors = {} }) {
                             </div>
                         )}
                     </ListPanel>
+                    ) : null}
                 </div>
 
                 <UploadModuleModal open={uploadOpen} onClose={() => setUploadOpen(false)} />

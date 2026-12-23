@@ -110,11 +110,14 @@ class NewsletterSubscriberController extends Controller
             'sent_at' => now(),
         ]);
         $sent = 0;
+        // Unsubscribed rows are skipped and every email carries a signed unsubscribe link.
         \App\Domain\Marketing\Models\NewsletterSubscriber::query()
+            ->where(fn ($q) => $q->where('is_subscribed', true)->orWhereNull('is_subscribed'))
             ->orderBy('id')
             ->chunkById(100, function ($rows) use ($mailer, $data, &$sent) {
                 foreach ($rows as $row) {
-                    if ($mailer->sendHtml((string) $row->email, $data['subject'], $data['html_body'], 'newsletter')) {
+                    $html = \App\Domain\Marketing\Support\NewsletterUnsubscribe::decorate($data['html_body'], $row);
+                    if ($mailer->sendHtml((string) $row->email, $data['subject'], $html, 'newsletter')) {
                         $sent++;
                     }
                 }

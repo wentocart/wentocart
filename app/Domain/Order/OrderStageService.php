@@ -159,6 +159,7 @@ class OrderStageService
         $ref = $order->number ?? ('ORD-'.$order->id);
         $rentals = app(\App\Domain\Catalog\Services\RentalProductService::class);
         foreach ($order->items as $item) {
+            $lineRef = InventoryService::lineReference($ref, (int) $item->id);
             if (! $item->product) {
                 continue;
             }
@@ -177,12 +178,12 @@ class OrderStageService
                 $item->warehouse_id ? (int) $item->warehouse_id : null,
                 $item->product,
                 (float) $item->qty,
-                $ref
+                $lineRef
             );
             $this->inventory->release(
                 $item->product,
                 (int) $item->qty,
-                $ref,
+                $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
                 $selection,
@@ -194,7 +195,7 @@ class OrderStageService
                 $item->product,
                 (int) $item->qty,
                 \App\Domain\Catalog\Models\InventoryMovement::ACTION_RESTOCK,
-                $ref,
+                $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
                 $selection,
@@ -207,6 +208,7 @@ class OrderStageService
         $order->loadMissing(['items.product']);
         $ref = $order->number ?? ('ORD-'.$order->id);
         foreach ($order->items as $item) {
+            $lineRef = InventoryService::lineReference($ref, (int) $item->id);
             $product = $item->product;
             if (! $product || $product->isGiftCard() || $product->isRental()) {
                 continue;
@@ -229,12 +231,12 @@ class OrderStageService
                 $item->warehouse_id ? (int) $item->warehouse_id : null,
                 $product,
                 (float) $item->qty,
-                $ref
+                $lineRef
             );
             $this->inventory->release(
                 $product,
                 (int) $item->qty,
-                $ref,
+                $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
                 $selection,
@@ -243,7 +245,7 @@ class OrderStageService
                 $product,
                 (int) $item->qty,
                 \App\Domain\Catalog\Models\InventoryMovement::ACTION_SALE,
-                $ref,
+                $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
                 $selection,

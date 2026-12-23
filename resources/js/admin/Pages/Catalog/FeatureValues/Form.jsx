@@ -12,6 +12,7 @@ import {
     SearchSelect,
     ui,
 } from '../../../ui';
+import { confirmDialog, t, notify } from '../../../ui';
 
 function emptyTranslation(languageCode) {
     return {
@@ -156,13 +157,13 @@ export default function Form({ featureValue, features = [], featureId = null }) 
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
+                            onClick={async () => {
                                 const assigned = Number(featureValue.products_count) || 0;
                                 if (assigned > 0) {
-                                    window.alert(`This feature value is currently assigned to ${assigned} product${assigned === 1 ? '' : 's'}. Please remove it from those products before deleting.`);
+                                    notify('warning', t('admin.feature_values.delete_blocked', 'This feature value is assigned to {count} product(s). Remove it from those products before deleting.', { count: assigned }));
                                     return;
                                 }
-                                if (window.confirm(`Delete “${featureValue.value}”?`)) {
+                                if (await confirmDialog(t('admin.common.delete_named_confirm', 'Delete “{name}”?', { name: featureValue.value }))) {
                                     router.delete(`/admin/features/values/${featureValue.id}`);
                                 }
                             }}
@@ -179,23 +180,23 @@ export default function Form({ featureValue, features = [], featureId = null }) 
 
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>General</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.general', 'General')}</h2>
                         </div>
                         <div className="grid gap-3">
                             <SearchSelect
-                                label="Feature"
+                                label={t('admin.nav.feature', 'Feature')}
                                 required
                                 multiple={false}
                                 options={features}
                                 selectedOptions={selectedFeature ? [selectedFeature] : []}
                                 value={form.data.feature_id}
                                 onChange={(id) => form.setData('feature_id', id)}
-                                placeholder="Search features…"
+                                placeholder={t('admin.feature_values.search_features', 'Search features…')}
                                 error={form.errors.feature_id}
                                 hint={noFeatures ? 'Create a feature first, then add values to it.' : 'A value always belongs to one feature.'}
                             />
                             <LocalizedField
-                                label="Value"
+                                label={t('admin.attribute_values.value', 'Value')}
                                 required
                                 languages={languages}
                                 currentLanguage={selectedLanguage}
@@ -210,7 +211,7 @@ export default function Form({ featureValue, features = [], featureId = null }) 
                                     invalid={!!errorForField('value')}
                                     value={valueForField('value')}
                                     onChange={(e) => setTranslationField('value', e.target.value)}
-                                    placeholder="e.g. 8 GB"
+                                    placeholder={t('admin.feature_values.e_g_8_gb', 'e.g. 8 GB')}
                                 />
                             </LocalizedField>
                         </div>
@@ -220,14 +221,14 @@ export default function Form({ featureValue, features = [], featureId = null }) 
                 <div className={ui.formSide}>
                     <section className={ui.sectionCard}>
                         <div className={ui.sectionHead}>
-                            <h2 className={ui.sectionTitle}>Status</h2>
+                            <h2 className={ui.sectionTitle}>{t('admin.common.status', 'Status')}</h2>
                         </div>
                         <Checkbox
-                            label="Enabled"
+                            label={t('admin.common.enabled', 'Enabled')}
                             checked={!!form.data.is_enabled}
                             onChange={(e) => form.setData('is_enabled', e.target.checked)}
                         />
-                        <p className={`${ui.metaK} mt-2`}>Disabled values cannot be newly assigned to products. Existing assignments are kept.</p>
+                        <p className={`${ui.metaK} mt-2`}>{t('admin.feature_values.disabled_values_cannot_be_newly_assigned_to_prod', 'Disabled values cannot be newly assigned to products. Existing assignments are kept.')}</p>
                     </section>
 
                     <section className={ui.sectionCard}>

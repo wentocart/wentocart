@@ -4,17 +4,22 @@ namespace App\Http\Controllers\Admin;
 
 use App\Domain\Catalog\Models\Product;
 use App\Domain\Health\AiHealthService;
+use App\Domain\Health\FindingItems;
 use App\Domain\Health\FixService;
 use App\Domain\Health\HealthOverview;
 use App\Domain\Health\HealthSettings;
+use App\Domain\Health\LivePageCheck;
 use App\Domain\Health\Models\HealthAiProposal;
 use App\Domain\Health\Models\HealthFinding;
 use App\Domain\Health\Models\HealthFixJob;
 use App\Domain\Health\Models\HealthScan;
+use App\Domain\Health\PageSpeedCheck;
 use App\Domain\Health\RuleCatalog;
 use App\Domain\Health\ScanEngine;
-use App\Domain\Localization\Models\Language;
+use App\Domain\Installer\ExposedFilesCheck;
+use App\Domain\Installer\InstallerService;
 use App\Domain\Seo\SeoFixLive;
+use App\Domain\Settings\ShopSetting;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -74,11 +79,17 @@ class HealthController extends Controller
         ]);
     }
 
-    public function issueShow(HealthFinding $finding, HealthOverview $overview): Response
+    public function issueShow(HealthFinding $finding, HealthOverview $overview, FindingItems $items, FixService $fixes): Response
     {
+        $lastFix = HealthFixJob::query()->where('finding_id', $finding->id)->latest('id')->first();
+
         return Inertia::render('Health/IssueShow', [
-            'finding' => $overview->presentFinding($finding),
+            'finding' => $presented = $overview->presentFinding($finding),
             'rule' => RuleCatalog::get($finding->rule_code),
+            // What the issue is about, read now: the records, or where the setting lives.
+            'affected' => $items->for($finding->rule_code, (array) ($presented['samples'] ?? [])),
+            'fix' => FixService::describe($finding->rule_code),
+            'lastFix' => $lastFix ? $fixes->presentJob($lastFix) : null,
         ]);
     }
 
@@ -125,12 +136,52 @@ class HealthController extends Controller
 
     public function performance(HealthOverview $overview): Response
     {
-        return $this->categoryPage('Health/Performance', 'performance', $overview);
+        return $this->categoryPage('Health/Performance', 'performance', $overview, [
+            'pagespeed' => [
+                'enabled' => PageSpeedCheck::enabled(),
+                'report' => PageSpeedCheck::last(),
+            ],
+        ]);
     }
 
     public function technical(HealthOverview $overview): Response
     {
-        return $this->categoryPage('Health/Technical', 'technical', $overview);
+        return $this->categoryPage('Health/Technical', 'technical', $overview, [
+            'exposedFiles' => $this->exposedFilesPayload(ExposedFilesCheck::lastResult()),
+        ]);
+    }
+
+    /** Re-run the installer's self-test: can /.env, logs or the install draft be downloaded? */
+    public function exposedFilesCheck(InstallerService $installer): RedirectResponse
+    {
+        $report = $installer->checkExposedFiles((string) config('app.url'));
+        $exposed = ExposedFilesCheck::exposedLabels($report);
+
+        return back()->with(
+            $exposed === [] ? 'success' : 'error',
+            $exposed === []
+                ? 'No private files could be downloaded from the shop URL.'
+                : 'Private files can be downloaded: '.implode(', ', $exposed).'. '.ExposedFilesCheck::fixMessage()
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $report
+     * @return array<string, mixed>
+     */
+    protected function exposedFilesPayload(?array $report): array
+    {
+        return [
+            'checked_at' => $report['checked_at'] ?? null,
+            'exposed' => ExposedFilesCheck::exposedLabels($report),
+            'results' => collect($report['results'] ?? [])->map(fn ($r) => [
+                'label' => (string) ($r['label'] ?? ''),
+                'status' => $r['status'] ?? null,
+                'exposed' => (bool) ($r['exposed'] ?? false),
+                'error' => $r['error'] ?? null,
+            ])->values()->all(),
+            'fix' => ExposedFilesCheck::fixMessage(),
+        ];
     }
 
     public function cleanup(HealthOverview $overview): Response
@@ -162,42 +213,106 @@ class HealthController extends Controller
         return Inertia::render('Health/AiWorkspace', ['proposals' => $proposals]);
     }
 
-    public function pageInspector(Request $request): Response
+    /**
+     * Search and social preview: loads the live page (by product ID/SKU or address) and
+     * shows how it looks in Google results and when shared, from the tags it really sends.
+     */
+    public function pageInspector(Request $request, LivePageCheck $live): Response
     {
-        $q = trim((string) $request->query('q', ''));
-        $product = null;
-        if ($q !== '' && ctype_digit($q)) {
-            $product = Product::query()->with('translations')->find((int) $q);
-        } elseif ($q !== '') {
-            $product = Product::query()->where('sku', $q)->with('translations')->first();
-        }
-        $locale = Language::defaultCode();
+        $q = trim(mb_substr((string) $request->query('q', ''), 0, 500));
         $page = null;
-        if ($product) {
-            $tr = $product->translation($locale);
-            $checks = [
-                'meta_title' => trim((string) ($tr?->meta_title ?? '')) !== '',
-                'meta_description' => trim((string) ($tr?->meta_description ?? '')) !== '',
-                'canonical' => trim((string) ($tr?->canonical_url ?? '')) !== '',
-                'cover' => trim((string) ($product->cover_path ?? '')) !== '',
-                'description' => mb_strlen(strip_tags((string) ($tr?->description ?? ''))) >= 80,
-            ];
-            $pass = count(array_filter($checks));
-            $page = [
-                'type' => 'product',
-                'id' => $product->id,
-                'label' => (string) ($tr?->name ?: $product->sku),
-                'sku' => $product->sku,
-                'score' => (int) round(100 * $pass / max(1, count($checks))),
-                'checks' => $checks,
-                'href' => '/admin/products/'.$product->id.'/edit',
-            ];
+        $error = null;
+        if ($q !== '') {
+            $product = null;
+            $isAddress = str_starts_with($q, '/') || preg_match('#^https?://#i', $q);
+            if (! $isAddress) {
+                $product = ctype_digit($q) ? Product::query()->find((int) $q) : Product::query()->where('sku', $q)->first();
+            }
+            $target = $isAddress ? $q : ($product ? $live->productPath((int) $product->id) : null);
+            if ($target === null) {
+                $error = $product ? 'This product has no storefront address yet.' : 'No product with that ID or SKU. You can also enter a page address, for example /1-electronics.';
+            } else {
+                $result = $live->preview($target);
+                if (isset($result['error']) && ! isset($result['status'])) {
+                    $error = (string) $result['error'];
+                } else {
+                    $page = $this->previewPayload($result, $product);
+                }
+            }
         }
 
         return Inertia::render('Health/PageInspector', [
             'q' => $q,
             'page' => $page,
+            'error' => $error,
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $r
+     * @return array<string, mixed>
+     */
+    protected function previewPayload(array $r, ?Product $product): array
+    {
+        $social = is_array($r['social'] ?? null) ? $r['social'] : [];
+        $title = (string) ($r['title'] ?? '');
+        $description = (string) ($r['description'] ?? '');
+        $image = $r['image'] ?? null;
+        $checks = [];
+        $add = function (string $level, string $text) use (&$checks) {
+            $checks[] = ['level' => $level, 'text' => $text];
+        };
+
+        if (($r['status'] ?? 0) !== 200) {
+            $add('bad', 'The page answers '.($r['error'] ?? 'HTTP '.($r['status'] ?? 0)).'. Google only shows pages that answer 200.');
+        }
+        if ($title === '') {
+            $add('bad', 'No title. Google will make one up.');
+        } elseif (mb_strlen($title) > 60) {
+            $add('warn', 'The title has '.mb_strlen($title).' characters. Google usually shows about 60, so the end is cut.');
+        } else {
+            $add('ok', 'Title fits ('.mb_strlen($title).' characters).');
+        }
+        if ($description === '') {
+            $add('bad', 'No meta description. Google picks text from the page.');
+        } elseif (mb_strlen($description) > 160) {
+            $add('warn', 'The description has '.mb_strlen($description).' characters. Google usually shows about 155.');
+        } elseif (mb_strlen($description) < 70) {
+            $add('warn', 'The description is short ('.mb_strlen($description).' characters). 120–155 is a good length.');
+        } else {
+            $add('ok', 'Description length is good ('.mb_strlen($description).' characters).');
+        }
+        if (is_string($r['robots'] ?? null) && str_contains(strtolower($r['robots']), 'noindex')) {
+            $add('bad', 'The page says noindex, so Google will not show it.');
+        }
+        if (! is_array($image)) {
+            $add('warn', 'No share image (og:image). Facebook and WhatsApp show the link without a picture.');
+        } elseif ($image['error'] !== null) {
+            $add('bad', $image['error']);
+        } elseif ($image['width'] !== null && ($image['width'] < 600 || $image['height'] < 315)) {
+            $add('warn', 'The share image is '.$image['width'].'×'.$image['height'].' px. Use at least 1200×630 px for a large preview.');
+        } else {
+            $add('ok', 'Share image loads'.($image['width'] ? ' ('.$image['width'].'×'.$image['height'].' px)' : '').'.');
+        }
+        if (blank($social['og_title'] ?? null)) {
+            $add('info', 'No og:title: social sites use the page title.');
+        }
+
+        return [
+            'url' => (string) $r['url'],
+            'status' => (int) ($r['status'] ?? 0),
+            'title' => $title,
+            'description' => $description,
+            'canonical' => $r['canonical'] ?? null,
+            'social' => [
+                'title' => (string) (($social['og_title'] ?? '') ?: $title),
+                'description' => (string) (($social['og_description'] ?? '') ?: $description),
+                'image' => is_array($image) && $image['error'] === null ? $image['url'] : null,
+                'site' => strtoupper((string) parse_url((string) $r['url'], PHP_URL_HOST)),
+            ],
+            'checks' => $checks,
+            'edit_href' => $product ? '/admin/products/'.$product->id.'/edit' : null,
+        ];
     }
 
     public function history(): Response
@@ -217,13 +332,10 @@ class HealthController extends Controller
             'error' => $s->error,
         ]);
 
-        $fixes = HealthFixJob::query()->latest('id')->limit(40)->get()->map(fn (HealthFixJob $j) => [
-            'id' => $j->id,
-            'rule_code' => $j->rule_code,
+        $fixService = app(FixService::class);
+        $fixes = HealthFixJob::query()->latest('id')->limit(40)->get()->map(fn (HealthFixJob $j) => $fixService->presentJob($j, 20) + [
             'fix_type' => $j->fix_type,
-            'status' => $j->status,
-            'created_at' => optional($j->created_at)?->toDateTimeString(),
-            'error' => $j->error,
+            'name' => RuleCatalog::get($j->rule_code)['name'] ?? $j->rule_code,
         ]);
 
         return Inertia::render('Health/History', [
@@ -241,6 +353,7 @@ class HealthController extends Controller
     {
         return Inertia::render('Health/Settings', [
             'settings' => HealthSettings::all(),
+            'pagespeedKeySet' => trim((string) ShopSetting::get(PageSpeedCheck::API_KEY, '')) !== '',
         ]);
     }
 
@@ -258,8 +371,17 @@ class HealthController extends Controller
             'images_keep_original' => ['nullable'],
             'images_max_edge' => ['nullable', 'integer', 'min:256', 'max:8192'],
             'retention_days' => ['nullable', 'integer', 'min:7', 'max:365'],
+            'pagespeed_enabled' => ['nullable'],
+            'pagespeed_api_key' => ['nullable', 'string', 'max:120', 'regex:/^[A-Za-z0-9_\-]*$/'],
+            'pagespeed_api_key_clear' => ['nullable', 'boolean'],
         ]);
         HealthSettings::save($data);
+        // The key is write-only: an empty field keeps the saved one.
+        if ($request->boolean('pagespeed_api_key_clear')) {
+            ShopSetting::put(PageSpeedCheck::API_KEY, '');
+        } elseif (filled($data['pagespeed_api_key'] ?? null)) {
+            ShopSetting::put(PageSpeedCheck::API_KEY, trim((string) $data['pagespeed_api_key']));
+        }
 
         return back()->with('success', 'Store Health settings saved.');
     }
@@ -311,12 +433,26 @@ class HealthController extends Controller
     public function fix(HealthFinding $finding, FixService $fixes): RedirectResponse
     {
         try {
-            $fixes->autoFix($finding);
+            $done = $fixes->autoFix($finding);
+        } catch (Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        $changed = (int) ($done['result']['fixed'] ?? 0);
+
+        return back()->with('success', $changed > 0
+            ? ($done['result']['message'] ?? 'Fix applied.').' The old values are kept: use Undo on this issue or in History to restore them.'
+            : (string) ($done['result']['message'] ?? 'Nothing needed changing.'));
+    }
+
+    public function undoFix(HealthFixJob $job, FixService $fixes): RedirectResponse
+    {
+        try {
+            $fixes->undo($job);
         } catch (Throwable $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return back()->with('success', 'Fix applied. Re-run a scan to verify.');
+        return back()->with('success', 'Fix undone: the old values are back. The issue is open again.');
     }
 
     public function ignore(Request $request, HealthFinding $finding, FixService $fixes): RedirectResponse
@@ -361,7 +497,10 @@ class HealthController extends Controller
         return $live->status();
     }
 
-    protected function categoryPage(string $component, string $category, HealthOverview $overview): Response
+    /**
+     * @param  array<string, mixed>  $extra
+     */
+    protected function categoryPage(string $component, string $category, HealthOverview $overview, array $extra = []): Response
     {
         $payload = $overview->payload();
         $cat = collect($payload['categories'] ?? [])->firstWhere('id', $category);
@@ -373,6 +512,6 @@ class HealthController extends Controller
                 ->orderByRaw("CASE severity WHEN 'critical' THEN 0 WHEN 'warning' THEN 1 ELSE 2 END")
                 ->limit(40)->get()
                 ->map(fn ($f) => $overview->presentFinding($f)),
-        ]);
+        ] + $extra);
     }
 }

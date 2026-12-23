@@ -109,6 +109,8 @@ export default defineConfig({
                 'resources/js/admin/app.jsx',
                 'storefront/src/styles.css',
                 'storefront/src/main.jsx',
+                // API playgrounds only (Swagger UI); never loaded by the admin or the shop.
+                'resources/js/api-playground.js',
             ],
             refresh: true,
         }),

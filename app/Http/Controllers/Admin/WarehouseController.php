@@ -417,10 +417,16 @@ class WarehouseController extends Controller
 
     private function storeLogo(Warehouse $warehouse, UploadedFile $file): string
     {
-        $dir = 'warehouses/'.$warehouse->id;
-        $name = 'logo-'.Str::lower(Str::random(8)).'.'.$file->getClientOriginalExtension();
-
-        return $file->storeAs($dir, $name, 'public');
+        // Security: raster images only, extension derived from the sniffed MIME type
+        // (never the client name), so a polyglot cannot be served from /storage as HTML.
+        return \App\Domain\Security\RasterImageUpload::storeRandomName(
+            $file,
+            'warehouses/'.$warehouse->id,
+            'public',
+            'logo',
+            (int) config('wento.upload.max_image_kb', 2048),
+            'logo',
+        );
     }
 
     private function deletePublicFile(?string $path): void

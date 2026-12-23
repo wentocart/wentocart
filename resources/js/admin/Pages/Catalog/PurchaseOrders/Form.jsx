@@ -17,6 +17,7 @@ import {
     t,
 } from '../../../ui';
 import './purchase-order-form.css';
+import { confirmDialog, notify } from '../../../ui';
 
 function emptyLine() {
     return {
@@ -226,7 +227,7 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
 
     const selectProduct = (product) => {
         if (selectedProductIds.includes(product.id)) {
-            window.alert(t('admin.purchase_orders.duplicate_product', 'This product is already on the purchase order.'));
+            notify('warning', t('admin.purchase_orders.duplicate_product', 'This product is already on the purchase order.'));
             return;
         }
 
@@ -253,7 +254,7 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
         e.preventDefault();
         const ids = form.data.items.map((row) => row.product_id).filter(Boolean);
         if (new Set(ids).size !== ids.length) {
-            window.alert(t('admin.purchase_orders.duplicate_product', 'This product is already on the purchase order.'));
+            notify('warning', t('admin.purchase_orders.duplicate_product', 'This product is already on the purchase order.'));
             return;
         }
         if (isNew) {
@@ -263,7 +264,7 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
         form.put(`/admin/purchase-orders/${order.id}`, { preserveScroll: true });
     };
 
-    const receive = (mode) => {
+    const receive = async (mode) => {
         if (!canReceive || receiving) {
             return;
         }
@@ -277,13 +278,21 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
             }).filter((row) => row.qty > 0);
 
             if (!payload.items.length) {
-                window.alert(t('admin.purchase_orders.receive_qty_required', 'Enter a receive quantity on at least one open line.'));
+                notify('warning', t('admin.purchase_orders.receive_qty_required', 'Enter a receive quantity on at least one open line.'));
                 return;
             }
-            if (!window.confirm(t('admin.purchase_orders.receive_selected_confirm', 'Receive the entered quantities into the warehouse?'))) {
+            if (!await confirmDialog({
+                tone: 'info',
+                message: t('admin.purchase_orders.receive_selected_confirm', 'Receive the entered quantities into the warehouse?'),
+                confirmLabel: t('admin.purchase_orders.receive', 'Receive'),
+            })) {
                 return;
             }
-        } else if (!window.confirm(t('admin.purchase_orders.receive_all_confirm', 'Receive all remaining quantities into the warehouse?'))) {
+        } else if (!await confirmDialog({
+            tone: 'info',
+            message: t('admin.purchase_orders.receive_all_confirm', 'Receive all remaining quantities into the warehouse?'),
+            confirmLabel: t('admin.purchase_orders.receive', 'Receive'),
+        })) {
             return;
         }
 
@@ -294,11 +303,15 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
         });
     };
 
-    const reverseReceipt = (receiptId) => {
+    const reverseReceipt = async (receiptId) => {
         if (reversingId) {
             return;
         }
-        if (!window.confirm(t('admin.purchase_orders.reverse_confirm', 'Reverse this receipt? Stock will be deducted and received qty reduced.'))) {
+        if (!await confirmDialog({
+            tone: 'warning',
+            message: t('admin.purchase_orders.reverse_confirm', 'Reverse this receipt? Stock will be deducted and received qty reduced.'),
+            confirmLabel: t('admin.purchase_orders.reverse', 'Reverse receipt'),
+        })) {
             return;
         }
         setReversingId(receiptId);
@@ -745,8 +758,12 @@ export default function Form({ order, suppliers = [], warehouses = [], totals = 
                                 <Button
                                     type="button"
                                     variant="ghost"
-                                    onClick={() => {
-                                        if (window.confirm(t('admin.purchase_orders.cancel_confirm', 'Cancel this purchase order?'))) {
+                                    onClick={async () => {
+                                        if (await confirmDialog({
+                                            message: t('admin.purchase_orders.cancel_confirm', 'Cancel this purchase order? Nothing more can be received against it.'),
+                                            confirmLabel: t('admin.purchase_orders.cancel_order', 'Cancel order'),
+                                            cancelLabel: t('admin.purchase_orders.keep_order', 'Keep order'),
+                                        })) {
                                             router.post(`/admin/purchase-orders/${order.id}/cancel`);
                                         }
                                     }}

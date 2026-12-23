@@ -51,6 +51,8 @@ class UrlRewriteService
         }
 
         $this->alignSiblingPaths($entityType, $entityId, $languageCode, $path, (int) $row->id);
+        // Paths looked up earlier in this process may now be stale.
+        self::$pathMemo = [];
 
         return $row;
     }

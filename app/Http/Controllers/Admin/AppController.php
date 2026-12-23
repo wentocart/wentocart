@@ -6,6 +6,7 @@ use App\Domain\Plugin\Capabilities;
 use App\Domain\Plugin\CompatibilityChecker;
 use App\Domain\Plugin\DependencyResolver;
 use App\Domain\Plugin\LocalExtensionCatalog;
+use App\Domain\Plugin\MarketplaceCatalogClient;
 use App\Domain\Plugin\Models\InstalledPlugin;
 use App\Domain\Plugin\PluginInstaller;
 use App\Domain\Plugin\PluginKernel;
@@ -47,6 +48,11 @@ class AppController extends Controller
         return Inertia::render('Apps/Index', [
             'apps' => $rows,
             'catalog' => app(LocalExtensionCatalog::class)->available(),
+            // No outbound call here: the Browse marketplace tab fetches on demand.
+            'marketplace' => [
+                'browse' => app(MarketplaceCatalogClient::class)->enabled(),
+                'website' => app(MarketplaceCatalogClient::class)->baseUrl() ?: null,
+            ],
         ]);
     }
 
@@ -117,10 +123,12 @@ class AppController extends Controller
         }
     }
 
-    public function upgrade(string $vendor, string $name): RedirectResponse
+    public function upgrade(Request $request, string $vendor, string $name): RedirectResponse
     {
         try {
-            $manifest = $this->installer->applyStagedUpgrade($vendor, $name);
+            // New capabilities the admin approved in the upgrade dialog; the installer refuses any others.
+            $approved = array_values(array_filter((array) $request->input('approve_capabilities', []), 'is_string'));
+            $manifest = $this->installer->applyStagedUpgrade($vendor, $name, $approved);
             PluginKernel::reset();
 
             return back()->with([
@@ -499,6 +507,10 @@ class AppController extends Controller
             'can_uninstall' => true,
             'can_upgrade' => $canUpgrade,
             'pending_upgrade_version' => $canUpgrade ? $pendingVersion : null,
+            'pending_new_capabilities' => $canUpgrade ? collect($pending['new_capabilities'] ?? [])->map(fn ($cap) => [
+                'id' => $cap,
+                'label' => $labels[$cap] ?? $cap,
+            ])->values()->all() : [],
             'can_reset' => true,
             'preview' => $manifest?->previewPublicUrl(),
         ];

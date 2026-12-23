@@ -17,7 +17,7 @@ class AdminGraphqlWave72Test extends TestCase
         $this->assertNotNull($admin);
 
         $salesTypes = [
-            'sales_total', 'average-sales', 'total-orders', 'purchase-funnel',
+            'total-sales', 'average-sales', 'total-orders', 'purchase-funnel',
             'abandoned-carts', 'refunds', 'tax-collected', 'shipping-collected',
             'top-payment-methods', 'sales-by-coupon',
         ];
@@ -57,8 +57,8 @@ class AdminGraphqlWave72Test extends TestCase
         }
 
         $productTypes = [
-            'total-sold-quantities', 'top_products-by-revenue',
-            'top_products-by-quantity', 'products-with-most-reviews',
+            'total-sold-quantities', 'top-selling-products-by-revenue',
+            'top-selling-products-by-quantity', 'products-with-most-reviews',
         ];
         foreach ($productTypes as $type) {
             $res = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [

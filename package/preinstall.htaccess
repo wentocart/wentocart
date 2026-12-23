@@ -1,3 +1,9 @@
+# WENTO-DENY-FILES: secrets and source stay private even without mod_rewrite.
+<IfModule mod_authz_core.c>
+    <FilesMatch "^\.|\.(env|sql|sqlite|log|map|lock|bak|dist|md|neon|yml|yaml)$|^(artisan|composer\.json|package\.json|phpunit\.xml|vite\.config\.js|install\.sh|Install\.vbs)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
 <IfModule mod_autoindex.c>
     Options -Indexes
 </IfModule>

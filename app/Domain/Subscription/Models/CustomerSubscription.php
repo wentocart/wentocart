@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'status', 'started_at', 'next_renewal_at', 'cancelled_at', 'cycles_completed',
     'last_renewal_order_id', 'dunning_attempts', 'last_dunning_at',
     'trial_ends_at', 'cancel_at_period_end', 'renewal_attempts', 'last_renewal_error',
-    'last_pending_action_url', 'ended_at',
+    'last_pending_action_url', 'ended_at', 'renewal_unit_price',
 ])]
 class CustomerSubscription extends Model
 {
@@ -51,6 +51,7 @@ class CustomerSubscription extends Model
             'dunning_attempts' => 'integer',
             'renewal_attempts' => 'integer',
             'cancel_at_period_end' => 'boolean',
+            'renewal_unit_price' => 'decimal:2',
         ];
     }
 

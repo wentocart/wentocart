@@ -2,6 +2,9 @@
 
 namespace App\Domain\Api\Graphql;
 
+use GraphQL\Error\SyntaxError;
+use GraphQL\Language\AST\OperationDefinitionNode;
+use GraphQL\Language\Parser;
 use GraphQL\Validator\DocumentValidator;
 use GraphQL\Validator\Rules\DisableIntrospection;
 use GraphQL\Validator\Rules\QueryComplexity;
@@ -53,6 +56,29 @@ final class GraphqlSecurityRules
     {
         if (strlen($query) > self::MAX_QUERY_BYTES) {
             return 'GraphQL query exceeds the maximum size of '.self::MAX_QUERY_BYTES.' bytes.';
+        }
+
+        return null;
+    }
+
+    /**
+     * Security: GET is for reads only (GraphQL over HTTP). A mutation in a GET URL can be
+     * fired by any website through a link or image while the shopper's cookie is sent.
+     */
+    public static function assertNoMutationOverGet(Request $request, string $query): ?string
+    {
+        if (! $request->isMethod('GET') && ! $request->isMethod('HEAD')) {
+            return null;
+        }
+        try {
+            $document = Parser::parse($query);
+        } catch (SyntaxError) {
+            return null; // the executor reports the syntax error
+        }
+        foreach ($document->definitions as $definition) {
+            if ($definition instanceof OperationDefinitionNode && $definition->operation !== 'query') {
+                return 'Mutations must be sent with POST.';
+            }
         }
 
         return null;

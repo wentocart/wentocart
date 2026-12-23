@@ -4,26 +4,26 @@ namespace Modules\Weblytic\Mainmenu\Http;
 
 use App\Domain\Plugin\Support\ModuleController;
 use App\Domain\Plugin\Support\ModuleRequest;
+use App\Domain\Plugin\Support\PluginResponse;
 use Modules\Weblytic\Mainmenu\Support\CatalogData;
 use Modules\Weblytic\Mainmenu\Support\CoreMenuMigrator;
 use Modules\Weblytic\Mainmenu\Support\LinkStore;
 use Modules\Weblytic\Mainmenu\Support\MenuConfig;
 use Modules\Weblytic\Mainmenu\Support\MenuResolver;
-use Symfony\Component\HttpFoundation\JsonResponse;
 
 class MenuPayloadController extends ModuleController
 {
-    public function indexResponse(ModuleRequest $request): JsonResponse
+    public function indexResponse(ModuleRequest $request): object
     {
         $this->maybeMigrate();
-        $locale = strtolower(trim((string) ($request->all()['locale'] ?? app()->getLocale() ?: 'en')));
+        $locale = strtolower(trim((string) ($request->all()['locale'] ?? $this->ctx->shop()->locale() ?: 'en')));
         $items = (new MenuResolver())->resolve(
             $this->menuConfig()->items(),
             $this->linkStore()->keyed(),
             $this->catalogBundle($locale)
         );
 
-        return response()->json(['items' => $items]);
+        return PluginResponse::json(['items' => $items]);
     }
 
     public function index(ModuleRequest $request): array
@@ -32,7 +32,7 @@ class MenuPayloadController extends ModuleController
         $items = (new MenuResolver())->resolve(
             $this->menuConfig()->items(),
             $this->linkStore()->keyed(),
-            $this->catalogBundle(app()->getLocale() ?: 'en')
+            $this->catalogBundle($this->ctx->shop()->locale() ?: 'en')
         );
 
         return $this->page([

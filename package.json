@@ -11,6 +11,7 @@
         "@tailwindcss/vite": "^4.0.0",
         "concurrently": "^9.2.5",
         "laravel-vite-plugin": "^3.1",
+        "swagger-ui-dist": "^5.36.0",
         "tailwindcss": "^4.0.0",
         "vite": "^8.0.0"
     },
@@ -21,7 +22,6 @@
         "@fortawesome/fontawesome-free": "^7.3.1",
         "@inertiajs/react": "^3.7.0",
         "@tiptap/core": "^3.32.0",
-        "@tiptap/extensions": "^3.32.0",
         "@tiptap/extension-color": "^3.32.0",
         "@tiptap/extension-highlight": "^3.32.0",
         "@tiptap/extension-image": "^3.32.0",
@@ -36,6 +36,7 @@
         "@tiptap/extension-text-align": "^3.32.0",
         "@tiptap/extension-text-style": "^3.32.0",
         "@tiptap/extension-underline": "^3.32.0",
+        "@tiptap/extensions": "^3.32.0",
         "@tiptap/pm": "^3.32.0",
         "@tiptap/react": "^3.32.0",
         "@tiptap/starter-kit": "^3.32.0",

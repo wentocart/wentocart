@@ -16,6 +16,10 @@ root `LICENSE`; no third-party stock-photo license or network download is requir
 | `promo/` | Extra promo stills |
 | `ui/` | First-party SVG chrome (logo, payment strip, reassurance icons) |
 
+Photos ship as WebP masters (`name.webp`) with srcset copies (`name-w320.webp`,
+`name-w640.webp`, …) and a `name.variants.json` size manifest. After adding raw PNG/JPEG
+art with `--source`, the command converts it the same way.
+
 Rebuild catalog + theme from this pack:
 
 ```bash

@@ -22,15 +22,15 @@ class AdminGraphqlWave214Test extends TestCase
         $json = $this->getJson('/api/json');
         $json->assertOk();
         $this->assertSame('v1', (string) $json->json('version'));
-        $this->assertNotEmpty($json->json('surfaces.shop.graphql'));
-        $this->assertNotEmpty($json->json('surfaces.admin.integrations'));
+        $this->assertNotEmpty($json->json('surfaces.store.graphql'));
+        $this->assertNotEmpty($json->json('surfaces.console.integrations'));
         $this->assertNotEmpty($json->json('docs.llms'));
-        $highlights = $json->json('highlights_wento') ?? [];
+        $highlights = $json->json('highlights') ?? [];
         $this->assertIsArray($highlights);
         $this->assertGreaterThanOrEqual(3, count($highlights));
 
         $v1 = $this->getJson('/api/v1?json=1');
         $v1->assertOk();
-        $this->assertSame((string) $json->json('surfaces.admin.rest_base'), (string) $v1->json('surfaces.admin.rest_base'));
+        $this->assertSame((string) $json->json('surfaces.console.rest_base'), (string) $v1->json('surfaces.console.rest_base'));
     }
 }

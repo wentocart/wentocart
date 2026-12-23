@@ -56,8 +56,8 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Pat Buyer',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -156,7 +156,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $ledger = app(SellerLedgerService::class);
         $this->assertEquals(90.0, $ledger->balance($seller->fresh()));
@@ -185,7 +185,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->postJson('/api/v1/cart', ['product_id' => $productA->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/cart', ['product_id' => $productB->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $soA = SellerOrder::query()->where('seller_id', $sellerA->id)->firstOrFail();
         $this->loginAs($ownerA);
@@ -207,7 +207,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $so = SellerOrder::query()->firstOrFail();
         $this->loginAs($owner);
@@ -232,7 +232,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $earning = SellerEarning::query()->firstOrFail();
         $this->actingAs(Admin::query()->first(), 'admin')
@@ -253,7 +253,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $this->loginAs($owner);
         $this->postJson('/api/v1/account/seller/payouts', ['amount' => 40])->assertCreated();
@@ -278,7 +278,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $this->loginAs($owner);
         $this->postJson('/api/v1/account/seller/payouts', ['amount' => 20])->assertCreated();
@@ -309,7 +309,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $ledgerCount = SellerLedgerEntry::query()->count();
         $this->assertGreaterThan(0, $ledgerCount);
@@ -328,7 +328,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         app(SellerService::class)->review($seller, 'block', 'suspended', Admin::query()->first()->id);
 
@@ -466,7 +466,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $sellerIds = collect($cart->json('sellers'))->pluck('seller_id')->filter()->map(fn ($id) => (int) $id)->values()->all();
         $this->assertContains((int) $seller->id, $sellerIds);
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $so = SellerOrder::query()->firstOrFail();
         $this->assertSame((int) $seller->id, (int) $so->seller_id);
@@ -501,7 +501,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 2])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $so = SellerOrder::query()->where('seller_id', $seller->id)->firstOrFail();
         $item = $so->items()->firstOrFail();
@@ -515,7 +515,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->assertGreaterThan(0, $beforeAdminRefund);
 
         $order = Order::query()->latest('id')->firstOrFail();
-        $order->update(['status' => 'refunded', 'payment_status' => 'refunded']);
+        $order->updateTrusted(['status' => 'refunded', 'payment_status' => 'refunded']);
 
         $this->assertEquals(0.0, $ledger->balance($seller->fresh()));
         $this->assertEquals(0.0, $ledger->availableBalance($seller->fresh()));
@@ -531,7 +531,7 @@ class MarketplaceRemediationTest extends MarketplaceTestCase
         $this->registerCustomer('buyer@example.com');
         $this->postJson('/api/v1/cart', ['product_id' => $product->id, 'qty' => 1])->assertOk();
         $this->postJson('/api/v1/checkout', $this->checkoutPayload())->assertCreated();
-        Order::query()->latest('id')->firstOrFail()->update(['payment_status' => 'paid']);
+        Order::query()->latest('id')->firstOrFail()->updateTrusted(['payment_status' => 'paid']);
 
         $ledger = app(SellerLedgerService::class);
         $this->assertEquals(90.0, $ledger->availableBalance($seller->fresh()));

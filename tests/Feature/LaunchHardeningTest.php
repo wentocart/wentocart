@@ -148,11 +148,7 @@ class LaunchHardeningTest extends TestCase
 
     public function test_unsigned_stripe_webhook_is_rejected(): void
     {
-        $path = base_path('extensions/weblytic/wtsstripe/src/Support/StripeGateway.php');
-        if (! is_file($path)) {
-            $this->markTestSkipped('Stripe is installed from the marketplace, not this source tree.');
-        }
-        $src = (string) file_get_contents($path);
+        $src = (string) file_get_contents(base_path('extensions/weblytic/wtsstripe/src/Support/StripeGateway.php'));
         $this->assertStringContainsString("webhookSecret === ''", $src);
         $this->assertStringContainsString('Webhook secret is not configured.', $src);
         $this->assertStringNotContainsString('if ($this->webhookSecret !== \'\')', $src);

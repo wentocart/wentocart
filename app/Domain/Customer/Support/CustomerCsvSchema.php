@@ -58,7 +58,7 @@ final class CustomerCsvSchema
         $parsed = AdminCsv::parse($contents, self::columns(), 'Customer', $delimiter, self::required());
         $storeId = app(StoreContext::class)->customerHomeId() ?: null;
         $now = now();
-        $password = Hash::make('password');
+        $password = Hash::make(\Illuminate\Support\Str::password(32));
         $groupCodes = CustomerGroup::codes();
         $seen = [];
         $rows = [];

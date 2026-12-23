@@ -23,6 +23,7 @@ use App\Domain\Localization\Models\Currency;
 use App\Domain\Localization\Models\Language;
 use App\Domain\Localization\Money;
 use App\Domain\Marketing\Models\NewsletterSubscriber;
+use App\Domain\Marketing\Support\NewsletterUnsubscribe;
 use App\Domain\Order\Models\Order;
 use App\Domain\Order\Models\OrderDownload;
 use App\Domain\Order\Models\OrderItem;
@@ -3962,8 +3963,8 @@ final class ShopSchema
                     'resolve' => function ($root, array $args) {
                         $payload = GraphqlWishlist::createMutation($args);
                         $payload['wishlisted'] = true;
-                        $payload['product_id'] = isset($payload['wishlist']['product']['_id'])
-                            ? (string) $payload['wishlist']['product']['_id']
+                        $payload['product_id'] = isset($payload['wishlist']['product']['id'])
+                            ? (string) $payload['wishlist']['product']['id']
                             : null;
 
                         return $payload;
@@ -4048,6 +4049,7 @@ final class ShopSchema
                     'resolve' => function () {
                         $customer = self::requireWishlistCustomer();
                         $customer->wishlist()->detach();
+                        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, null);
 
                         return ['ok' => true, 'message' => 'Wishlist cleared.'];
                     },
@@ -4206,8 +4208,9 @@ final class ShopSchema
                         Product::query()->findOrFail($productId);
                         if (! $customer->wishlist()->where('product_id', $productId)->exists()) {
                             $customer->wishlist()->attach($productId);
+                            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
                         }
-                        $item->delete();
+                        \App\Domain\Checkout\CartEvents::deleteItem($item);
                         $cart->refresh();
 
                         return self::cartPayload($carts);
@@ -4221,6 +4224,7 @@ final class ShopSchema
                             throw new UserError('Authentication required.');
                         }
                         $customer->wishlist()->detach();
+                        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, null);
 
                         return [];
                     },
@@ -4292,10 +4296,12 @@ final class ShopSchema
                     'type' => Type::nonNull($newsletterResult),
                     'args' => [
                         'email' => Type::string(),
+                        'token' => Type::string(),
                         'input' => new InputObjectType([
                             'name' => 'CreateUnsubscribeNewsletterInput',
                             'fields' => [
                                 'email' => Type::string(),
+                                'token' => Type::string(),
                                 'clientMutationId' => Type::string(),
                             ],
                         ]),
@@ -4311,6 +4317,7 @@ final class ShopSchema
                     'type' => Type::nonNull($newsletterResult),
                     'args' => [
                         'email' => Type::string(),
+                        'token' => Type::string(),
                     ],
                     'resolve' => function ($root, array $args) {
                         return self::newsletterUnsubscribeMutation($args);
@@ -4524,6 +4531,7 @@ final class ShopSchema
                         'idToken' => Type::string(),
                         'accessToken' => Type::string(),
                         'deviceToken' => Type::string(),
+                        'otp' => Type::string(),
                         'input' => new InputObjectType([
                             'name' => 'CreateSocialLoginInput',
                             'fields' => [
@@ -4531,6 +4539,7 @@ final class ShopSchema
                                 'idToken' => Type::string(),
                                 'accessToken' => Type::string(),
                                 'deviceToken' => Type::string(),
+                                'otp' => Type::string(),
                                 'clientMutationId' => Type::string(),
                             ],
                         ]),
@@ -4803,6 +4812,7 @@ final class ShopSchema
                         'firstName' => Type::string(),
                         'lastName' => Type::string(),
                         'phone' => Type::string(),
+                        'phoneToken' => Type::string(),
                     ],
                     'resolve' => function ($root, array $args) {
                         $profile = GraphqlCustomerAccount::updateProfile($args)['customerProfileUpdate'];
@@ -4830,6 +4840,7 @@ final class ShopSchema
                         'confirmPassword' => Type::string(),
                         'passwordConfirmation' => Type::string(),
                         'subscribedToNewsLetter' => Type::boolean(),
+                        'phoneToken' => Type::string(),
                     ],
                     'resolve' => fn ($root, array $args) => GraphqlCustomerAccount::updateProfile($args),
                 ],
@@ -5181,8 +5192,9 @@ final class ShopSchema
                 'PROVIDER_DISABLED' => 'The provider is not enabled.',
                 'SOCIAL_TOKEN_REQUIRED' => 'An idToken or accessToken is required.',
                 'SOCIAL_TOKEN_INVALID' => 'The social login token is invalid.',
-                'SOCIAL_TOKEN_AUDIENCE' => 'The Google token audience does not match this store.',
+                'SOCIAL_TOKEN_AUDIENCE' => 'The social login token was not issued for this store.',
                 'SOCIAL_EMAIL_REQUIRED' => 'The provider did not share an email address.',
+                'SOCIAL_EMAIL_UNVERIFIED' => 'The provider has not verified this email address.',
             ];
             if (! isset($messages[$code])) {
                 $code = 'SOCIAL_TOKEN_INVALID';
@@ -5209,6 +5221,10 @@ final class ShopSchema
                 ->where('email', $profile['email'])
                 ->first();
             if ($existing) {
+                // Security: never link by an email the provider has not verified (Facebook).
+                if (($profile['email_verified'] ?? false) !== true) {
+                    return $fail('SOCIAL_EMAIL_UNVERIFIED', 'An account with this email already exists. Sign in with your password first.');
+                }
                 $existing->forceFill([
                     $column => $profile['id'],
                     'email_verified_at' => $existing->email_verified_at ?: now(),
@@ -5227,17 +5243,34 @@ final class ShopSchema
                     $column => $profile['id'],
                     'store_id' => $home,
                     'is_enabled' => CustomerSettings::accountActivation() === 'automatic',
-                    'email_verified_at' => now(),
+                    'email_verified_at' => ($profile['email_verified'] ?? false) === true ? now() : null,
                     'newsletter' => false,
                     'customer_group' => $group?->code,
                     'customer_group_id' => $group?->id,
                 ]);
+                \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'social');
                 $isNew = true;
             }
         }
 
         if (! $customer->is_enabled) {
             return $fail('ACCOUNT_INACTIVE', 'This account is not activated.');
+        }
+
+        // Security: a social token never skips the account's second factor.
+        if ($customer->totp_confirmed_at || $customer->hasPasskeys()) {
+            $otp = trim((string) ($args['otp'] ?? ''));
+            if (! $customer->totp_confirmed_at || $otp === '' || ! $customer->totp_secret) {
+                return $fail('MFA_REQUIRED', 'Multi-factor authentication is required. Send the authenticator code as otp, or sign in on the storefront.');
+            }
+            // Per-account limit + one-time use of each code (see TotpGuard).
+            $mfa = \App\Domain\Security\TotpGuard::attempt($customer, $otp);
+            if ($mfa === \App\Domain\Security\TotpGuard::LOCKED) {
+                return $fail('TOO_MANY_ATTEMPTS', 'Too many attempts. Wait a few minutes and try again.');
+            }
+            if ($mfa !== \App\Domain\Security\TotpGuard::OK) {
+                return $fail('MFA_REQUIRED', 'Multi-factor authentication is required. Send the authenticator code as otp, or sign in on the storefront.');
+            }
         }
 
         Auth::guard('customer')->setUser($customer);
@@ -5298,6 +5331,15 @@ final class ShopSchema
             throw new UserError('Email, first name, and password (min 8 chars) are required.');
         }
 
+        // Security: "already exists" stays (shoppers need to know to sign in instead), but the
+        // GraphQL route only has the 120/min endpoint limit, which allowed bulk email probing.
+        // Same budget as POST /api/v1/auth/register: 5 attempts per minute per IP.
+        $limitKey = 'graphql-register:'.request()->ip();
+        if (\Illuminate\Support\Facades\RateLimiter::tooManyAttempts($limitKey, 5)) {
+            throw new UserError('Too many registration attempts. Try again in a minute.');
+        }
+        \Illuminate\Support\Facades\RateLimiter::hit($limitKey, 60);
+
         $home = app(StoreContext::class)->customerHomeId() ?: app(StoreContext::class)->requireId();
         if (Customer::query()->where('email', $email)->where('store_id', $home)->exists()) {
             throw new UserError('An account with this email already exists.');
@@ -5309,6 +5351,7 @@ final class ShopSchema
         $enabled = $activation === 'automatic';
 
         try {
+            \App\Domain\Auth\CustomerAuthEvents::beforeRegister((string) $email, 'graphql');
             $customer = Customer::createTrusted([
                 'name' => trim($first.' '.$last),
                 'first_name' => $first,
@@ -5323,6 +5366,7 @@ final class ShopSchema
                 'newsletter' => (bool) ($args['subscribedToNewsLetter'] ?? false),
                 'phone' => isset($args['phone']) ? trim((string) $args['phone']) : null,
             ]);
+            \App\Domain\Auth\CustomerAuthEvents::registered($customer, 'graphql');
         } catch (ValidationException $e) {
             $messages = collect($e->errors())->flatten()->filter()->values()->all();
             throw new UserError($messages[0] ?? 'Registration failed.');
@@ -6472,7 +6516,7 @@ final class ShopSchema
         }
         $carts = app(CartService::class);
         $cart = $carts->current(auth('customer')->user());
-        $cart->items()->where('id', $itemId)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->where('id', $itemId));
 
         return self::cartPayload($carts);
     }
@@ -6494,7 +6538,7 @@ final class ShopSchema
         }
         $carts = app(CartService::class);
         $cart = $carts->current(auth('customer')->user());
-        $cart->items()->whereIn('id', $ids)->delete();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cart->id, $cart->items()->whereIn('id', $ids));
 
         return self::cartPayload($carts);
     }
@@ -6566,51 +6610,49 @@ final class ShopSchema
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new UserError('A valid email is required.');
         }
-        $existing = NewsletterSubscriber::query()->where('email', $email)->first();
-        if ($existing) {
-            if ($existing->is_subscribed === false) {
-                $existing->forceFill(['is_subscribed' => true])->save();
-
-                return ['ok' => true, 'success' => true, 'message' => 'You are subscribed.'];
-            }
-
-            return ['ok' => true, 'success' => true, 'message' => 'Already subscribed.'];
+        // Security: one answer whether or not the address is listed (no list probing), and
+        // only the signed-in owner can switch an unsubscribed address back on.
+        $customer = auth('customer')->user();
+        if ($customer instanceof Customer && NewsletterUnsubscribe::normalize((string) $customer->email) === $email) {
+            NewsletterSubscriber::query()->where('email', $email)->update(['is_subscribed' => true]);
         }
-        NewsletterSubscriber::query()->create([
-            'email' => $email,
-            'is_subscribed' => true,
-            'ip' => mb_substr((string) request()->ip(), 0, 45),
-            'user_agent' => mb_substr((string) request()->userAgent(), 0, 255),
-        ]);
+        if (! NewsletterSubscriber::query()->where('email', $email)->exists()) {
+            NewsletterSubscriber::query()->create([
+                'email' => $email,
+                'is_subscribed' => true,
+                'ip' => mb_substr((string) request()->ip(), 0, 45),
+                'user_agent' => mb_substr((string) request()->userAgent(), 0, 255),
+            ]);
+        }
 
         return ['ok' => true, 'success' => true, 'message' => 'You are subscribed.'];
     }
 
     /**
+     * Security: needs the signed-in owner or the token from a newsletter email; the
+     * answer does not say whether the address was subscribed.
      *
      * @param  array<string, mixed>  $args
      * @return array{ok: bool, success: bool, message: string}
      */
     protected static function newsletterUnsubscribeMutation(array $args): array
     {
-        $email = strtolower(trim((string) ($args['email'] ?? '')));
-        if ($email === '') {
-            $customer = auth('customer')->user();
-            $email = $customer ? strtolower(trim((string) $customer->email)) : '';
+        $customer = auth('customer')->user();
+        $customer = $customer instanceof Customer ? $customer : null;
+        $email = NewsletterUnsubscribe::normalize((string) ($args['email'] ?? ''));
+        if ($email === '' && $customer) {
+            $email = NewsletterUnsubscribe::normalize((string) $customer->email);
         }
         if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new UserError('A valid email is required.');
         }
-        $row = NewsletterSubscriber::query()->where('email', $email)->first();
-        if (! $row) {
-            return ['ok' => true, 'success' => true, 'message' => 'Email is not subscribed.'];
+        $token = $args['token'] ?? null;
+        if (! NewsletterUnsubscribe::authorized($email, is_string($token) ? $token : null, $customer)) {
+            throw new UserError('Sign in, or use the unsubscribe link from a newsletter email.');
         }
-        if ($row->is_subscribed === false) {
-            return ['ok' => true, 'success' => true, 'message' => 'Already unsubscribed.'];
-        }
-        $row->forceFill(['is_subscribed' => false])->save();
+        NewsletterUnsubscribe::apply($email, $customer);
 
-        return ['ok' => true, 'success' => true, 'message' => 'You are unsubscribed.'];
+        return ['ok' => true, 'success' => true, 'message' => NewsletterUnsubscribe::MESSAGE];
     }
 
     /**
@@ -7067,7 +7109,8 @@ final class ShopSchema
             $messages = collect($e->errors())->flatten()->filter()->values()->all();
             throw new UserError($messages[0] ?? 'GDPR request could not be revoked.');
         }
-        $row->refresh();
+        // revoke() deletes the row, so refresh() would keep the stale "pending" status.
+        $row->status = 'revoked';
 
         return self::mapGdprRequest($row->loadMissing('customer'), 'Your GDPR request has been revoked.');
     }
@@ -7161,9 +7204,11 @@ final class ShopSchema
         Product::query()->findOrFail($productId);
         if ($customer->wishlist()->where('product_id', $productId)->exists()) {
             $customer->wishlist()->detach($productId);
+            \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $productId);
             $on = false;
         } else {
             $customer->wishlist()->attach($productId);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
             $on = true;
         }
 
@@ -7189,6 +7234,7 @@ final class ShopSchema
         $cart = $carts->current($customer);
         $carts->add($cart, $product, (float) ($args['qty'] ?? 1));
         $customer->wishlist()->detach($productId);
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $productId);
 
         return self::cartPayload($carts);
     }

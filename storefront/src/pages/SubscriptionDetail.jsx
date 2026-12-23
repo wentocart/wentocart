@@ -40,6 +40,37 @@ function FactsCard({ title, children }) {
     );
 }
 
+function RenewalPayment({ info }) {
+    if (!info) {
+        return null;
+    }
+    const saved = info.mode === 'saved' && info.label;
+
+    return (
+        <span className="shop-subscriptions-renewal-payment">
+            <strong>{saved ? info.label : t('storefront.payment_methods.pay_by_link', 'Pay by link each period')}</strong>
+            <br />
+            <small>
+                {saved
+                    ? t('storefront.payment_methods.renews_default_note', 'Renewals use your default saved method for this payment provider.')
+                    : t('storefront.payment_methods.pay_by_link_note', 'We email you a payment link when each period is due.')}
+                {' '}
+                <Link to="/account/payment-methods">
+                    {t('storefront.payment_methods.manage', 'Manage payment methods')}
+                </Link>
+            </small>
+            {saved && info.pending_action_url ? (
+                <>
+                    <br />
+                    <a href={info.pending_action_url} rel="noopener noreferrer">
+                        {t('storefront.payment_methods.action_needed', 'Action needed — confirm your payment')}
+                    </a>
+                </>
+            ) : null}
+        </span>
+    );
+}
+
 function invoiceKindLabel(kind) {
     if (kind === 'original') {
         return t('storefront.account.original_order', 'Original order');
@@ -263,6 +294,9 @@ export default function SubscriptionDetail() {
                             <i />
                             {paymentLabel}
                         </span>
+                    </Fact>
+                    <Fact label={t('storefront.payment_methods.renews_with', 'Renews with')}>
+                        <RenewalPayment info={row.renewal_payment} />
                     </Fact>
                 </FactsCard>
             </div>

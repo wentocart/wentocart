@@ -73,6 +73,16 @@ class AccountController extends Controller
             }
         }
 
+        // Security: a stolen session must not be enough to move the sign-in email (and
+        // then reset the password), so changing the email needs the current password,
+        // as the console API already does.
+        $emailChanged = strtolower(trim((string) $data['email'])) !== strtolower((string) $admin->email);
+        if ($emailChanged && ! Hash::check((string) ($data['current_password'] ?? ''), $admin->password)) {
+            throw ValidationException::withMessages([
+                'current_password' => 'Enter your current password to change your email.',
+            ]);
+        }
+
         $passwordChanged = false;
         if (! empty($data['password'])) {
             if (! Hash::check((string) ($data['current_password'] ?? ''), $admin->password)) {

@@ -10,7 +10,8 @@ import {
     Button,
     ColumnFilter,
     ColumnRangeFilter,
-    EmptyState,
+    GetStartedState,
+    openListImport,
     FormErrors,
     FilterReset,
     ListFooter,
@@ -139,10 +140,10 @@ export default function Index({ products, stats, filters = {}, moduleList = { co
     const colSpan = 9 + (moduleList.columns?.length || 0);
 
     const kpis = [
-        { key: 'total', label: t('admin.products.total_products', 'Total Products'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend ?? 0 },
-        { key: 'new', label: t('admin.products.new_products', 'New Products'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend ?? 0 },
-        { key: 'active', label: t('admin.products.active_products', 'Active Products'), value: stats ? stats.active.toLocaleString() : '…', trend: stats?.active_trend ?? 0 },
-        { key: 'oos', label: t('admin.products.out_of_stock', 'Out of Stock'), value: stats ? stats.out_of_stock.toLocaleString() : '…', trend: stats?.out_of_stock_trend ?? 0 },
+        { key: 'total', label: t('admin.products.total_products', 'Total Products'), value: stats ? stats.total.toLocaleString() : '…', trend: stats?.total_trend },
+        { key: 'new', label: t('admin.products.new_products', 'New Products'), value: stats ? stats.new.toLocaleString() : '…', trend: stats?.new_trend },
+        { key: 'active', label: t('admin.products.active_products', 'Active Products'), value: stats ? stats.active.toLocaleString() : '…', trend: stats?.active_trend },
+        { key: 'oos', label: t('admin.products.out_of_stock', 'Out of Stock'), value: stats ? stats.out_of_stock.toLocaleString() : '…', trend: stats?.out_of_stock_trend },
     ];
 
     const runBulk = useCallback((url, payload = {}) => {
@@ -320,7 +321,25 @@ export default function Index({ products, stats, filters = {}, moduleList = { co
                     </THead>
                     <tbody>
                         {rows.length === 0 ? (
-                            <EmptyState colSpan={colSpan}>{t('admin.products.no_products_yet', 'No products yet.')}</EmptyState>
+                            <GetStartedState
+                                colSpan={colSpan}
+                                query={query}
+                                clearHref="/admin/products"
+                                icon="package"
+                                noResults={t('admin.products.no_products_match', 'No products match these filters.')}
+                                title={t('admin.products.empty_title', 'Add your first product')}
+                                text={t('admin.products.empty_text', 'Products are what shoppers browse and buy. Add one with a photo and a price, or import your catalog from a CSV file.')}
+                                actions={(
+                                    <>
+                                        <Button icon="plus" type="button" onClick={openTypeModal}>
+                                            {t('admin.products.add_product', 'Add Product')}
+                                        </Button>
+                                        <Button variant="secondary" icon="upload" type="button" onClick={openListImport}>
+                                            {t('admin.products.import_products', 'Import products')}
+                                        </Button>
+                                    </>
+                                )}
+                            />
                         ) : rows.map((product) => {
                             const name = pickTranslation(product.translations, i18n).name || t('admin.products.untitled', 'Untitled');
                             const qty = Number(product.stock_qty || 0);

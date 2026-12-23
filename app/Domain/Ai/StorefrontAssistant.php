@@ -318,7 +318,10 @@ TXT;
 
     protected function touchesPrivateCustomerData(string $sql): bool
     {
-        return (bool) preg_match('/\b(?:FROM|JOIN)\s+`?(?:\w+_)?(?:orders|order_items|customers|customer_addresses|wishlists)\b/i', $sql);
+        // Token-based (not FROM/JOIN only): comma joins and subqueries must be caught too.
+        $private = ['orders', 'order_items', 'customers', 'customer_addresses', 'wishlists'];
+
+        return array_intersect(SqlGuard::referencedIdentifiers($sql), $private) !== [];
     }
 
     /**

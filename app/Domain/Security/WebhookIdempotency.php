@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schema;
 
 class WebhookIdempotency
 {
+    /** A claim older than this is treated as abandoned (the process died). */
+    protected const STALE_CLAIM_MINUTES = 10;
+
     /**
      * Process an inbound webhook with idempotency and replay protection.
      *
@@ -65,39 +68,58 @@ class WebhookIdempotency
                 }
             }
 
-            return [
-                'response' => [
-                    'ok' => true,
-                    'message' => 'Event currently processing.',
-                    'idempotent' => true,
-                ],
-                'status' => 200,
-            ];
+            return self::processingResponse();
         }
 
+        // Security: the event id comes from the unverified body and the gateway checks
+        // the signature inside $handler. Only a successful run is recorded; a failed one
+        // (bad signature, unknown order, exception) releases its claim and caches
+        // nothing, so a forged body can never answer for the genuine event later.
         try {
             $result = $handler();
-            $status = ($result['ok'] ?? false) ? 200 : 400;
-
-            $event->update([
-                'status' => 'completed',
-                'http_status' => $status,
-                'response_payload' => $result,
-            ]);
-
-            return [
-                'response' => $result,
-                'status' => $status,
-            ];
         } catch (\Throwable $e) {
-            $event->update([
-                'status' => 'failed',
-                'http_status' => 500,
-                'error_message' => $e->getMessage(),
-            ]);
+            $event->delete();
 
             throw $e;
         }
+
+        if (! ($result['ok'] ?? false)) {
+            $event->delete();
+
+            return [
+                'response' => $result,
+                'status' => 400,
+            ];
+        }
+
+        $event->update([
+            'status' => 'completed',
+            'http_status' => 200,
+            'response_payload' => $result,
+        ]);
+
+        return [
+            'response' => $result,
+            'status' => 200,
+        ];
+    }
+
+    /**
+     * Another delivery of this event is running. Not 2xx: the provider retries
+     * later and then gets the recorded result (or runs it if that attempt failed).
+     *
+     * @return array{response: array<string, mixed>, status: int}
+     */
+    protected static function processingResponse(): array
+    {
+        return [
+            'response' => [
+                'ok' => false,
+                'message' => 'Event currently processing.',
+                'idempotent' => true,
+            ],
+            'status' => 409,
+        ];
     }
 
     /**
@@ -105,7 +127,9 @@ class WebhookIdempotency
      */
     protected static function replayResponse(InboundWebhookEvent $existing): ?array
     {
-        if ($existing->status === 'completed') {
+        // Only successful runs are replayed. Rows written before this rule (a cached
+        // 400/500, or "failed") are dropped by the caller and the delivery runs again.
+        if ($existing->status === 'completed' && (int) ($existing->http_status ?: 200) < 400) {
             $cached = (array) $existing->response_payload;
             $cached['idempotent_replay'] = true;
 
@@ -115,15 +139,10 @@ class WebhookIdempotency
             ];
         }
 
-        if ($existing->status === 'processing') {
-            return [
-                'response' => [
-                    'ok' => true,
-                    'message' => 'Event currently processing.',
-                    'idempotent' => true,
-                ],
-                'status' => 200,
-            ];
+        if ($existing->status === 'processing'
+            && $existing->updated_at
+            && $existing->updated_at->gt(now()->subMinutes(self::STALE_CLAIM_MINUTES))) {
+            return self::processingResponse();
         }
 
         return null;

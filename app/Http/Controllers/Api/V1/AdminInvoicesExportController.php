@@ -59,7 +59,7 @@ class AdminInvoicesExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'order_number', 'invoice_number', 'state', 'payment_status',
                 'grand_total', 'currency_code', 'customer_email', 'created_at',
             ]);
@@ -71,7 +71,7 @@ class AdminInvoicesExportController extends Controller
                         ? 'paid'
                         : 'pending';
                 }
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $o->id,
                     $o->number,
                     (string) ($details['invoice_number'] ?? ''),

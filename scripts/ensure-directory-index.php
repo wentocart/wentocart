@@ -51,7 +51,6 @@ $skipExact = [
     'headless',
     'mobile',
     'docker',
-    '.github',
 ];
 
 $skipPrefixes = [

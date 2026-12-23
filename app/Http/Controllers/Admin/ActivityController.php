@@ -10,6 +10,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use InvalidArgumentException;
 use RuntimeException;
 
 class ActivityController extends Controller
@@ -51,7 +52,7 @@ class ActivityController extends Controller
     {
         try {
             $undo = $operator->rollback($operation);
-        } catch (RuntimeException $e) {
+        } catch (RuntimeException|InvalidArgumentException $e) {
             return back()->with('error', $e->getMessage());
         }
 

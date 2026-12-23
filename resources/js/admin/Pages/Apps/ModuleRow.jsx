@@ -200,7 +200,7 @@ export function UploadModuleModal({ open, onClose }) {
             <div className="w-full max-w-lg rounded-2xl border border-neutral-200 bg-white p-5 shadow-xl">
                 <div className="mb-4 flex items-start justify-between gap-3">
                     <div>
-                        <h2 className="text-lg font-semibold text-neutral-900">{t('admin.apps.install_extension', 'Install Extension')}</h2>
+                        <h2 className="text-lg font-semibold text-neutral-900">{t('admin.apps.install_extension', 'Install extension')}</h2>
                         <p className={ui.muted}>{t('admin.apps.zip_hint_install', 'Upload a zip with app.json at the root. New extensions install and enable. A newer zip for an installed extension is staged — use Upgrade on the row to apply (settings kept).')}</p>
                     </div>
                     <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={close} />
@@ -238,7 +238,7 @@ export function UploadModuleModal({ open, onClose }) {
                             {t('admin.common.cancel', 'Cancel')}
                         </Button>
                         <Button type="submit" icon="upload" busy={form.processing} disabled={!form.data.zip}>
-                            {t('admin.apps.install_extension', 'Install Extension')}
+                            {t('admin.apps.install_extension', 'Install extension')}
                         </Button>
                     </div>
                 </form>

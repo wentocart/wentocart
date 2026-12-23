@@ -3,7 +3,7 @@
 Same rule as admin: **Secure + Open**.  
 Developers add real shopper features through **published** menus, pages, slots, and events — never by editing Classic React or injecting arbitrary JS into core pages.
 
-Also read: [SECURE-AND-OPEN.md](SECURE-AND-OPEN.md) · [EXTENSION-POINTS.md](EXTENSION-POINTS.md)
+Also read: [SECURE-AND-OPEN.md](SECURE-AND-OPEN.md) · [CRUD.md](CRUD.md) · [EXTENSION-POINTS.md](EXTENSION-POINTS.md)
 
 ---
 
@@ -71,7 +71,7 @@ Admin and Classic are **two kits**. Do **not** import admin React, jQuery, or Da
 
 Return a `list` document from a **front** controller. Classic (`ModuleList`) draws Show entries, Search, sortable headers, badges, row buttons, and Previous/Next. Query string keys: `q`, `sort`, `dir`, `page`, `per_page`.
 
-Hosted storefront lists use the same `document.list` shape as admin lists. Classic renders search, sort, badges, and row buttons — do not import admin React.
+**Copy-paste for developers:** [examples/storefront-account-list.md](examples/storefront-account-list.md)
 
 Working demo (enable **Sample kit**): signed-in shopper → **Store credit list** → `/m/wento/sample-kit/credits`.
 

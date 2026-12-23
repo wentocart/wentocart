@@ -139,7 +139,7 @@ class AdminGraphqlWave36Test extends TestCase
 
         $role = $this->actingAs($admin, 'admin')->postJson('/api/v1/console/graphql', [
             'query' => 'mutation {
-                createAdminRole(name: "Wave36 Catalog Ops", permissions: ["catalog", "catalog.categories"]) {
+                createAdminRole(name: "Wave36 Catalog Ops", permissions: ["catalog.products", "catalog.categories"]) {
                     id slug name permissions
                 }
             }',
@@ -148,7 +148,7 @@ class AdminGraphqlWave36Test extends TestCase
         $this->assertArrayNotHasKey('errors', $role->json() ?? []);
         $role->assertJsonPath('data.createAdminRole.name', 'Wave36 Catalog Ops');
         $permissions = $role->json('data.createAdminRole.permissions') ?? [];
-        $this->assertContains('catalog', $permissions);
+        $this->assertContains('catalog.products', $permissions);
 
         $order = Order::query()->first();
         if ($order) {

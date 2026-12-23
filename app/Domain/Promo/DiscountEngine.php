@@ -3,6 +3,7 @@
 namespace App\Domain\Promo;
 
 use App\Domain\Catalog\Models\Product;
+use App\Domain\Catalog\Models\ProductGroupPrice;
 use App\Domain\Checkout\Models\Cart;
 use App\Domain\Customer\Models\CustomerGroup;
 use App\Domain\Customer\Models\CustomerProductPrice;
@@ -61,6 +62,10 @@ class DiscountEngine
         if ($negotiated !== null) {
             return max(0, $negotiated);
         }
+        $groupPrice = $this->groupMatrixPrice($product, $context, $qty);
+        if ($groupPrice !== null) {
+            return \App\Domain\Settings\PricingSettings::roundMoney(max(0, $groupPrice));
+        }
         $break = $product->unitPriceForQty($qty);
         $base = $break ?? $product->saleAdjustedPrice();
         $itemContext = $context->forProduct($product, $qty);
@@ -88,6 +93,29 @@ class DiscountEngine
         }
 
         return round((float) $row->price, 2);
+    }
+
+    protected function groupMatrixPrice(Product $product, DiscountContext $context, float $qty): ?float
+    {
+        $groupId = (int) ($context->customer?->customer_group_id ?? 0);
+        if ($groupId < 1 || ! Schema::hasTable('product_group_prices')) {
+            return null;
+        }
+
+        $rows = ProductGroupPrice::query()
+            ->where('product_id', $product->id)
+            ->where('customer_group_id', $groupId)
+            ->where('is_active', true)
+            ->orderByDesc('min_qty')
+            ->get();
+
+        foreach ($rows as $row) {
+            if ($row->isLiveFor($qty)) {
+                return round((float) $row->price, 2);
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -321,21 +349,48 @@ class DiscountEngine
     {
         $rule->loadMissing('conditions');
         $conditions = $rule->conditions->whereIn('type', DiscountRuleCondition::CONTEXT_TYPES);
-        if ($conditions->isEmpty()) {
-            return true;
-        }
-
         foreach ($conditions as $condition) {
             if (! $this->contextConditionMatches($condition, $context)) {
                 return false;
             }
         }
 
-        return true;
+        return $this->extensionsAllow($rule, $context);
     }
 
+    /**
+     * filter.discount.eligible: certified apps add their own rule conditions (first order only, loyalty tier,
+     * B2B account state). They can only withdraw a discount core would give, never grant one.
+     */
+    protected function extensionsAllow(DiscountRule $rule, DiscountContext $context): bool
+    {
+        if (! \App\Support\Hooks\HookManager::has(\App\Domain\Plugin\HookCatalog::FILTER_DISCOUNT_ELIGIBLE)) {
+            return true;
+        }
+        $result = \App\Support\Hooks\HookManager::fire(\App\Domain\Plugin\HookCatalog::FILTER_DISCOUNT_ELIGIBLE, [
+            'eligible' => true,
+            'rule_id' => (int) $rule->id,
+            'code' => $rule->code,
+            'name' => (string) $rule->name,
+            'apply_as' => (string) $rule->apply_as,
+            'customer_id' => $context->customer?->id,
+            'customer_group_id' => $context->customer?->customer_group_id,
+            'product_id' => $context->product?->id,
+            'qty' => $context->qty,
+            'cart_subtotal' => $context->cartSubtotal,
+            'currency' => $context->currencyCode,
+            'country' => $context->countryCode,
+        ]);
+
+        return ($result['eligible'] ?? true) !== false;
+    }
     protected function itemMatches(DiscountRule $rule, DiscountContext $context): bool
     {
+        // Security: gift cards are issued at face value, so a catalog, cart or coupon
+        // discount on them would mint stored value (pay 400, get a 500 card).
+        if ($context->product instanceof Product && $context->product->isGiftCard()) {
+            return false;
+        }
         if (! $this->sellerMayUseAdminCatalogDiscountRule($rule, $context->product)) {
             return false;
         }
@@ -353,6 +408,32 @@ class DiscountEngine
         }
 
         return true;
+    }
+
+    /**
+     * Keys of the cart lines a cart/coupon rule discounts: that seller's lines for a seller
+     * deal, platform lines for a store rule, and only lines its conditions match. The
+     * discount is shared across these lines only, never charged to other sellers' lines.
+     *
+     * @param  array<int|string, array{product: ?Product, qty: int, line_total: float}>  $lines
+     * @return list<int|string>
+     */
+    public function eligibleLineKeys(DiscountRule $rule, DiscountContext $context, array $lines): array
+    {
+        $rule->loadMissing('conditions');
+        $keys = [];
+        foreach ($lines as $key => $line) {
+            $product = $line['product'] ?? null;
+            if (! $product instanceof Product || ! $this->cartLineBelongsToRuleSeller($rule, $product)) {
+                continue;
+            }
+            if (! $this->itemMatches($rule, $context->forProduct($product, (int) $line['qty']))) {
+                continue;
+            }
+            $keys[] = $key;
+        }
+
+        return $keys;
     }
 
     /** multi-seller carts: store rules ↔ platform lines; seller deals ↔ that seller only. */

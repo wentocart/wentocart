@@ -226,6 +226,15 @@ export default function CustomerSubscriptionShow() {
                                 {paymentLabel(subscription.payment_status)}
                             </Badge>
                         </Fact>
+                        <Fact label={t('admin.subscriptions.renews_with', 'Renews with')}>
+                            {subscription.renewal_payment ? (
+                                <span title={t('admin.subscriptions.renews_with_hint', 'Renewals charge the customer’s default saved method for this payment provider. There is no per-subscription choice.')}>
+                                    {subscription.renewal_payment.mode === 'saved' && subscription.renewal_payment.label
+                                        ? subscription.renewal_payment.label
+                                        : t('admin.subscriptions.pay_by_link', 'Pay by link each period')}
+                                </span>
+                            ) : null}
+                        </Fact>
                         <Fact label={t('admin.subscriptions.value', 'Monthly value')}>
                             {formatMoney(subscription.monthly_value, subscription.currency_code || 'USD')}
                         </Fact>

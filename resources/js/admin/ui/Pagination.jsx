@@ -8,11 +8,10 @@ const DEFAULT_PER_PAGE_OPTIONS = [10, 20, 25, 50, 100];
 /**
  * Build page tokens for the shared Back Office pager.
  *
- * Target format:
- *   < 1 2 3 ... 7 8 9 >
- * Always keep the first 3 and last 3 pages when there are enough pages.
- * If the current page falls in the skipped range, insert it (alone) so it stays highlighted:
- *   < 1 2 3 ... 5 ... 7 8 9 >
+ * Keeps a 3-page sliding window around the current page (prev, current, next)
+ * alongside the trailing boundary pages:
+ *   page=1 -> < 1 2 3 ... 49 50 51 >
+ *   page=3 -> < 2 3 4 ... 49 50 51 >
  *
  * @returns {Array<number|'ellipsis'>}
  */
@@ -21,20 +20,28 @@ export function buildPageItems(current, last, boundaryCount = 3) {
     const page = Math.min(Math.max(1, Number(current) || 1), total);
     const boundary = Math.max(1, Number(boundaryCount) || 3);
 
-    // 1..7 fits first+last boundaries without a real skip — show every page.
+    // 1..7 fits without a real skip — show every page.
     if (total <= boundary * 2 + 1) {
         return Array.from({ length: total }, (_, i) => i + 1);
     }
 
     const set = new Set();
-    for (let i = 1; i <= boundary; i += 1) {
+    let windowStart = Math.max(1, page - 1);
+    let windowEnd = Math.min(total, page + 1);
+    if (page <= 2) {
+        windowStart = 1;
+        windowEnd = Math.min(total, 3);
+    } else if (page >= total - 1) {
+        windowStart = Math.max(1, total - 2);
+        windowEnd = total;
+    }
+
+    for (let i = windowStart; i <= windowEnd; i += 1) {
         set.add(i);
     }
     for (let i = total - boundary + 1; i <= total; i += 1) {
         set.add(i);
     }
-    // Keep the active page visible when it sits between the two edges.
-    set.add(page);
 
     const sorted = [...set].sort((a, b) => a - b);
     const items = [];

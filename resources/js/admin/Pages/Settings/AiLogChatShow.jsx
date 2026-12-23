@@ -7,6 +7,7 @@ import {
     cx,
     t,
 } from '../../ui';
+import { confirmDialog } from '../../ui';
 
 function MessageBody({ msg }) {
     return (
@@ -67,8 +68,8 @@ export default function AiLogChatShow({ chat }) {
                         <Button
                             type="button"
                             variant="danger"
-                            onClick={() => {
-                                if (window.confirm(t('admin.ai.delete_chat', 'Delete this chat?'))) {
+                            onClick={async () => {
+                                if (await confirmDialog(t('admin.ai.delete_chat', 'Delete this chat?'))) {
                                     router.delete(`/admin/ai/logs/${chat.id}`);
                                 }
                             }}

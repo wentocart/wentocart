@@ -2,7 +2,7 @@ import '@vitejs/plugin-react/preamble';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
 import '../../css/admin.css';
-import { setI18nMessages } from './ui';
+import { setI18nMessages, notify, t } from './ui';
 import { adminUrl } from './webPath';
 
 /** Apply UI strings + document direction before page components call t(). */
@@ -109,16 +109,57 @@ document.addEventListener('click', (event) => {
 
 const pages = import.meta.glob('./Pages/**/*.jsx');
 
+let adminDebug = false;
+router.on('navigate', (event) => {
+    adminDebug = Boolean(event.detail.page?.props?.app?.debug);
+});
+
+function httpErrorMessage(status) {
+    switch (status) {
+        case 403:
+            return t('admin.errors.forbidden', 'You do not have permission to do that. Ask a shop owner for access.');
+        case 404:
+            return t('admin.errors.not_found', 'That item no longer exists. It may have been deleted. Refresh the page.');
+        case 413:
+            return t('admin.errors.too_large', 'The upload is too large. Try a smaller file.');
+        case 419:
+            return t('admin.errors.session_expired', 'Your session expired. Refresh the page and try again.');
+        case 429:
+            return t('admin.errors.too_many', 'Too many requests. Wait a minute and try again.');
+        case 503:
+            return t('admin.errors.unavailable', 'The shop is busy or in maintenance. Try again in a minute.');
+        default:
+            return t('admin.errors.server', 'Something went wrong and the change was not saved. Try again. If it keeps happening, check Advanced → Logs.');
+    }
+}
+
+function showError(message) {
+    if (!notify('error', message)) {
+        window.alert(message);
+    }
+}
+
 // A settings save is a PUT that redirects. When the follow-up response is a
 // normal HTML document (no X-Inertia header), Inertia opens a modal and tries
 // to render that document in a sandboxed frame. The frame stays white, so the
 // admin looks blank until a manual refresh. Reload instead.
+// Error pages (4xx/5xx) become a short toast, except with APP_DEBUG on, where
+// the developer still gets the full error page in the Inertia modal.
 let recoveringHtmlResponse = false;
 router.on('httpException', (event) => {
     const response = event.detail?.response;
     const headers = response?.headers || {};
     if (headers['x-inertia']) {
         return;
+    }
+    const status = Number(response?.status || 0);
+    if (status >= 400) {
+        if (adminDebug) {
+            return;
+        }
+        event.preventDefault();
+        showError(httpErrorMessage(status));
+        return false;
     }
     event.preventDefault();
     if (recoveringHtmlResponse) {
@@ -128,13 +169,59 @@ router.on('httpException', (event) => {
     const tries = Number(sessionStorage.getItem(key) || '0');
     if (tries >= 1) {
         sessionStorage.removeItem(key);
-        window.alert('This page could not be saved. Refresh and try the switch again.');
+        showError(t('admin.errors.save_reload', 'This page could not be saved. Refresh and try again.'));
         return false;
     }
     recoveringHtmlResponse = true;
     sessionStorage.setItem(key, '1');
     window.location.reload();
     return false;
+});
+
+// No double submits: while a save/delete to a URL is running, ignore a second
+// identical one (double click, Enter pressed twice, impatient bulk action).
+const writesInFlight = new Map();
+const writeKey = (visit) => {
+    const method = String(visit?.method || 'get').toLowerCase();
+    if (method === 'get' || visit?.prefetch) {
+        return null;
+    }
+    const url = visit?.url instanceof URL ? visit.url.href : String(visit?.url || '');
+    // Same URL with a different payload (e.g. two quick reorders) is a new request.
+    let payload = '';
+    try {
+        const data = visit?.data;
+        payload = data && !(data instanceof FormData) ? JSON.stringify(data) : '';
+    } catch {
+        payload = '';
+    }
+
+    return `${method} ${url} ${payload.length > 20000 ? payload.length : payload}`;
+};
+router.on('before', (event) => {
+    const key = writeKey(event.detail?.visit);
+    if (key && writesInFlight.has(key)) {
+        event.preventDefault();
+        return false;
+    }
+    return undefined;
+});
+router.on('start', (event) => {
+    const visit = event.detail?.visit;
+    const key = writeKey(visit);
+    if (key) {
+        writesInFlight.set(key, visit?.id ?? true);
+    }
+});
+router.on('finish', (event) => {
+    const key = writeKey(event.detail?.visit);
+    if (key) {
+        writesInFlight.delete(key);
+    }
+});
+
+router.on('networkError', () => {
+    notify('error', t('admin.errors.network', 'Could not reach the shop server. Check your connection and try again.'));
 });
 
 window.addEventListener('vite:preloadError', (event) => {
@@ -188,6 +275,7 @@ createInertiaApp({
         sessionStorage.removeItem('wento-asset-reload');
         sessionStorage.removeItem('wento-html-reload');
         applyAdminI18n(props.initialPage);
+        adminDebug = Boolean(props.initialPage?.props?.app?.debug);
         createRoot(el).render(<App {...props} />);
     },
 }).catch(showBootError);

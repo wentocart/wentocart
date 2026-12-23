@@ -34,6 +34,7 @@ import {
     cx,
     t,
 } from '../../../ui';
+import { confirmDialog } from '../../../ui';
 import Editor from '../../../ui/Editor';
 import { catalogImageUrl } from '../../../lib/catalogMedia';
 import PRODUCT_TYPE_OPTIONS, { tabsForProduct, typeConfig, typeSupportsCapability, normalizeProductType } from './productTypes';
@@ -107,15 +108,15 @@ function ProductQrCard({ url, saved = false }) {
     return (
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-neutral-200 bg-neutral-50 px-5 py-4">
             {src ? (
-                <img src={src} alt="QR code for this product" width={160} height={160} className="h-40 w-40 rounded-lg bg-white p-2" />
+                <img src={src} alt={t('admin.products.qr_code_for_this_product', 'QR code for this product')} width={160} height={160} className="h-40 w-40 rounded-lg bg-white p-2" />
             ) : (
                 <div className="flex h-40 w-40 items-center justify-center rounded-lg bg-white px-3 text-center text-sm text-neutral-500">
                     {saved ? 'No page address yet' : 'Save the product first'}
                 </div>
             )}
             <div className="min-w-0 flex-1">
-                <div className={ui.label}>Product QR code</div>
-                <p className={cx(ui.muted, 'mt-1')}>Customers scan this to open the product page.</p>
+                <div className={ui.label}>{t('admin.products.product_qr_code', 'Product QR code')}</div>
+                <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.customers_scan_this_to_open_the_product_page', 'Customers scan this to open the product page.')}</p>
                 {url ? <p className={cx(ui.muted, 'mt-2 break-all')}>{url}</p> : null}
                 {src ? (
                     <div className="mt-3">
@@ -177,7 +178,7 @@ function RelatedProductPicker({ selected, excludeId, onChange }) {
     }, [query, excludeId, selectedIds.join(',')]);
 
     return (
-        <Field label="Related Products">
+        <Field label={t('admin.products.related_products', 'Related products')}>
             <div ref={rootRef}>
                 <div className={cx(ui.filterSearch, 'w-full min-w-0')}>
                     <Icon name="search" className={ui.filterSearchIcon} />
@@ -185,7 +186,7 @@ function RelatedProductPicker({ selected, excludeId, onChange }) {
                         className={ui.filterSearchInput}
                         type="text"
                         value={query}
-                        placeholder="Search products"
+                        placeholder={t('admin.products.search_products', 'Search products')}
                         onChange={(e) => setQuery(e.target.value)}
                     />
                 </div>
@@ -208,7 +209,7 @@ function RelatedProductPicker({ selected, excludeId, onChange }) {
                     </div>
                 ) : null}
             </div>
-            <p className={cx(ui.muted, 'mt-1')}>Type to search products. You can add multiple products.</p>
+            <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.type_to_search_products_you_can_add_multiple_pro', 'Type to search products. You can add multiple products.')}</p>
             {selected.length > 0 ? (
                 <div className="mt-2 flex flex-wrap gap-2">
                     {selected.map((item) => (
@@ -440,7 +441,7 @@ function ImageDropzone({ onFiles }) {
             />
             <Icon name="upload" />
             <p className="m-0 text-sm font-medium text-neutral-600">
-                <span className="text-violet-700">Choose Files</span>
+                <span className="text-violet-700">{t('admin.products.choose_files', 'Choose files')}</span>
                 {' '}or drag and drop
             </p>
         </label>
@@ -565,7 +566,7 @@ function CategoryTreeNode({
                     </span>
                 </label>
                 {isDefault ? (
-                    <Badge tone="primary">Default</Badge>
+                    <Badge tone="primary">{t('admin.shell.store_group_fallback', 'Default')}</Badge>
                 ) : checked ? (
                     <button
                         type="button"
@@ -665,7 +666,7 @@ function CategoryPicker({
                     className={ui.filterSearchInput}
                     type="text"
                     value={query}
-                    placeholder="Search categories"
+                    placeholder={t('admin.products.search_categories', 'Search categories')}
                     onChange={(e) => setQuery(e.target.value)}
                 />
             </div>
@@ -692,7 +693,7 @@ function CategoryPicker({
                     })}
                 </div>
             ) : (
-                <p className={ui.metaK}>Select at least one category. Mark one as default for the product URL.</p>
+                <p className={ui.metaK}>{t('admin.products.select_at_least_one_category_mark_one_as_default', 'Select at least one category. Mark one as default for the product URL.')}</p>
             )}
 
             <div className="flex flex-wrap items-center gap-1">
@@ -733,10 +734,10 @@ function CategoryPicker({
                     />
                 ))}
                 {categories.length === 0 ? (
-                    <div className={cx(ui.muted, 'px-3 py-4')}>No categories yet.</div>
+                    <div className={cx(ui.muted, 'px-3 py-4')}>{t('admin.theme_settings.no_categories', 'No categories yet.')}</div>
                 ) : null}
                 {categories.length > 0 && visible.length === 0 ? (
-                    <div className={cx(ui.muted, 'px-3 py-4')}>No matching categories.</div>
+                    <div className={cx(ui.muted, 'px-3 py-4')}>{t('admin.products.no_matching_categories', 'No matching categories.')}</div>
                 ) : null}
             </div>
             {error ? <span className={ui.fieldError}>{error}</span> : null}
@@ -780,7 +781,7 @@ function FeaturePicker({ features, selected, onChange }) {
                         setValueId('');
                     }}
                 >
-                    <option value="">Choose a feature</option>
+                    <option value="">{t('admin.products.choose_a_feature', 'Choose a feature')}</option>
                     {features.map((item) => (
                         <option key={item.id} value={item.id}>{item.translations?.[0]?.name}</option>
                     ))}
@@ -791,7 +792,7 @@ function FeaturePicker({ features, selected, onChange }) {
                     disabled={!featureId}
                     onChange={(e) => setValueId(e.target.value)}
                 >
-                    <option value="">Choose a value or provide a customized one</option>
+                    <option value="">{t('admin.products.choose_a_value_or_provide_a_customized_one', 'Choose a value or provide a customized one')}</option>
                     {values.map((item) => (
                         <option key={item.id} value={item.id}>{item.translations?.[0]?.value}</option>
                     ))}
@@ -808,8 +809,8 @@ function FeaturePicker({ features, selected, onChange }) {
                     <Table>
                         <THead>
                             <tr>
-                                <Th>Feature</Th>
-                                <Th>Feature value</Th>
+                                <Th>{t('admin.nav.feature', 'Feature')}</Th>
+                                <Th>{t('admin.products.feature_value', 'Feature value')}</Th>
                                 <Th></Th>
                             </tr>
                         </THead>
@@ -822,8 +823,8 @@ function FeaturePicker({ features, selected, onChange }) {
                                         <button
                                             type="button"
                                             className={cx(ui.btnDanger, 'cursor-pointer')}
-                                            title="Remove"
-                                            aria-label="Remove"
+                                            title={t('admin.common.remove', 'Remove')}
+                                            aria-label={t('admin.common.remove', 'Remove')}
                                             onClick={() => onChange(selected.filter((item) => !(Number(item.feature_id) === Number(row.feature_id) && Number(item.feature_value_id) === Number(row.feature_value_id))))}
                                         >
                                             <Icon name="trash" />
@@ -930,11 +931,11 @@ function ProductFiles({
                         <Table>
                             <THead>
                                 <tr>
-                                    <Th>Title</Th>
-                                    <Th>File name</Th>
-                                    <Th>Type</Th>
-                                    <Th>Size</Th>
-                                    {isPaid ? <Th>Uploaded</Th> : null}
+                                    <Th>{t('admin.email.block_title', 'Title')}</Th>
+                                    <Th>{t('admin.products.file_name', 'File name')}</Th>
+                                    <Th>{t('admin.addresses.type', 'Type')}</Th>
+                                    <Th>{t('admin.files.size', 'Size')}</Th>
+                                    {isPaid ? <Th>{t('admin.products.uploaded', 'Uploaded')}</Th> : null}
                                     <Th></Th>
                                 </tr>
                             </THead>
@@ -956,7 +957,7 @@ function ProductFiles({
                                                         <a
                                                             className={ui.btnGhost}
                                                             href={adminDownload}
-                                                            title="Download"
+                                                            title={t('admin.apps.download_file', 'Download')}
                                                             aria-label={`Download ${item.name}`}
                                                         >
                                                             <Icon name="download" />
@@ -965,7 +966,7 @@ function ProductFiles({
                                                     <button
                                                         type="button"
                                                         className={cx(ui.btnDanger, 'cursor-pointer')}
-                                                        title="Remove"
+                                                        title={t('admin.common.remove', 'Remove')}
                                                         aria-label={`Remove ${item.name}`}
                                                         onClick={() => onDetach(id)}
                                                     >
@@ -987,7 +988,7 @@ function ProductFiles({
                                             <button
                                                 type="button"
                                                 className={cx(ui.btnDanger, 'cursor-pointer')}
-                                                title="Remove"
+                                                title={t('admin.common.remove', 'Remove')}
                                                 aria-label={`Remove ${item.label}`}
                                                 onClick={() => onRemovePending(item)}
                                             >
@@ -1005,7 +1006,7 @@ function ProductFiles({
             <section className={ui.sectionCard}>
                 <div className={ui.sectionHead}>
                     <div>
-                        <h2 className={ui.sectionTitle}>Add from library</h2>
+                        <h2 className={ui.sectionTitle}>{t('admin.products.add_from_library', 'Add from library')}</h2>
                         <p className={cx(ui.muted, 'mt-1')}>
                             {isPaid
                                 ? 'Attach a library file as a digital download for this virtual product. It stays private until the customer buys the product.'
@@ -1019,7 +1020,7 @@ function ProductFiles({
                         className={ui.filterSearchInput}
                         type="search"
                         value={query}
-                        placeholder="Search files"
+                        placeholder={t('admin.products.search_files', 'Search files')}
                         onChange={(e) => onQuery(e.target.value)}
                     />
                 </div>
@@ -1030,17 +1031,17 @@ function ProductFiles({
                             : 'Type at least 3 characters to find files in the library.'}
                     </p>
                 ) : null}
-                {searchReady && loading ? <p className={ui.muted}>Searching files…</p> : null}
+                {searchReady && loading ? <p className={ui.muted}>{t('admin.products.searching_files', 'Searching files…')}</p> : null}
                 {searchReady && !loading ? (
                     <div className={ui.tableWrap}>
                         <Table>
                             <THead>
                                 <tr>
                                     <Th />
-                                    <Th>Title</Th>
-                                    <Th>File name</Th>
-                                    <Th>Type</Th>
-                                    <Th>Size</Th>
+                                    <Th>{t('admin.email.block_title', 'Title')}</Th>
+                                    <Th>{t('admin.products.file_name', 'File name')}</Th>
+                                    <Th>{t('admin.addresses.type', 'Type')}</Th>
+                                    <Th>{t('admin.files.size', 'Size')}</Th>
                                 </tr>
                             </THead>
                             <tbody>
@@ -1163,9 +1164,9 @@ function AttachmentModal({ productId, form, purpose = 'document', onQueue, onUpl
                         <h2 id="attachment-title" className={ui.modalTitle}>
                             {isPaid ? 'Add digital file' : 'Add new file'}
                         </h2>
-                        <p className={ui.modalSub}>PDF, images, zip, and documents up to 10 MB.</p>
+                        <p className={ui.modalSub}>{t('admin.products.pdf_images_zip_and_documents_up_to_10_mb', 'PDF, images, zip, and documents up to 10 MB.')}</p>
                     </div>
-                    <Button type="button" variant="ghost" icon="x" aria-label="Close" onClick={onClose} />
+                    <Button type="button" variant="ghost" icon="x" aria-label={t('admin.common.close', 'Close')} onClick={onClose} />
                 </div>
                 <div className={ui.modalBody}>
                     <FormErrors errors={form.errors} />
@@ -1179,7 +1180,7 @@ function AttachmentModal({ productId, form, purpose = 'document', onQueue, onUpl
                                 : 'The file is kept on this form until you click Save product.')}
                     </p>
                     <Field
-                        label="File name"
+                        label={t('admin.products.file_name', 'File name')}
                         required
                         error={form.errors.label}
                     >
@@ -1191,7 +1192,7 @@ function AttachmentModal({ productId, form, purpose = 'document', onQueue, onUpl
                             onChange={(e) => form.setData('label', e.target.value)}
                         />
                     </Field>
-                    <Field label="Description" error={form.errors.description}>
+                    <Field label={t('admin.customer_groups.description', 'Description')} error={form.errors.description}>
                         <Input
                             wide
                             value={form.data.description}
@@ -1206,7 +1207,7 @@ function AttachmentModal({ productId, form, purpose = 'document', onQueue, onUpl
                                 readOnly
                                 invalid={!!form.errors.file}
                                 value={form.data.file?.name || ''}
-                                placeholder="Choose file"
+                                placeholder={t('admin.files.choose_file', 'Choose file')}
                             />
                             <label className={cx(ui.btnBase, ui.btnSecondary, 'cursor-pointer shrink-0')}>
                                 Browse
@@ -1230,7 +1231,7 @@ function AttachmentModal({ productId, form, purpose = 'document', onQueue, onUpl
                     </div>
                 </div>
                 <div className={ui.modalFoot}>
-                    <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
+                    <Button type="button" variant="secondary" onClick={onClose}>{t('admin.common.cancel', 'Cancel')}</Button>
                     <Button type="submit" icon="check" busy={form.processing || uploadBusy} disabled={!hasFile || !hasLabel || uploadBusy}>
                         Save
                     </Button>
@@ -1468,8 +1469,8 @@ function ProductOfferFields({ form, catalogSettings = null, statusBusy = false, 
     return (
         <div className="grid gap-3 md:grid-cols-3">
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-5 py-4">
-                <div className={ui.label}>Status</div>
-                <p className={cx(ui.muted, 'mt-1')}>Active/Deactive the product</p>
+                <div className={ui.label}>{t('admin.common.status', 'Status')}</div>
+                <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.active_deactive_the_product', 'Active/Deactive the product')}</p>
                 <div className="mt-3">
                     <Toggle
                         value={!!form.data.is_enabled}
@@ -1480,8 +1481,8 @@ function ProductOfferFields({ form, catalogSettings = null, statusBusy = false, 
                 </div>
             </div>
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-5 py-4">
-                <div className={ui.label}>Available for order</div>
-                <p className={cx(ui.muted, 'mt-1')}>Customers can add this product to the cart.</p>
+                <div className={ui.label}>{t('admin.products.available_for_order', 'Available for order')}</div>
+                <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.customers_can_add_this_product_to_the_cart', 'Customers can add this product to the cart.')}</p>
                 <div className="mt-3">
                     <Toggle
                         value={!!form.data.available_for_order}
@@ -1491,7 +1492,7 @@ function ProductOfferFields({ form, catalogSettings = null, statusBusy = false, 
                 </div>
             </div>
             <div className="rounded-xl border border-neutral-200 bg-neutral-50 px-5 py-4">
-                <div className={ui.label}>Show price</div>
+                <div className={ui.label}>{t('admin.product_settings.show_price', 'Show price')}</div>
                 <p className={cx(ui.muted, 'mt-1')}>
                     {shopHidesPrice
                         ? 'Hidden by Configure → Product Settings (Catalog Mode).'
@@ -1764,6 +1765,16 @@ export default function Form({ product, categories, brands, suppliers = [], sele
     const [combinationVariantItems, setCombinationVariantItems] = useState(combinationVariants);
     const [deletedCombinationVariantIds, setDeletedCombinationVariantIds] = useState([]);
     const [gallery, setGallery] = useState(() => initialGallery(product));
+
+    useEffect(() => {
+        if (! product) {
+            return;
+        }
+        setGallery((current) => {
+            const pending = current.filter((item) => item.file);
+            return [...initialGallery(product), ...pending];
+        });
+    }, [product?.id, product?.images, product?.cover_path]);
     const [pendingCoverUrl, setPendingCoverUrl] = useState(null);
     const [uploadingCombinationImage, setUploadingCombinationImage] = useState(false);
     const [fileModalOpen, setFileModalOpen] = useState(false);
@@ -2550,11 +2561,14 @@ export default function Form({ product, categories, brands, suppliers = [], sele
             return;
         }
         if (product) {
-            files.forEach((file, index) => {
-                const data = new FormData();
-                data.append('image', file);
-                data.append('cover', gallery.length || index ? '0' : '1');
-                router.post(`/admin/products/${product.id}/images`, data, { forceFormData: true });
+            const data = new FormData();
+            files.forEach((file) => {
+                data.append('images[]', file);
+            });
+            data.append('cover', gallery.length ? '0' : '1');
+            router.post(`/admin/products/${product.id}/images`, data, {
+                forceFormData: true,
+                preserveScroll: true,
             });
             return;
         }
@@ -2585,7 +2599,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
         setPendingCoverUrl(null);
     };
 
-    const removeGalleryItem = (item) => {
+    const removeGalleryItem = async (item) => {
         const cleanupLocal = () => {
             if (item.file && item.url) {
                 URL.revokeObjectURL(item.url);
@@ -2604,6 +2618,13 @@ export default function Form({ product, categories, brands, suppliers = [], sele
         };
 
         if (item.id && product?.id) {
+            const ok = await confirmDialog({
+                message: t('admin.products.remove_image_confirm', 'Remove this image from the product? It is deleted from the gallery right away.'),
+                confirmLabel: t('admin.common.remove', 'Remove'),
+            });
+            if (!ok) {
+                return;
+            }
             router.delete(`/admin/products/${product.id}/images/${item.id}`, {
                 preserveScroll: true,
                 onSuccess: cleanupLocal,
@@ -2660,15 +2681,15 @@ export default function Form({ product, categories, brands, suppliers = [], sele
 
     const multivendorSidebar = isMultivendor ? (
         <>
-            <Section title="Seller" required>
-                <Field label="Seller" error={form.errors.seller_id}>
+            <Section title={t('admin.multivendor.seller', 'Seller')} required>
+                <Field label={t('admin.multivendor.seller', 'Seller')} error={form.errors.seller_id}>
                     <Select
                         wide
                         value={String(form.data.seller_id || '')}
                         onChange={(e) => form.setData('seller_id', e.target.value)}
                         disabled={!!multivendor.listingId}
                     >
-                        <option value="">Choose a seller</option>
+                        <option value="">{t('admin.products.choose_a_seller', 'Choose a seller')}</option>
                         {(multivendor.sellers || []).map((seller) => (
                             <option key={seller.id} value={seller.id}>{seller.label}</option>
                         ))}
@@ -2676,8 +2697,8 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 </Field>
             </Section>
             {multivendor.reviewPath ? (
-                <Section title="Moderation">
-                    <Field label="Rejection reason">
+                <Section title={t('admin.multivendor.moderation', 'Moderation')}>
+                    <Field label={t('admin.multivendor.rejection_reason', 'Rejection reason')}>
                         <Textarea rows={3} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} />
                     </Field>
                     <div className="mt-4 flex flex-wrap gap-3">
@@ -2698,12 +2719,12 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 </Section>
             ) : null}
             {multivendor.approvalStatus && !multivendor.reviewPath ? (
-                <Section title="Moderation">
-                    <Field label="Status">
+                <Section title={t('admin.multivendor.moderation', 'Moderation')}>
+                    <Field label={t('admin.common.status', 'Status')}>
                         <Input wide value={multivendor.approvalStatus} disabled />
                     </Field>
                     {multivendor.approvalNote ? (
-                        <Field label="Note">
+                        <Field label={t('admin.common.note', 'Note')}>
                             <Textarea rows={3} value={multivendor.approvalNote} disabled />
                         </Field>
                     ) : null}
@@ -2971,13 +2992,13 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                         </div>
                         <div className={ui.formSideUnderStickyHead}>
                             {multivendorSidebar}
-                            <Section title="Images" required={!!productDefaults?.require_cover_to_publish}>
+                            <Section title={t('admin.reviews.images', 'Images')} required={!!productDefaults?.require_cover_to_publish}>
                                 <ImageDropzone onFiles={addPendingImages} />
-                                <p className={cx(ui.muted, 'mt-2 mb-3')}>Upload one or more product images. On create they are saved with the product.</p>
+                                <p className={cx(ui.muted, 'mt-2 mb-3')}>{t('admin.products.upload_one_or_more_product_images_on_create_they', 'Upload one or more product images. On create they are saved with the product.')}</p>
                                 {form.errors.cover_path ? <p className="mb-3 text-xs text-rose-600">{form.errors.cover_path}</p> : null}
                                 {galleryBlock}
                             </Section>
-                            <Section title="Categories" required>
+                            <Section title={t('admin.theme_settings.type_categories', 'Categories')} required>
                                 <CategoryPicker
                                     categories={categories}
                                     selectedIds={form.data.category_ids}
@@ -2995,7 +3016,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 {tab === 'general' && !usesCatalogLayout && (
                     <div className={ui.formLayout}>
                         <div className={ui.formMain}>
-                            <Section title="Basic Information">
+                            <Section title={t('admin.products.basic_information', 'Basic information')}>
                                 <div className={ui.fieldGrid}>
                                     <LocalizedField
                                         label={t('admin.products.product_name', 'Product name')}
@@ -3026,7 +3047,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                             />
                                         )}
                                     </LocalizedField>
-                                    <Field label="SKU" required={requireSku} error={form.errors.sku} hint={skuMode === 'auto' && !requireSku ? 'Leave blank to auto-generate.' : undefined}>
+                                    <Field label={t('admin.common.sku', 'SKU')} required={requireSku} error={form.errors.sku} hint={skuMode === 'auto' && !requireSku ? 'Leave blank to auto-generate.' : undefined}>
                                         <Input wide invalid={!!form.errors.sku} value={form.data.sku} onChange={(e) => form.setData('sku', e.target.value)} />
                                     </Field>
                                 </div>
@@ -3091,7 +3112,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                         </div>
                         <div className={ui.formSideUnderStickyHead}>
                             {multivendorSidebar}
-                            <Section title="Product Images">
+                            <Section title={t('admin.products.product_images', 'Product images')}>
                                 {cover ? (
                                     <CatalogImg src={cover.url || cover.path} alt={cover.alt || form.data.name} className="h-40 w-full rounded-lg bg-neutral-100 object-contain" />
                                 ) : (
@@ -3100,9 +3121,9 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     </p>
                                 )}
                             </Section>
-                            <Section title="Status">
+                            <Section title={t('admin.common.status', 'Status')}>
                                 <div className="space-y-3">
-                                    <Field label="Stock Status">
+                                    <Field label={t('admin.products.stock_status_2', 'Stock status')}>
                                         <Select wide value={form.data.stock_status} onChange={(e) => form.setData('stock_status', e.target.value)}>
                                             {STOCK_STATUS_OPTIONS.map((opt) => (
                                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -3112,7 +3133,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 </div>
                             </Section>
                             {timeline.length > 0 ? (
-                                <Section title="Change history">
+                                <Section title={t('admin.activity.timeline', 'Change history')}>
                                     <ul className="space-y-2">
                                         {timeline.map((row, index) => (
                                             <li key={`${row.at}-${index}`} className="text-sm">
@@ -3123,11 +3144,11 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     </ul>
                                 </Section>
                             ) : null}
-                            <Section title="Publishing">
-                                <p className={cx(ui.label, 'mb-2')}>Sales Channels</p>
-                                <Checkbox label="Online Store" checked={onlineStore} onChange={(e) => setChannels(e.target.checked, mobileApp)} />
+                            <Section title={t('admin.products.publishing', 'Publishing')}>
+                                <p className={cx(ui.label, 'mb-2')}>{t('admin.products.sales_channels', 'Sales channels')}</p>
+                                <Checkbox label={t('admin.products.online_store', 'Online store')} checked={onlineStore} onChange={(e) => setChannels(e.target.checked, mobileApp)} />
                                 <div className="mt-2">
-                                    <Checkbox label="Mobile App" checked={mobileApp} onChange={(e) => setChannels(onlineStore, e.target.checked)} />
+                                    <Checkbox label={t('admin.products.mobile_app', 'Mobile app')} checked={mobileApp} onChange={(e) => setChannels(onlineStore, e.target.checked)} />
                                 </div>
                             </Section>
                             <ProductVisibilityFields form={form} />
@@ -3138,7 +3159,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 {tab === 'pricing' && (
                     <div className="space-y-4">
                         {isComposite ? (
-                            <Section title="Pricing mode">
+                            <Section title={t('admin.products.pricing_mode', 'Pricing mode')}>
                                 <ChoiceCards
                                     name="pricing-mode"
                                     options={pricingModeOptions}
@@ -3163,13 +3184,13 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 ) : null}
                                 {form.data.pricing_mode === 'sum_discount' ? (
                                     <div className={cx(ui.fieldGrid, 'mt-4')}>
-                                        <Field label="Discount type" error={form.errors.pricing_discount_type}>
+                                        <Field label={t('admin.products.discount_type', 'Discount type')} error={form.errors.pricing_discount_type}>
                                             <Select wide value={form.data.pricing_discount_type} onChange={(e) => form.setData('pricing_discount_type', e.target.value)}>
-                                                <option value="fixed">Fixed amount</option>
-                                                <option value="percent">Percentage</option>
+                                                <option value="fixed">{t('admin.products.fixed_amount', 'Fixed amount')}</option>
+                                                <option value="percent">{t('admin.products.percentage', 'Percentage')}</option>
                                             </Select>
                                         </Field>
-                                        <Field label="Discount value" error={form.errors.pricing_discount_value}>
+                                        <Field label={t('admin.purchase_orders.discount_value', 'Discount value')} error={form.errors.pricing_discount_value}>
                                             <Input
                                                 wide
                                                 type="number"
@@ -3184,7 +3205,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 ) : null}
                                 {form.data.pricing_mode === 'sum_adjustment' ? (
                                     <div className={cx(ui.fieldGrid, 'mt-4')}>
-                                        <Field label="Adjustment amount" error={form.errors.pricing_discount_value} hint="Use a negative value to reduce the component subtotal.">
+                                        <Field label={t('admin.products.adjustment_amount', 'Adjustment amount')} error={form.errors.pricing_discount_value} hint={t('admin.products.use_a_negative_value_to_reduce_the_component_sub', 'Use a negative value to reduce the component subtotal.')}>
                                             <Input
                                                 wide
                                                 type="number"
@@ -3197,7 +3218,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 ) : null}
                                 {form.data.pricing_mode !== 'fixed' && compositionItems.length > 0 ? (
                                     <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm">
-                                        <p className={ui.label}>Price preview</p>
+                                        <p className={ui.label}>{t('admin.products.price_preview', 'Price preview')}</p>
                                         {compositionItems.map((item) => (
                                             <div key={item.id} className="flex justify-between gap-3 py-1">
                                                 <span>{item.name}</span>
@@ -3207,7 +3228,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                             </div>
                                         ))}
                                         <div className="mt-2 flex justify-between border-t border-neutral-200 pt-2 font-medium">
-                                            <span>Final price</span>
+                                            <span>{t('admin.products.final_price', 'Final price')}</span>
                                             <span>{currencySymbol}{computedCompositePrice.toFixed(2)}</span>
                                         </div>
                                     </div>
@@ -3216,7 +3237,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                         ) : null}
                         <Section title={isComposite ? 'Catalog pricing' : 'Pricing'}>
                         <div className={ui.fieldGrid}>
-                            <Field label="Regular Price" required error={form.errors.price}>
+                            <Field label={t('admin.products.regular_price', 'Regular price')} required error={form.errors.price}>
                                 <Input
                                     wide
                                     type="number"
@@ -3238,15 +3259,15 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     <span className={cx(ui.muted, 'mt-1 block')}>{taxInputModeLabel(taxInclusiveInput)}</span>
                                 ) : null}
                             </Field>
-                            <Field label="Sale Price Type" error={form.errors.sale_price_type}>
+                            <Field label={t('admin.products.sale_price_type_2', 'Sale price type')} error={form.errors.sale_price_type}>
                                 <Select
                                     wide
                                     value={form.data.sale_price_type}
                                     onChange={(e) => form.setData('sale_price_type', e.target.value)}
                                     disabled={!salePricingEnabled}
                                 >
-                                    <option value="fixed">Fixed amount</option>
-                                    <option value="percent">Percentage</option>
+                                    <option value="fixed">{t('admin.products.fixed_amount', 'Fixed amount')}</option>
+                                    <option value="percent">{t('admin.products.percentage', 'Percentage')}</option>
                                 </Select>
                                 {!salePricingEnabled ? (
                                     <span className={cx(ui.muted, 'mt-1 block')}>
@@ -3254,7 +3275,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     </span>
                                 ) : null}
                             </Field>
-                            <Field label="Sale Price" error={form.errors.sale_price}>
+                            <Field label={t('admin.products.sale_price_2', 'Sale price')} error={form.errors.sale_price}>
                                 <Input
                                     wide
                                     type="number"
@@ -3272,7 +3293,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     <span className={cx(ui.muted, 'mt-1 block')}>{taxInputModeLabel(taxInclusiveInput)}</span>
                                 ) : null}
                             </Field>
-                            <Field label="Sale Start Date" error={form.errors.sale_starts_at}>
+                            <Field label={t('admin.products.sale_start_date', 'Sale start date')} error={form.errors.sale_starts_at}>
                                 <Input
                                     wide
                                     type="date"
@@ -3281,7 +3302,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     disabled={!salePricingEnabled}
                                 />
                             </Field>
-                            <Field label="Sale End Date" error={form.errors.sale_ends_at}>
+                            <Field label={t('admin.products.sale_end_date', 'Sale end date')} error={form.errors.sale_ends_at}>
                                 <Input
                                     wide
                                     type="date"
@@ -3291,7 +3312,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 />
                             </Field>
                             {compareAtEnabled ? (
-                                <Field label="Compare-at / MSRP" error={form.errors.compare_price}>
+                                <Field label={t('admin.pricing_settings.compare_at', 'Compare-at / MSRP')} error={form.errors.compare_price}>
                                     <Input
                                         wide
                                         type="number"
@@ -3306,26 +3327,26 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     <span className={cx(ui.muted, 'mt-1 block')}>{taxInputModeLabel(taxInclusiveInput)}</span>
                                 </Field>
                             ) : (
-                                <Field label="Compare-at / MSRP">
+                                <Field label={t('admin.pricing_settings.compare_at', 'Compare-at / MSRP')}>
                                     <Input wide readOnly value="" placeholder="Disabled" />
                                     <span className={cx(ui.muted, 'mt-1 block')}>
                                         Compare-at is off in Product Settings → Pricing.
                                     </span>
                                 </Field>
                             )}
-                            <Field label="Cost Price" error={form.errors.cost_price}>
+                            <Field label={t('admin.products.cost_price', 'Cost price')} error={form.errors.cost_price}>
                                 <Input wide type="number" min="0" step="0.01" value={form.data.cost_price} onChange={(e) => form.setData('cost_price', e.target.value)} />
-                                <span className={cx(ui.muted, 'mt-1 block')}>Internal purchase / manufacturing cost</span>
+                                <span className={cx(ui.muted, 'mt-1 block')}>{t('admin.products.internal_purchase_manufacturing_cost', 'Internal purchase / manufacturing cost')}</span>
                             </Field>
-                            <Field label="Profit Amount">
+                            <Field label={t('admin.products.profit_amount', 'Profit amount')}>
                                 <Input wide readOnly value={profitAmount.toFixed(2)} />
-                                <span className={cx(ui.muted, 'mt-1 block')}>Selling price minus cost</span>
+                                <span className={cx(ui.muted, 'mt-1 block')}>{t('admin.products.selling_price_minus_cost', 'Selling price minus cost')}</span>
                             </Field>
-                            <Field label="Profit Margin">
+                            <Field label={t('admin.products.profit_margin', 'Profit margin')}>
                                 <Input wide readOnly value={`${profitMargin.toFixed(2)}%`} />
-                                <span className={cx(ui.muted, 'mt-1 block')}>Automatically calculated from selling price and cost</span>
+                                <span className={cx(ui.muted, 'mt-1 block')}>{t('admin.products.automatically_calculated_from_selling_price_and', 'Automatically calculated from selling price and cost')}</span>
                             </Field>
-                            <Field label="Tax class" error={form.errors.tax_class_id}>
+                            <Field label={t('admin.shipping.tax_class', 'Tax class')} error={form.errors.tax_class_id}>
                                 <Select wide value={form.data.tax_class_id} onChange={(e) => form.setData('tax_class_id', e.target.value)}>
                                     <option value="">—</option>
                                     {taxClasses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -3333,7 +3354,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </Field>
                         </div>
                         <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm">
-                            <p className={ui.label}>Tax price preview</p>
+                            <p className={ui.label}>{t('admin.products.tax_price_preview', 'Tax price preview')}</p>
                             <p className={cx(ui.muted, 'mt-1')}>
                                 {taxInclusiveInput
                                     ? 'Catalog prices include tax (Product Settings → Pricing).'
@@ -3343,15 +3364,15 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </p>
                             <div className="mt-3 grid gap-2 sm:grid-cols-3">
                                 <div className="flex justify-between gap-3 sm:block">
-                                    <span className={ui.muted}>Excl. tax</span>
+                                    <span className={ui.muted}>{t('admin.products.excl_tax', 'Excl. tax')}</span>
                                     <span className="font-medium">{formatCatalogMoney(taxPreview.excl, currencySymbol, priceDecimals)}</span>
                                 </div>
                                 <div className="flex justify-between gap-3 sm:block">
-                                    <span className={ui.muted}>Incl. tax</span>
+                                    <span className={ui.muted}>{t('admin.products.incl_tax', 'Incl. tax')}</span>
                                     <span className="font-medium">{formatCatalogMoney(taxPreview.incl, currencySymbol, priceDecimals)}</span>
                                 </div>
                                 <div className="flex justify-between gap-3 sm:block">
-                                    <span className={ui.muted}>Tax</span>
+                                    <span className={ui.muted}>{t('admin.orders.tax', 'Tax')}</span>
                                     <span className="font-medium">{formatCatalogMoney(taxPreview.tax, currencySymbol, priceDecimals)}</span>
                                 </div>
                             </div>
@@ -3372,7 +3393,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 {tab === 'inventory' && (
                     <div className="space-y-4">
                         {allowsSaleUnit ? (
-                            <Section title="Sold by">
+                            <Section title={t('admin.products.sold_by', 'Sold by')}>
                                 <ChoiceCards
                                     name="sale-unit"
                                     options={SALE_UNIT_OPTIONS}
@@ -3399,7 +3420,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 />
                                 {saleUnit !== 'piece' ? (
                                     <div className={cx(ui.fieldGrid, 'mt-4')}>
-                                        <Field label="Unit" error={form.errors.sale_unit_code}>
+                                        <Field label={t('admin.orders.unit', 'Unit')} error={form.errors.sale_unit_code}>
                                             <Select wide value={form.data.sale_unit_code} onChange={(e) => form.setData('sale_unit_code', e.target.value)}>
                                                 {saleUnitCodes.map((opt) => (
                                                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -3414,7 +3435,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </Section>
                         ) : null}
                         {isComposite ? (
-                            <Section title="Inventory mode">
+                            <Section title={t('admin.products.inventory_mode', 'Inventory mode')}>
                                 <ChoiceCards
                                     name="inventory-mode"
                                     options={[
@@ -3432,16 +3453,16 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 />
                                 {derivedInventory ? (
                                     <div className="mt-4 rounded-lg border border-neutral-200 bg-neutral-50 p-4">
-                                        <p className={ui.label}>Derived availability</p>
+                                        <p className={ui.label}>{t('admin.products.derived_availability', 'Derived availability')}</p>
                                         <p className="text-2xl font-semibold text-neutral-900">{computedDerivedQty}</p>
-                                        <p className={cx(ui.muted, 'mt-1')}>Based on required/default child stock and configured quantities.</p>
+                                        <p className={cx(ui.muted, 'mt-1')}>{t('admin.products.based_on_required_default_child_stock_and_config', 'Based on required/default child stock and configured quantities.')}</p>
                                     </div>
                                 ) : null}
                             </Section>
                         ) : null}
-                        <Section title="Stock Status">
+                        <Section title={t('admin.products.stock_status_2', 'Stock status')}>
                             <div className={ui.fieldGrid}>
-                                <Field label="Stock Status" error={form.errors.stock_status}>
+                                <Field label={t('admin.products.stock_status_2', 'Stock status')} error={form.errors.stock_status}>
                                     <Select wide value={form.data.stock_status} onChange={(e) => form.setData('stock_status', e.target.value)}>
                                         {STOCK_STATUS_OPTIONS.map((opt) => (
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -3449,7 +3470,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     </Select>
                                 </Field>
                                 <div>
-                                    <p className={cx(ui.label, 'mb-2')}>Computed status</p>
+                                    <p className={cx(ui.label, 'mb-2')}>{t('admin.products.computed_status', 'Computed status')}</p>
                                     <Badge tone={stockHint.tone}>{stockHint.label}</Badge>
                                     <p className={cx(ui.muted, 'mt-2')}>
                                         Available {availableStock} · threshold {form.data.low_stock_threshold || 0}
@@ -3459,28 +3480,28 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </div>
                         </Section>
 
-                        <Section title="Stock Management">
+                        <Section title={t('admin.products.stock_management', 'Stock management')}>
                             <Checkbox
-                                label="Track inventory for this product"
+                                label={t('admin.products.track_inventory_for_this_product', 'Track inventory for this product')}
                                 checked={!!form.data.manage_stock}
                                 disabled={derivedInventory}
                                 onChange={(e) => form.setData('manage_stock', e.target.checked)}
                             />
                             {derivedInventory ? (
-                                <p className={cx(ui.muted, 'mt-2')}>Parent stock is derived from child products and is not decremented separately.</p>
+                                <p className={cx(ui.muted, 'mt-2')}>{t('admin.products.parent_stock_is_derived_from_child_products_and', 'Parent stock is derived from child products and is not decremented separately.')}</p>
                             ) : null}
                             {form.data.manage_stock ? (
                                 <div className="mt-4 space-y-4">
                                     <div className={ui.fieldGrid}>
-                                        <Field label="Stock Quantity" error={form.errors.stock_qty}>
+                                        <Field label={t('admin.products.stock_quantity_2', 'Stock quantity')} error={form.errors.stock_qty}>
                                             <Input wide type="number" min="0" step={qtyInputStep} value={form.data.stock_qty} onChange={(e) => setCurrentStock(e.target.value)} />
                                         </Field>
-                                        <Field label="Low Stock Threshold" error={form.errors.low_stock_threshold}>
+                                        <Field label={t('admin.products.low_stock_threshold', 'Low stock threshold')} error={form.errors.low_stock_threshold}>
                                             <Input wide type="number" min="0" value={form.data.low_stock_threshold} onChange={(e) => form.setData('low_stock_threshold', e.target.value)} />
                                         </Field>
                                     </div>
                                     <fieldset className="mt-3">
-                                        <legend className={ui.label}>Out-of-stock behavior</legend>
+                                        <legend className={ui.label}>{t('admin.product_settings.oos_behavior', 'Out-of-stock behavior')}</legend>
                                         <div className={ui.choiceRow}>
                                             {[
                                                 { value: 'allow', label: 'Allow' },
@@ -3501,28 +3522,28 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     </fieldset>
                                 </div>
                             ) : (
-                                <p className={cx(ui.muted, 'mt-2')}>Inventory is not tracked for this product.</p>
+                                <p className={cx(ui.muted, 'mt-2')}>{t('admin.products.inventory_is_not_tracked_for_this_product', 'Inventory is not tracked for this product.')}</p>
                             )}
                         </Section>
 
                         {form.data.manage_stock ? (
-                            <Section title="Quantity">
+                            <Section title={t('admin.orders.quantity', 'Quantity')}>
                                 <div className={ui.fieldGrid3}>
-                                    <Field label="Current Stock" error={form.errors.stock_qty}>
+                                    <Field label={t('admin.products.current_stock', 'Current stock')} error={form.errors.stock_qty}>
                                         <Input wide type="number" min="0" step={qtyInputStep} value={form.data.stock_qty} onChange={(e) => setCurrentStock(e.target.value)} />
                                     </Field>
-                                    <Field label="Reserved Stock" error={form.errors.reserved_qty}>
+                                    <Field label={t('admin.products.reserved_stock', 'Reserved stock')} error={form.errors.reserved_qty}>
                                         <Input wide type="number" min="0" step={qtyInputStep} value={form.data.reserved_qty} onChange={(e) => setReservedStock(e.target.value)} />
                                     </Field>
-                                    <Field label="Available Stock">
+                                    <Field label={t('admin.products.available_stock', 'Available stock')}>
                                         <Input wide readOnly value={availableStock} />
-                                        <span className={cx(ui.muted, 'mt-1 block')}>Current Stock − Reserved Stock</span>
+                                        <span className={cx(ui.muted, 'mt-1 block')}>{t('admin.products.current_stock_reserved_stock', 'Current Stock − Reserved Stock')}</span>
                                     </Field>
                                 </div>
                             </Section>
                         ) : null}
 
-                        <Section title="Purchase limits">
+                        <Section title={t('admin.products.purchase_limits', 'Purchase limits')}>
                             <div className={ui.fieldGrid3}>
                                 <Field label={saleUnit === 'piece' ? 'Min qty' : `Min ${saleUnitLabel.toLowerCase()}`} error={form.errors.min_qty}>
                                     <Input wide type="number" min="0" step={qtyInputStep} placeholder={String(defaultMinQty)} value={form.data.min_qty} onChange={(e) => form.setData('min_qty', e.target.value)} />
@@ -3538,7 +3559,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 {`Leave empty to follow Product Settings (min ${defaultMinQty}, step ${defaultQtyStep}${defaultMaxQty ? `, max ${defaultMaxQty}` : ', no maximum'}). A number here is for this product only.`}
                             </p>
                             <div className="mt-4">
-                                <p className={cx(ui.muted, 'mb-2')}>Quantity breaks (unit price from this qty). Leave empty if unused.</p>
+                                <p className={cx(ui.muted, 'mb-2')}>{t('admin.products.quantity_breaks_unit_price_from_this_qty_leave_e', 'Quantity breaks (unit price from this qty). Leave empty if unused.')}</p>
                                 <RateTiersField
                                     value={form.data.qty_prices}
                                     onChange={(rows) => form.setData('qty_prices', rows)}
@@ -3551,42 +3572,42 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                         </Section>
 
                         {form.data.manage_stock ? (
-                            <Section title="Stock Alerts">
+                            <Section title={t('admin.nav.stock_alerts', 'Stock alerts')}>
                                 <div className={ui.fieldGrid}>
-                                    <Field label="Low Stock Alert" error={form.errors.low_stock_alert}>
+                                    <Field label={t('admin.products.low_stock_alert', 'Low stock alert')} error={form.errors.low_stock_alert}>
                                         <Input wide type="number" min="0" value={form.data.low_stock_alert} onChange={(e) => form.setData('low_stock_alert', e.target.value)} />
                                     </Field>
-                                    <Field label="Critical Stock" error={form.errors.critical_stock}>
+                                    <Field label={t('admin.products.critical_stock', 'Critical stock')} error={form.errors.critical_stock}>
                                         <Input wide type="number" min="0" value={form.data.critical_stock} onChange={(e) => form.setData('critical_stock', e.target.value)} />
                                     </Field>
                                 </div>
                                 <div className={cx(ui.choiceRow, 'mt-3')}>
-                                    <Checkbox label="Notify when low stock" checked={!!form.data.notify_low_stock} onChange={(e) => form.setData('notify_low_stock', e.target.checked)} />
-                                    <Checkbox label="Notify when out of stock" checked={!!form.data.notify_out_of_stock} onChange={(e) => form.setData('notify_out_of_stock', e.target.checked)} />
+                                    <Checkbox label={t('admin.products.notify_when_low_stock', 'Notify when low stock')} checked={!!form.data.notify_low_stock} onChange={(e) => form.setData('notify_low_stock', e.target.checked)} />
+                                    <Checkbox label={t('admin.products.notify_when_out_of_stock', 'Notify when out of stock')} checked={!!form.data.notify_out_of_stock} onChange={(e) => form.setData('notify_out_of_stock', e.target.checked)} />
                                 </div>
                             </Section>
                         ) : null}
 
                         {form.data.manage_stock ? (
-                            <Section title="Warehouse / Location Inventory">
-                                <p className={cx(ui.muted, 'mb-3')}>Stock is stored per warehouse.</p>
+                            <Section title={t('admin.products.warehouse_location_inventory', 'Warehouse / Location Inventory')}>
+                                <p className={cx(ui.muted, 'mb-3')}>{t('admin.products.stock_is_stored_per_warehouse', 'Stock is stored per warehouse.')}</p>
                                 <div className="mb-3">
-                                    <Button type="button" variant="secondary" href="/admin/warehouses">Manage warehouses</Button>
+                                    <Button type="button" variant="secondary" href="/admin/warehouses">{t('admin.products.manage_warehouses', 'Manage warehouses')}</Button>
                                 </div>
                                 <div className={ui.tableWrap}>
                                     <Table>
                                         <THead>
                                             <tr>
-                                                <Th>Warehouse</Th>
-                                                <Th>Stock</Th>
-                                                <Th>Reserved</Th>
-                                                <Th>Available</Th>
+                                                <Th>{t('admin.orders.warehouse', 'Warehouse')}</Th>
+                                                <Th>{t('admin.purchase_orders.stock', 'Stock')}</Th>
+                                                <Th>{t('admin.inventory.reserved', 'Reserved')}</Th>
+                                                <Th>{t('admin.apps.available', 'Available')}</Th>
                                             </tr>
                                         </THead>
                                         <tbody>
                                             {form.data.warehouse_stocks.length === 0 ? (
                                                 <tr>
-                                                    <Td className={ui.empty} colSpan={4}>No warehouses yet.</Td>
+                                                    <Td className={ui.empty} colSpan={4}>{t('admin.warehouses.empty', 'No warehouses yet.')}</Td>
                                                 </tr>
                                             ) : form.data.warehouse_stocks.map((row) => (
                                                 <Tr key={row.warehouse_id}>
@@ -3619,7 +3640,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </Section>
                         ) : null}
 
-                        <Section title="Inventory History">
+                        <Section title={t('admin.products.inventory_history', 'Inventory history')}>
                             {inventoryHistory.length === 0 ? (
                                 <p className={ui.muted}>{product ? 'No inventory history yet.' : 'History appears after the product is saved.'}</p>
                             ) : (
@@ -3627,10 +3648,10 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     <Table>
                                         <THead>
                                             <tr>
-                                                <Th>Date</Th>
-                                                <Th>Action</Th>
-                                                <Th>Qty</Th>
-                                                <Th>Reference</Th>
+                                                <Th>{t('admin.common.date', 'Date')}</Th>
+                                                <Th>{t('admin.discounts.action', 'Action')}</Th>
+                                                <Th>{t('admin.common.qty', 'Qty')}</Th>
+                                                <Th>{t('admin.gdpr.col_reference', 'Reference')}</Th>
                                             </tr>
                                         </THead>
                                         <tbody>
@@ -3653,7 +3674,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 {tab === 'shipping' && (
                     <div className="space-y-4">
                         {isComposite ? (
-                            <Section title="Shipping calculation">
+                            <Section title={t('admin.products.shipping_calculation', 'Shipping calculation')}>
                                 <ChoiceCards
                                     name="shipping-mode"
                                     options={[
@@ -3664,24 +3685,24 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     onChange={(value) => form.setData('shipping_mode', value)}
                                 />
                                 {derivedShipping ? (
-                                    <p className={cx(ui.muted, 'mt-3')}>Package dimensions below are hidden while shipping is derived from child products.</p>
+                                    <p className={cx(ui.muted, 'mt-3')}>{t('admin.products.package_dimensions_below_are_hidden_while_shippi', 'Package dimensions below are hidden while shipping is derived from child products.')}</p>
                                 ) : null}
                             </Section>
                         ) : null}
                         {!derivedShipping ? (
                             <>
-                        <Section title="Package Details">
+                        <Section title={t('admin.products.package_details', 'Package details')}>
                             <div className={ui.fieldGrid4}>
-                                <Field label="Length" error={form.errors.length}>
+                                <Field label={t('admin.products.length', 'Length')} error={form.errors.length}>
                                     <Input wide type="number" min="0" step="0.001" value={form.data.length} onChange={(e) => form.setData('length', e.target.value)} />
                                 </Field>
-                                <Field label="Width" error={form.errors.width}>
+                                <Field label={t('admin.dashboards.width', 'Width')} error={form.errors.width}>
                                     <Input wide type="number" min="0" step="0.001" value={form.data.width} onChange={(e) => form.setData('width', e.target.value)} />
                                 </Field>
-                                <Field label="Height" error={form.errors.height}>
+                                <Field label={t('admin.dashboards.height', 'Height')} error={form.errors.height}>
                                     <Input wide type="number" min="0" step="0.001" value={form.data.height} onChange={(e) => form.setData('height', e.target.value)} />
                                 </Field>
-                                <Field label="Length class" error={form.errors.length_class}>
+                                <Field label={t('admin.products.length_class', 'Length class')} error={form.errors.length_class}>
                                     <Select wide value={form.data.length_class} onChange={(e) => form.setData('length_class', e.target.value)}>
                                         {LENGTH_CLASS_OPTIONS.map((opt) => (
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -3693,7 +3714,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 <Field label={saleUnit === 'weight' ? 'Extra packaging (per ordered unit)' : (saleUnit === 'piece' ? 'Package Weight' : 'Shipping weight per unit')} error={form.errors.weight}>
                                     <Input wide type="number" min="0" step="0.001" value={form.data.weight} onChange={(e) => form.setData('weight', e.target.value)} />
                                 </Field>
-                                <Field label="Weight class" error={form.errors.weight_class}>
+                                <Field label={t('admin.products.weight_class', 'Weight class')} error={form.errors.weight_class}>
                                     <Select wide value={form.data.weight_class} onChange={(e) => form.setData('weight_class', e.target.value)}>
                                         {WEIGHT_CLASS_OPTIONS.map((opt) => (
                                             <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -3703,31 +3724,31 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </div>
                         </Section>
 
-                        <Section title="Delivery Settings">
+                        <Section title={t('admin.products.delivery_settings', 'Delivery settings')}>
                             <div className={ui.fieldGrid}>
-                                <Field label="Processing Time" error={form.errors.processing_time}>
+                                <Field label={t('admin.products.processing_time', 'Processing time')} error={form.errors.processing_time}>
                                     <div className={ui.row}>
                                         <Input grow type="number" min="0" value={form.data.processing_time} onChange={(e) => form.setData('processing_time', e.target.value)} />
                                         <Select value={form.data.processing_time_unit} onChange={(e) => form.setData('processing_time_unit', e.target.value)}>
-                                            <option value="days">Days</option>
-                                            <option value="weeks">Weeks</option>
+                                            <option value="days">{t('admin.products.days', 'Days')}</option>
+                                            <option value="weeks">{t('admin.products.weeks', 'Weeks')}</option>
                                         </Select>
                                     </div>
                                 </Field>
                             </div>
                             <div className={cx(ui.fieldGrid, 'mt-3')}>
-                                <Field label="Estimated Delivery From" error={form.errors.delivery_from}>
+                                <Field label={t('admin.products.estimated_delivery_from', 'Estimated delivery from')} error={form.errors.delivery_from}>
                                     <Input wide type="number" min="0" value={form.data.delivery_from} onChange={(e) => form.setData('delivery_from', e.target.value)} />
                                 </Field>
-                                <Field label="Estimated Delivery To" error={form.errors.delivery_to}>
+                                <Field label={t('admin.products.estimated_delivery_to', 'Estimated delivery to')} error={form.errors.delivery_to}>
                                     <Input wide type="number" min="0" value={form.data.delivery_to} onChange={(e) => form.setData('delivery_to', e.target.value)} />
                                 </Field>
                             </div>
                         </Section>
 
-                        <Section title="Shipping Options">
+                        <Section title={t('admin.products.shipping_options', 'Shipping options')}>
                             <div className={ui.fieldGrid4}>
-                                <Field label="Additional shipping costs" error={form.errors.additional_shipping_cost}>
+                                <Field label={t('admin.products.additional_shipping_costs', 'Additional shipping costs')} error={form.errors.additional_shipping_cost}>
                                     <div className={ui.inputGroup}>
                                         <span className={ui.inputPrefix}>{currencySymbol}</span>
                                         <Input
@@ -3743,15 +3764,15 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 </Field>
                             </div>
                             <div className="mt-4">
-                                <p className={cx(ui.label, 'mb-2')}>Available shippings</p>
+                                <p className={cx(ui.label, 'mb-2')}>{t('admin.products.available_shippings', 'Available shippings')}</p>
                                 <Checkbox
-                                    label="All carriers"
+                                    label={t('admin.products.all_carriers', 'All carriers')}
                                     checked={!!form.data.available_all_carriers}
                                     onChange={(e) => form.setData('available_all_carriers', e.target.checked)}
                                 />
                                 <div className="mt-3 space-y-2">
                                     {shippingMethods.length === 0 ? (
-                                        <p className={ui.muted}>No shipping methods yet.</p>
+                                        <p className={ui.muted}>{t('admin.shipping.no_shipping_methods_yet', 'No shipping methods yet.')}</p>
                                     ) : shippingMethods.map((method) => {
                                         const id = Number(method.id);
                                         const checked = form.data.available_all_carriers || form.data.shipping_method_ids.includes(id);
@@ -3782,7 +3803,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
 
                 {tab === 'products' && form.data.type === 'group' && (
                     <div className="space-y-4">
-                        <Section title="Selection mode">
+                        <Section title={t('admin.products.selection_mode', 'Selection mode')}>
                             <ChoiceCards
                                 name="selection-mode"
                                 options={[
@@ -3806,7 +3827,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
 
                 {tab === 'bundle' && form.data.type === 'bundle' && (
                     <div className="space-y-4">
-                        <Section title="Bundle type">
+                        <Section title={t('admin.products.bundle_type', 'Bundle type')}>
                             <ChoiceCards
                                 name="bundle-type"
                                 options={[
@@ -3831,10 +3852,10 @@ export default function Form({ product, categories, brands, suppliers = [], sele
 
                 {tab === 'seo' && (
                     <div className="space-y-4">
-                        <Section title="SEO">
+                        <Section title={t('admin.seo.score_seo', 'SEO')}>
                             <div className="space-y-3">
                                 <LocalizedField
-                                    label="SEO Title"
+                                    label={t('admin.products.seo_title', 'SEO Title')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3860,7 +3881,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="Meta Description"
+                                    label={t('admin.cms.meta_description', 'Meta description')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3886,7 +3907,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="Meta Keywords"
+                                    label={t('admin.cms.meta_keywords', 'Meta keywords')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3899,12 +3920,12 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                         <TagInput
                                             value={keywordsToList(valueForField('meta_keywords'))}
                                             onChange={(tags) => setTranslationField(selectedLanguage, 'meta_keywords', tags.join(', '))}
-                                            placeholder="Type keyword and press Enter"
+                                            placeholder={t('admin.products.type_keyword_and_press_enter', 'Type keyword and press Enter')}
                                         />
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="Focus Keyword"
+                                    label={t('admin.products.focus_keyword', 'Focus keyword')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3918,7 +3939,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="URL Slug"
+                                    label={t('admin.cms.url_slug', 'URL Slug')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3940,7 +3961,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="Canonical URL"
+                                    label={t('admin.categories.canonical_url', 'Canonical URL')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3954,7 +3975,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     )}
                                 </LocalizedField>
                                 <LocalizedField
-                                    label="Search Engine Visibility"
+                                    label={t('admin.products.search_engine_visibility', 'Search engine visibility')}
                                     languages={languages}
                                     currentLanguage={selectedLanguage}
                                     onLanguageChange={setSelectedLanguage}
@@ -3974,7 +3995,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </div>
                         </Section>
 
-                        <Section title="Search Preview">
+                        <Section title={t('admin.products.search_preview', 'Search preview')}>
                             <div className={ui.seoPreview}>
                                 <div className={ui.seoPreviewTitle}>{form.data.meta_title || form.data.name || 'Product title'}</div>
                                 <div className={ui.seoPreviewUrl}>{seoPreviewUrl(form.data.canonical_url, shopUrl, form.data.slug)}</div>
@@ -4100,56 +4121,56 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 ) : null}
 
                 {tab === 'variants' && !isCombination && !isGiftCard && !isService && !isRental ? (
-                    <Section title="Variants">
-                        <p className={ui.muted}>This product type does not use combination variants.</p>
+                    <Section title={t('admin.products.tab.variants', 'Variants')}>
+                        <p className={ui.muted}>{t('admin.products.this_product_type_does_not_use_combination_varia', 'This product type does not use combination variants.')}</p>
                     </Section>
                 ) : null}
 
                 {tab === 'details' && (
                     <div className="space-y-4">
-                        <Section title="Details">
+                        <Section title={t('admin.products.tab.details', 'Details')}>
                             <div className={ui.fieldGrid}>
-                                <Field label="SKU" required={requireSku} error={form.errors.sku} hint={skuMode === 'auto' && !requireSku ? 'Leave blank to auto-generate.' : undefined}>
+                                <Field label={t('admin.common.sku', 'SKU')} required={requireSku} error={form.errors.sku} hint={skuMode === 'auto' && !requireSku ? 'Leave blank to auto-generate.' : undefined}>
                                     <Input wide invalid={!!form.errors.sku} value={form.data.sku} onChange={(e) => form.setData('sku', e.target.value)} />
                                 </Field>
-                                <Field label="ISBN" error={form.errors.isbn}>
+                                <Field label={t('admin.products.isbn', 'ISBN')} error={form.errors.isbn}>
                                     <Input wide invalid={!!form.errors.isbn} value={form.data.isbn} onChange={(e) => form.setData('isbn', e.target.value)} />
                                 </Field>
                                 {barcodeMode !== 'off' ? (
-                                    <Field label="UPC" required={requireBarcodeCodes} error={form.errors.upc} hint="Retail number for warehouse scanners and product feeds.">
+                                    <Field label={t('admin.products.upc', 'UPC')} required={requireBarcodeCodes} error={form.errors.upc} hint={t('admin.products.retail_number_for_warehouse_scanners_and_product', 'Retail number for warehouse scanners and product feeds.')}>
                                         <Input wide invalid={!!form.errors.upc} value={form.data.upc} onChange={(e) => form.setData('upc', e.target.value)} />
                                     </Field>
                                 ) : null}
-                                <Field label="MPN" error={form.errors.mpn}>
+                                <Field label={t('admin.products.mpn', 'MPN')} error={form.errors.mpn}>
                                     <Input wide invalid={!!form.errors.mpn} value={form.data.mpn} onChange={(e) => form.setData('mpn', e.target.value)} />
                                 </Field>
                                 {barcodeMode !== 'off' ? (
-                                    <Field label="GTIN" required={requireBarcodeCodes} error={form.errors.gtin} hint="Retail number. The QR code is what a customer scans.">
+                                    <Field label={t('admin.products.gtin', 'GTIN')} required={requireBarcodeCodes} error={form.errors.gtin} hint={t('admin.products.retail_number_the_qr_code_is_what_a_customer_sca', 'Retail number. The QR code is what a customer scans.')}>
                                         <Input wide invalid={!!form.errors.gtin} value={form.data.gtin} onChange={(e) => form.setData('gtin', e.target.value)} />
                                     </Field>
                                 ) : null}
                             </div>
                         </Section>
-                        <Section title="Suppliers">
+                        <Section title={t('admin.nav.seller_suppliers', 'Suppliers')}>
                             <SearchSelect
-                                label="Assigned suppliers"
+                                label={t('admin.products.assigned_suppliers', 'Assigned suppliers')}
                                 options={supplierOptions}
                                 selectedOptions={selectedSuppliers}
                                 value={form.data.supplier_ids}
                                 onChange={setSupplierIds}
-                                placeholder="Search suppliers by name…"
-                                hint="Pick one or more vendors for this product. Assign products from here — not from the supplier page."
+                                placeholder={t('admin.products.search_suppliers_by_name', 'Search suppliers by name…')}
+                                hint={t('admin.products.pick_one_or_more_vendors_for_this_product_assign', 'Pick one or more vendors for this product. Assign products from here — not from the supplier page.')}
                                 error={form.errors.supplier_ids || form.errors.supplier_id}
                             />
                             {form.data.supplier_ids.length > 1 ? (
                                 <div className="mt-3">
-                                    <Field label="Default supplier" error={form.errors.supplier_id}>
+                                    <Field label={t('admin.products.default_supplier', 'Default supplier')} error={form.errors.supplier_id}>
                                         <Select
                                             wide
                                             value={form.data.supplier_id || ''}
                                             onChange={(e) => form.setData('supplier_id', e.target.value ? Number(e.target.value) : '')}
                                         >
-                                            <option value="">Select default</option>
+                                            <option value="">{t('admin.products.select_default', 'Select default')}</option>
                                             {form.data.supplier_ids.map((id) => {
                                                 const supplier = supplierOptions.find((row) => Number(row.id) === Number(id));
                                                 return (
@@ -4164,25 +4185,25 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                 </div>
                             ) : null}
                         </Section>
-                        <Section title="Features">
+                        <Section title={t('admin.nav.seller_features', 'Features')}>
                             <FeaturePicker
                                 features={features}
                                 selected={form.data.feature_value_ids}
                                 onChange={(rows) => form.setData('feature_value_ids', rows)}
                             />
                         </Section>
-                        <Section title="Condition">
+                        <Section title={t('admin.discounts.condition', 'Condition')}>
                             <Toggle
-                                label="Display condition on product page"
+                                label={t('admin.products.display_condition_on_product_page', 'Display condition on product page')}
                                 value={!!form.data.display_condition}
                                 error={form.errors.display_condition}
                                 onChange={(next) => form.setData('display_condition', next)}
                             />
                             {form.data.display_condition ? (
                                 <div className={cx(ui.fieldGrid, 'mt-3')}>
-                                    <Field label="Condition" error={form.errors.condition}>
+                                    <Field label={t('admin.discounts.condition', 'Condition')} error={form.errors.condition}>
                                         <Select wide value={form.data.condition} onChange={(e) => form.setData('condition', e.target.value)}>
-                                            <option value="">Select condition</option>
+                                            <option value="">{t('admin.discounts.select_condition', 'Select condition')}</option>
                                             {CONDITION_OPTIONS.map((opt) => (
                                                 <option key={opt.value} value={opt.value}>{opt.label}</option>
                                             ))}
@@ -4207,7 +4228,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                                     {brands.map((b) => <option key={b.id} value={b.id}>{b.translations?.[0]?.name}{b.is_enabled === false ? ' (Disabled)' : ''}</option>)}
                                 </Select>
                             </Field>
-                            <Field label="Default category" required error={form.errors.default_category_id}>
+                            <Field label={t('admin.products.default_category', 'Default category')} required error={form.errors.default_category_id}>
                                 <Select wide value={form.data.default_category_id} onChange={(e) => form.setData('default_category_id', e.target.value)}>
                                     <option value="">—</option>
                                     {form.data.category_ids.map((id) => {
@@ -4222,7 +4243,7 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                             </Field>
                         </div>
                         <div className="mt-3">
-                            <Label required className="mb-1.5">Categories</Label>
+                            <Label required className="mb-1.5">{t('admin.theme_settings.type_categories', 'Categories')}</Label>
                             <CategoryPicker
                                 categories={categories}
                                 selectedIds={form.data.category_ids}
@@ -4337,8 +4358,8 @@ export default function Form({ product, categories, brands, suppliers = [], sele
                 )}
 
                 {tab === 'history' && (
-                    <Section title="History">
-                        <p className={ui.muted}>No history yet.</p>
+                    <Section title={t('admin.products.tab.history', 'History')}>
+                        <p className={ui.muted}>{t('admin.products.no_history_yet', 'No history yet.')}</p>
                     </Section>
                 )}
                 </div>

@@ -98,8 +98,8 @@ class CatalogCsvImportValidationTest extends TestCase
 
         $header = implode(';', FeatureCsvSchema::columns());
         $csv = $header."\n";
-        $csv .= "bad;;;select;1;1;1;1;;;\n"; // missing name
-        $csv .= "ok;Valid;;not-a-type;1;1;1;1;;;\n"; // invalid type
+        $csv .= ";bad;;;select;1;1;1;1;;;\n"; // missing name (leading empty id column)
+        $csv .= ";ok;Valid;;not-a-type;1;1;1;1;;;\n"; // invalid type
 
         try {
             $features->importCsv($csv, 'en', ';', ',');

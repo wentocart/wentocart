@@ -1,5 +1,13 @@
 <?php
 
+// Security: once the shop is installed this wizard has nothing to show. Check the lock
+// before anything else runs (the permission page printed the install path).
+if (is_file(dirname(__DIR__).'/storage/app/installed.lock')) {
+    http_response_code(404);
+    header('Cache-Control: no-store');
+    exit;
+}
+
 require_once __DIR__.'/guard.php';
 wento_setup_guard_boot(dirname(__DIR__));
 
@@ -33,7 +41,8 @@ $shopUrlParts = setup_shop_url_parts($detectedShopUrl);
 $shopHostUrl = htmlspecialchars($shopUrlParts['host_url'], ENT_QUOTES, 'UTF-8');
 $shopPort = htmlspecialchars((string) $shopUrlParts['port'], ENT_QUOTES, 'UTF-8');
 $brand = 'WentoCart';
-$version = 'v1.0.0';
+// Read from config/wento.php so the badge always matches the release being installed.
+$version = 'v'.(preg_match("/'version'\s*=>\s*'([0-9][0-9A-Za-z.+-]*)'/", (string) @file_get_contents(dirname(__DIR__).'/config/wento.php'), $versionMatch) === 1 ? $versionMatch[1] : '1');
 $isPreview = $preview ? 'true' : 'false';
 $previewStepJs = (string) $previewStep;
 $startStepJs = (string) $startStep;
@@ -768,6 +777,38 @@ $apacheShopUrlHtml = $apacheShopUrl !== null ? htmlspecialchars($apacheShopUrl, 
                         <div class="strength-label">Demo data includes about 20 products, 20 customers, 20 orders, payment and shipping methods, and discount rules. Demo accounts use public passwords — only install demo data on a trial store, never on a live shop.</div>
                     </div>
                 </div>
+                <details class="pay-keys" style="margin-top:18px;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px">
+                    <summary style="cursor:pointer;font-weight:600">Take payments right away <span style="font-weight:400;color:#64748b">(optional, you can do this later in the admin)</span></summary>
+                    <div class="strength-label" style="margin:8px 0 12px">Stripe and PayPal come with your shop. Paste your keys here and they appear at checkout as soon as the install finishes. Test keys are fine for trying things out.</div>
+                    <div class="grid">
+                        <div class="field">
+                            <label>Stripe publishable key</label>
+                            <div class="control"><input id="stripe_publishable_key" placeholder="pk_test_… or pk_live_…" maxlength="255" autocomplete="off" spellcheck="false"></div>
+                        </div>
+                        <div class="field">
+                            <label>Stripe secret key</label>
+                            <div class="control"><input id="stripe_secret_key" type="password" placeholder="sk_test_… or sk_live_…" maxlength="255" autocomplete="off"></div>
+                        </div>
+                        <div class="field">
+                            <label>PayPal Client ID</label>
+                            <div class="control"><input id="paypal_client_id" maxlength="200" autocomplete="off" spellcheck="false"></div>
+                        </div>
+                        <div class="field">
+                            <label>PayPal Secret</label>
+                            <div class="control"><input id="paypal_secret" type="password" maxlength="200" autocomplete="off"></div>
+                        </div>
+                        <div class="field">
+                            <label>PayPal account</label>
+                            <div class="control">
+                                <select id="paypal_mode">
+                                    <option value="sandbox" selected>Sandbox (testing)</option>
+                                    <option value="production">Live</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="strength-label">Get them from your Stripe dashboard (Developers → API keys) and PayPal developer dashboard (Apps &amp; Credentials). Leave empty to skip.</div>
+                </details>
                 <div class="footer">
                     <button type="button" class="btn-outline" data-back="3">← Back</button>
                     <div class="spacer"></div>
@@ -994,6 +1035,11 @@ function payload() {
         admin_email: document.getElementById('admin_email').value,
         admin_password: document.getElementById('admin_password').value,
         install_demo_data: document.getElementById('install_demo_yes').checked,
+        stripe_publishable_key: document.getElementById('stripe_publishable_key').value.trim(),
+        stripe_secret_key: document.getElementById('stripe_secret_key').value.trim(),
+        paypal_client_id: document.getElementById('paypal_client_id').value.trim(),
+        paypal_secret: document.getElementById('paypal_secret').value.trim(),
+        paypal_mode: document.getElementById('paypal_mode').value,
     };
 }
 async function api(action, body) {

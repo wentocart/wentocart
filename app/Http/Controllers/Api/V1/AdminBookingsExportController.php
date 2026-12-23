@@ -31,7 +31,7 @@ class AdminBookingsExportController extends Controller
             return response()->streamDownload(function () {
                 $out = fopen('php://output', 'w');
                 if ($out !== false) {
-                    fputcsv($out, ['id', 'order_id', 'order_number', 'product_id', 'sku', 'name', 'qty', 'booking_date', 'booking_end_date', 'created_at']);
+                    \App\Domain\Security\CsvSafe::fputcsv($out, ['id', 'order_id', 'order_number', 'product_id', 'sku', 'name', 'qty', 'booking_date', 'booking_end_date', 'created_at']);
                     fclose($out);
                 }
             }, 'bookings-'.now()->format('Ymd-His').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
@@ -67,12 +67,12 @@ class AdminBookingsExportController extends Controller
             if ($out === false) {
                 return;
             }
-            fputcsv($out, [
+            \App\Domain\Security\CsvSafe::fputcsv($out, [
                 'id', 'order_id', 'order_number', 'product_id', 'sku', 'name',
                 'qty', 'booking_date', 'booking_end_date', 'created_at',
             ]);
             foreach ($rows as $item) {
-                fputcsv($out, [
+                \App\Domain\Security\CsvSafe::fputcsv($out, [
                     $item->id,
                     $item->order_id,
                     (string) ($item->order?->number ?? ''),

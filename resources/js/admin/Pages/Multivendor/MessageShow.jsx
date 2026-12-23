@@ -31,7 +31,7 @@ export default function MessageShow({ message }) {
                     <Field label={t('admin.multivendor.reply', 'Reply')}>
                         <Textarea rows={5} value={form.data.reply_body} onChange={(e) => form.setData('reply_body', e.target.value)} />
                     </Field>
-                    <Button type="submit">{t('admin.common.save', 'Save')}</Button>
+                    <Button type="submit" busy={form.processing}>{t('admin.common.save', 'Save')}</Button>
                 </form>
             </section>
         </Layout>

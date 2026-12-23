@@ -24,9 +24,10 @@ class NewsletterTest extends TestCase
             'email' => 'shopper@example.test',
         ]);
 
+        // A repeat subscribe answers like a new one, so subscriptions can't be probed.
         $this->postJson('/api/v1/newsletter', ['email' => 'shopper@example.test'])
-            ->assertStatus(400)
-            ->assertJsonPath('success', false);
+            ->assertOk();
+        $this->assertSame(1, \App\Domain\Marketing\Models\NewsletterSubscriber::query()->where('email', 'shopper@example.test')->count());
 
         $admin = Admin::query()->first();
         $this->actingAs($admin, 'admin');

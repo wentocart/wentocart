@@ -19,7 +19,7 @@ class AdminGraphqlWave218Test extends TestCase
         $this->seed();
         ShopSetting::put('api.require_storefront_key', false);
 
-        $channels = $this->getJson('/api/v1/store/stores?per_page=20');
+        $stores = $this->getJson('/api/v1/store/stores?per_page=20');
         $stores->assertOk();
         $this->assertIsArray($stores->json());
         $this->assertNotEmpty($stores->json());
@@ -60,7 +60,8 @@ class AdminGraphqlWave218Test extends TestCase
         $dup = $this->postJson('/api/v1/newsletters', [
             'customerEmail' => 'wave218@example.test',
         ]);
-        $dup->assertStatus(400)->assertJsonPath('success', false);
+        // A repeat subscribe gets the same answer as a new one, so the list cannot be probed.
+        $dup->assertOk()->assertJsonPath('success', true);
 
         $bad = $this->postJson('/api/v1/store/newsletters', []);
         $bad->assertStatus(400);

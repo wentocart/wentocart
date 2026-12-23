@@ -18,6 +18,7 @@ import {
     t,
 } from '../../../ui';
 import { catalogImageUrl } from '../../../lib/catalogMedia';
+import { confirmDialog } from '../../../ui';
 
 function regionsForCountry(countries, code) {
     const country = (countries || []).find((row) => row.code === code);
@@ -249,8 +250,8 @@ export default function Form({ supplier, countries = [] }) {
                                 type="button"
                                 className={cx(ui.rowActionsBtn, 'text-red-600 hover:bg-red-50 hover:text-red-700')}
                                 aria-label={t('admin.common.delete', 'Delete')}
-                                onClick={() => {
-                                    if (window.confirm(t('admin.suppliers.delete_this_supplier_products_stay_in_the_catalo', 'Delete this supplier? Products stay in the catalog.'))) {
+                                onClick={async () => {
+                                    if (await confirmDialog(t('admin.suppliers.delete_this_supplier_products_stay_in_the_catalo', 'Delete this supplier? Products stay in the catalog.'))) {
                                         router.delete(`/admin/suppliers/${supplier.id}`);
                                     }
                                 }}
@@ -472,7 +473,7 @@ export default function Form({ supplier, countries = [] }) {
                                     wide
                                     value={valueForField('meta_keywords')}
                                     onChange={(e) => setTranslationField('meta_keywords', e.target.value)}
-                                    placeholder="e.g. wholesale, electronics, B2B"
+                                    placeholder={t('admin.suppliers.e_g_wholesale_electronics_b2b', 'e.g. wholesale, electronics, B2B')}
                                 />
                                 <p className={ui.fieldHint}>
                                     {t('admin.common.meta_keywords_hint', 'Add related search terms separated by commas. Example: wholesale, electronics, B2B.')}

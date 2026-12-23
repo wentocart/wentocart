@@ -36,8 +36,8 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => $email,
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         return Customer::query()->where('email', $email)->firstOrFail();
@@ -47,6 +47,7 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
     {
         Language::query()->where('code', '!=', 'en')->update(['is_enabled' => false]);
         Language::query()->where('code', 'en')->update(['is_enabled' => true, 'is_default' => true]);
+        Language::forgetMemos(); // enabled-language list is memoized per process
     }
 
     public function test_show_returns_languages_from_store_config(): void
@@ -65,6 +66,7 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
     public function test_show_lists_all_enabled_languages_when_multiple(): void
     {
         $this->seed();
+        Language::forgetMemos(); // enabled-language list is memoized per process
         $this->registerSellerCustomer('ada.langs@example.com');
 
         $enabled = Language::enabledList()->count();
@@ -100,6 +102,7 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
         $this->seed();
         Language::query()->whereIn('code', ['en', 'hi'])->update(['is_enabled' => true]);
         Language::query()->whereNotIn('code', ['en', 'hi'])->update(['is_enabled' => false]);
+        Language::forgetMemos(); // enabled-language list is memoized per process
         $this->registerSellerCustomer('ada.multi@example.com');
 
         $payload = $this->applyPayload([
@@ -162,6 +165,7 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
         $this->seed();
         Language::query()->whereIn('code', ['en', 'hi'])->update(['is_enabled' => true]);
         Language::query()->whereNotIn('code', ['en', 'hi'])->update(['is_enabled' => false]);
+        Language::forgetMemos(); // enabled-language list is memoized per process
         $customer = $this->registerSellerCustomer('ada.locale@example.com');
 
         $this->postJson('/api/v1/account/seller/apply', $this->applyPayload([
@@ -175,13 +179,13 @@ class MarketplaceSellerApplyI18nTest extends MarketplaceTestCase
         ]))->assertCreated();
 
         $this->actingAs($customer, 'customer')
-            ->getJson('/api/v1/account/seller?locale=hi')
+            ->getJson('/api/v1/account/seller', ['X-Wento-Locale' => 'hi'])
             ->assertOk()
             ->assertJsonPath('seller.shop_name', 'Hindi Shop')
             ->assertJsonPath('seller.description', 'HI');
 
         $this->actingAs($customer, 'customer')
-            ->getJson('/api/v1/account/seller?locale=en')
+            ->getJson('/api/v1/account/seller', ['X-Wento-Locale' => 'en'])
             ->assertOk()
             ->assertJsonPath('seller.shop_name', 'English Shop')
             ->assertJsonPath('seller.description', 'EN');

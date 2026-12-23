@@ -20,6 +20,7 @@ import {
 } from '../../../ui';
 import Editor from '../../../ui/Editor';
 import { catalogImageUrl } from '../../../lib/catalogMedia';
+import { confirmDialog, notify } from '../../../ui';
 
 const TRANSLATABLE_FIELDS = [
     'name',
@@ -354,16 +355,16 @@ export default function Form({
                                 type="button"
                                 className={cx(ui.rowActionsBtn, 'text-red-600 hover:bg-red-50 hover:text-red-700')}
                                 aria-label={t('admin.common.delete', 'Delete')}
-                                onClick={() => {
+                                onClick={async () => {
                                     if (assigned > 0) {
-                                        window.alert(`This category is currently assigned to ${assigned} product${assigned === 1 ? '' : 's'}. Please reassign these products before deleting the category.`);
+                                        notify('warning', t('admin.categories.delete_blocked_products', 'This category is assigned to {count} product(s). Reassign them before deleting the category.', { count: assigned }));
                                         return;
                                     }
                                     if (childCount > 0) {
-                                        window.alert(`This category contains ${childCount} child categor${childCount === 1 ? 'y' : 'ies'}. Move or delete them before deleting this category.`);
+                                        notify('warning', t('admin.categories.delete_blocked_children', 'This category has {count} subcategories. Move or delete them before deleting this category.', { count: childCount }));
                                         return;
                                     }
-                                    if (window.confirm(t('admin.categories.delete_confirm', 'Delete this category?'))) {
+                                    if (await confirmDialog(t('admin.categories.delete_confirm', 'Delete this category?'))) {
                                         if (isMultivendor && multivendor.deletePath) {
                                             router.delete(multivendor.deletePath, { preserveScroll: true });
                                             return;
@@ -577,7 +578,7 @@ export default function Form({
                                         wide
                                         value={valueForField('meta_keywords')}
                                         onChange={(e) => setTranslationField('meta_keywords', e.target.value)}
-                                        placeholder="e.g. coffee, espresso, home appliances"
+                                        placeholder={t('admin.brands.e_g_coffee_espresso_home_appliances', 'e.g. coffee, espresso, home appliances')}
                                     />
                                     <p className={ui.fieldHint}>
                                         {t('admin.categories.meta_keywords_hint', 'Optional. Add related search terms separated by commas. Example: coffee, wholesale, B2B. You can leave this blank.')}

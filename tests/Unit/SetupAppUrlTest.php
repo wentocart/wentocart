@@ -140,6 +140,26 @@ class SetupAppUrlTest extends TestCase
         }
     }
 
+    public function test_php_fpm_in_sbin_resolves_to_same_version_cli_in_bin(): void
+    {
+        if (stripos(PHP_OS, 'WIN') === 0) {
+            $this->markTestSkipped('Linux package layout.');
+        }
+        $root = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wento-fpm-'.bin2hex(random_bytes(4));
+        mkdir($root.'/sbin', 0777, true);
+        mkdir($root.'/bin', 0777, true);
+        $fpm = $root.'/sbin/php-fpm8.3';
+        file_put_contents($fpm, '');
+        file_put_contents($root.'/bin/php8.4', '');
+        file_put_contents($root.'/bin/php', '');
+        file_put_contents($root.'/bin/php8.3', '');
+
+        $this->assertSame($root.'/bin/php8.3', setup_cli_php_binary($fpm));
+
+        unlink($root.'/bin/php8.3');
+        $this->assertSame($root.'/bin/php', setup_cli_php_binary($fpm));
+    }
+
     public function test_cli_php_uses_phprc_folder_when_binary_is_cgi(): void
     {
         $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'wento-phprc-'.bin2hex(random_bytes(4));

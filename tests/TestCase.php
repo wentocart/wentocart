@@ -2,11 +2,11 @@
 
 namespace Tests;
 
+use App\Domain\Catalog\Models\Category;
+use App\Domain\Catalog\Models\Product;
 use App\Domain\Plugin\PluginInstaller;
 use App\Domain\Plugin\PluginKernel;
 use App\Domain\Store\StoreBootstrap;
-use App\Domain\Catalog\Models\Category;
-use App\Domain\Catalog\Models\Product;
 use App\Domain\Theme\ThemeInstaller;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\UploadedFile;
@@ -19,9 +19,40 @@ abstract class TestCase extends BaseTestCase
 {
     protected static bool $classicThemePublished = false;
 
+    /**
+     * Skip when a path that is not part of the public (GitHub) source tree is missing:
+     * private extensions, Docker, tools, starters. The full GitLab tree still runs the test.
+     */
+    protected function requireRepoPath(string ...$paths): void
+    {
+        foreach ($paths as $path) {
+            if (! file_exists(base_path($path))) {
+                $this->markTestSkipped($path.' is not part of this source tree.');
+            }
+        }
+    }
+
+    /** @var list<string> Extension folders a fixture install created; removed after the test. */
+    private array $fixtureInstallDirs = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->fixtureInstallDirs as $dir) {
+            File::deleteDirectory($dir);
+            $vendorDir = dirname($dir);
+            if (is_dir($vendorDir) && File::directories($vendorDir) === [] && File::files($vendorDir) === []) {
+                File::deleteDirectory($vendorDir);
+            }
+        }
+        $this->fixtureInstallDirs = [];
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
+        // Saving the admin address in a test must never rewrite the real config/admin-path.php.
+        config(['wento.admin_path_file' => storage_path('framework/testing/admin-path-'.getmypid().'.php')]);
         $this->withoutVite();
         $this->withHeader('Origin', 'http://localhost');
         $this->withHeader('Referer', 'http://localhost');
@@ -82,7 +113,7 @@ abstract class TestCase extends BaseTestCase
 
         $path = storage_path('framework/testing/'.uniqid('fixture_', true).'.zip');
         File::ensureDirectoryExists(dirname($path));
-        $zip = new ZipArchive();
+        $zip = new ZipArchive;
         $this->assertTrue($zip->open($path, ZipArchive::CREATE) === true);
         foreach (File::allFiles($root) as $file) {
             $relative = str_replace('\\', '/', $file->getRelativePathname());
@@ -93,6 +124,11 @@ abstract class TestCase extends BaseTestCase
             $zip->addFile($file->getPathname(), $relative);
         }
         $zip->close();
+
+        $target = base_path('extensions/'.$vendor.'/'.$name);
+        if (! is_dir($target)) {
+            $this->fixtureInstallDirs[] = $target;
+        }
 
         app(PluginInstaller::class)->install(
             new UploadedFile($path, $name.'.zip', 'application/zip', null, true)

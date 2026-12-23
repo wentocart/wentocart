@@ -12,6 +12,7 @@ use App\Domain\Customer\Models\CustomerAddress;
 use App\Domain\Customer\Models\Review;
 use App\Domain\Order\Models\ShopReturn;
 use App\Domain\Promo\Models\DiscountRule;
+use App\Models\Admin;
 
 /**
  * Built-in shop events. Admin cannot invent names — they only turn rows on or off.
@@ -135,9 +136,108 @@ final class WebhookCatalog
             ['id' => 'orders.read', 'label' => 'Orders (read)', 'hint' => 'Orders and line items'],
             ['id' => 'orders.write', 'label' => 'Orders (write)', 'hint' => 'Change order status'],
             ['id' => 'customers.read', 'label' => 'Customers (read)', 'hint' => 'Customers, addresses, groups (no passwords)'],
-            ['id' => 'customers.write', 'label' => 'Customers (write)', 'hint' => 'Create or update customers'],
+            ['id' => 'customers.write', 'label' => 'Customers (write)', 'hint' => 'Create, update, or delete customers, addresses, and groups'],
+            ['id' => 'promo.read', 'label' => 'Promotions (read)', 'hint' => 'Coupons and discount rules'],
+            ['id' => 'promo.write', 'label' => 'Promotions (write)', 'hint' => 'Create, update, or delete coupons'],
+            ['id' => 'marketplace.read', 'label' => 'Marketplace (read)', 'hint' => 'Sellers, seller orders, and payouts'],
+            ['id' => 'marketplace.write', 'label' => 'Marketplace (write)', 'hint' => 'Approve/suspend sellers and process payouts'],
             ['id' => 'webhooks.manage', 'label' => 'Webhooks (manage)', 'hint' => 'Register outbound endpoints'],
         ];
+    }
+
+    /**
+     * Security: the admin permission each Webservice key scope stands for. A key may only
+     * be given scopes its creator holds, and stops working for a scope once the creator
+     * loses that permission. null = any admin who may manage keys (ops.tools).
+     *
+     * @return array<string, string|null>
+     */
+    public static function scopePermissions(): array
+    {
+        return [
+            'shop.read' => null,
+            'catalog.read' => 'catalog.products',
+            'catalog.write' => 'catalog.products',
+            'orders.read' => 'orders.manage',
+            'orders.write' => 'orders.manage',
+            'customers.read' => 'customers.customers',
+            'customers.write' => 'customers.customers',
+            'promo.read' => 'marketing.discounts',
+            'promo.write' => 'marketing.discounts',
+            // Seller orders, payout details, approvals and payouts: the whole marketplace area.
+            'marketplace.read' => 'multivendor.manage',
+            'marketplace.write' => 'multivendor.manage',
+            'webhooks.manage' => 'ops.tools',
+        ];
+    }
+
+    /** Whether this admin may hold (grant, or keep using) a key scope. */
+    public static function adminMayUseScope(?Admin $admin, string $scope): bool
+    {
+        if (! $admin instanceof Admin || ! $admin->is_enabled) {
+            return false;
+        }
+        if ($admin->isSuperAdmin()) {
+            return true;
+        }
+        $map = self::scopePermissions();
+        if (! array_key_exists($scope, $map)) {
+            return false;
+        }
+
+        return $map[$scope] === null || $admin->hasPermission($map[$scope]);
+    }
+
+    /**
+     * Security: events whose payload carries order or customer personal data, and the
+     * admin permission needed to send them to a webhook. Carts can carry the shopper's
+     * email, so they count as order data.
+     */
+    public static function eventPermission(string $event): ?string
+    {
+        if ($event === '*') {
+            return null;
+        }
+        $row = self::find($event);
+        $group = $row['group'] ?? '';
+
+        return match ($group) {
+            'Orders', 'Checkout' => 'orders.manage',
+            'Customers' => 'customers.customers',
+            default => null,
+        };
+    }
+
+    /**
+     * Permissions needed to subscribe to these (normalized) events. '*' needs all of them.
+     *
+     * @param  list<string>  $events
+     * @return list<string>
+     */
+    public static function permissionsForEvents(array $events): array
+    {
+        if (in_array('*', $events, true)) {
+            $events = self::ids();
+        }
+        $out = [];
+        foreach ($events as $event) {
+            $perm = self::eventPermission((string) $event);
+            if ($perm !== null) {
+                $out[$perm] = $perm;
+            }
+        }
+
+        return array_values($out);
+    }
+
+    /** Key scope that stands for an event permission (for keys that register webhooks). */
+    public static function scopeForEventPermission(string $permission): ?string
+    {
+        return match ($permission) {
+            'orders.manage' => 'orders.read',
+            'customers.customers' => 'customers.read',
+            default => null,
+        };
     }
 
     /**

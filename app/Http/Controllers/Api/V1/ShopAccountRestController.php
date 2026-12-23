@@ -73,6 +73,7 @@ class ShopAccountRestController extends Controller
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+        \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
         $row = DB::table('wishlists')->where('id', $id)->first();
         $storeId = (int) (app(StoreContext::class)->id() ?: 0);
 
@@ -99,7 +100,11 @@ class ShopAccountRestController extends Controller
     public function deleteWishlist(Request $request, int $id): JsonResponse
     {
         $customer = $this->customer($request);
+        $removedProduct = DB::table('wishlists')->where('customer_id', $customer->id)->where('id', $id)->value('product_id');
         $deleted = DB::table('wishlists')->where('customer_id', $customer->id)->where('id', $id)->delete();
+        if ($deleted) {
+            \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $removedProduct);
+        }
         if (! $deleted) {
             return response()->json(['message' => 'Wishlist item not found.', 'success' => false], 404);
         }
@@ -111,6 +116,7 @@ class ShopAccountRestController extends Controller
     {
         $customer = $this->customer($request);
         DB::table('wishlists')->where('customer_id', $customer->id)->delete();
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, null);
 
         return response()->json(['success' => true, 'message' => 'Wishlist cleared.']);
     }
@@ -134,6 +140,7 @@ class ShopAccountRestController extends Controller
             return response()->json(['message' => $e->getMessage(), 'success' => false], 400);
         }
         DB::table('wishlists')->where('id', $row->id)->delete();
+        \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $row->product_id);
 
         return response()->json(['success' => true, 'message' => 'Item moved to cart.']);
     }
@@ -183,6 +190,7 @@ class ShopAccountRestController extends Controller
         $storeId = (int) (app(StoreContext::class)->id() ?: 0);
         if ($existing) {
             DB::table('wishlists')->where('id', $existing->id)->delete();
+            \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $existing->product_id);
 
             return response()->json([
                 'success' => true,
@@ -197,6 +205,7 @@ class ShopAccountRestController extends Controller
             'created_at' => $now,
             'updated_at' => $now,
         ]);
+        \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $productId);
         $row = DB::table('wishlists')->where('id', $id)->first();
 
         return response()->json(array_merge($this->wishlistRow($row, $customer, $storeId), [

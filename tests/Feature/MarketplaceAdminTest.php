@@ -124,8 +124,8 @@ class MarketplaceAdminTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Portal Seller',
             'email' => 'portal-seller-admin@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
         $customer = Customer::query()->where('email', 'portal-seller-admin@example.com')->firstOrFail();
         $this->postJson('/api/v1/account/seller/apply', [
@@ -161,8 +161,8 @@ class MarketplaceAdminTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Detail Seller',
             'email' => 'detail-seller@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
         $this->postJson('/api/v1/account/seller/apply', [
             'first_name' => 'Dee',

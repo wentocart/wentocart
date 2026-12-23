@@ -7,7 +7,9 @@ use App\Domain\Marketplace\MarketplaceSubscriptionPlanSchema;
 use App\Domain\Marketplace\Models\MarketplaceSellerSubscription;
 use App\Domain\Marketplace\Models\Seller;
 use App\Domain\Marketplace\Models\SellerRole;
+use App\Domain\Marketplace\Models\SellerStaffToken;
 use App\Domain\Marketplace\Models\SellerUser;
+use App\Domain\Marketplace\SellerStaffTokenSchema;
 use App\Domain\Marketplace\SellerTeamSchema;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
@@ -145,8 +147,9 @@ class SellerTeamRestController extends Controller
         if (! $role) {
             return response()->json(['message' => 'Role not found for this shop.', 'error' => 'validation'], 422);
         }
-        if (SellerUser::query()->where('seller_id', $seller->id)->where('email', $data['email'])->exists()) {
-            return response()->json(['message' => 'Email already used on this shop.', 'error' => 'validation'], 422);
+        // Security: team emails are unique across all shops so staff login is unambiguous.
+        if (SellerUser::query()->where('email', $data['email'])->exists()) {
+            return response()->json(['message' => 'This email cannot be used for a team member.', 'error' => 'validation'], 422);
         }
         if ($cap = $this->staffCapReached($seller)) {
             return $cap;
@@ -187,13 +190,14 @@ class SellerTeamRestController extends Controller
         if (! $role) {
             return response()->json(['message' => 'Role not found for this shop.', 'error' => 'validation'], 422);
         }
-        $dup = SellerUser::query()
-            ->where('seller_id', $seller->id)
+        // Security: team emails are unique across all shops so staff login is unambiguous
+        // (a member keeping an email that older data already holds twice is left alone).
+        $dup = strcasecmp((string) $user->email, (string) $data['email']) !== 0 && SellerUser::query()
             ->where('email', $data['email'])
             ->where('id', '!=', $user->id)
             ->exists();
         if ($dup) {
-            return response()->json(['message' => 'Email already used on this shop.', 'error' => 'validation'], 422);
+            return response()->json(['message' => 'This email cannot be used for a team member.', 'error' => 'validation'], 422);
         }
         $payload = [
             'name' => $data['name'],
@@ -205,7 +209,14 @@ class SellerTeamRestController extends Controller
         if (! empty($data['password'])) {
             $payload['password'] = $data['password'];
         }
+        $passwordChanged = isset($payload['password']);
+        $disabled = ! $payload['is_enabled'];
         $user->fill($payload)->save();
+        if ($passwordChanged || $disabled) {
+            // Security: a new password (or a disabled account) ends every existing staff session.
+            SellerStaffTokenSchema::ensure();
+            SellerStaffToken::query()->where('seller_user_id', $user->id)->delete();
+        }
 
         return response()->json(['message' => 'Team member updated.', 'data' => $this->userRow($user->fresh(['role:id,name']) ?? $user)]);
     }

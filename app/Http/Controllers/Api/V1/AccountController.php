@@ -20,6 +20,7 @@ use App\Domain\Settings\ReviewSettings;
 use App\Domain\Settings\SearchCatalogSettings;
 use App\Domain\Security\CustomerPassword;
 use App\Domain\Security\SessionRevoker;
+use App\Domain\Security\ShopperPayload;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -97,7 +98,14 @@ class AccountController extends Controller
             },
         ]), CustomerPassword::messages());
 
-        if (! empty($data['password'])) {
+        // Security: changing the sign-in email needs the current password, so a stolen
+        // session or a cross-site request cannot move the account to another inbox.
+        if (strtolower(trim((string) ($data['email'] ?? $customer->email))) !== strtolower((string) $customer->email)
+            && ! Hash::check((string) ($data['current_password'] ?? ''), $customer->password)) {
+            throw ValidationException::withMessages(['current_password' => 'Enter your current password to change your email.']);
+        }
+        $passwordChanged = ! empty($data['password']);
+        if ($passwordChanged) {
             if (! Hash::check((string) $data['current_password'], $customer->password)) {
                 abort(422, 'Current password is incorrect.');
             }
@@ -123,7 +131,8 @@ class AccountController extends Controller
             unset($data['newsletter']);
         }
         $customer->fill($data)->save();
-        if (! empty($data['password'])) {
+        // $data['password'] was unset above, so use the flag captured before that.
+        if ($passwordChanged) {
             SessionRevoker::revokeOthers('customer', $customer->id);
         }
 
@@ -162,18 +171,7 @@ class AccountController extends Controller
 
     public function stopImpersonation(Request $request): JsonResponse
     {
-        $adminId = (int) $request->session()->get('impersonator_admin_id', 0);
-        if ($adminId < 1) {
-            abort(403, 'Not impersonating.');
-        }
-        \App\Domain\Auth\Models\AdminImpersonation::query()
-            ->where('admin_id', $adminId)
-            ->where('customer_id', $request->user('customer')?->id)
-            ->whereNull('ended_at')
-            ->update(['ended_at' => now()]);
-        \Illuminate\Support\Facades\Auth::guard('customer')->logout();
-        $request->session()->forget('impersonator_admin_id');
-        $request->session()->regenerate();
+        app(\App\Domain\Auth\Services\CustomerImpersonationService::class)->stop($request);
 
         return response()->json(['ok' => true]);
     }
@@ -426,6 +424,7 @@ class AccountController extends Controller
             'invoice_orders' => $invoiceOrders,
             'last_renewal_error' => $row->last_renewal_error,
             'pay_url' => $payUrl,
+            'renewal_payment' => $this->subscriptionRenewalPayment($row),
             'available_plans' => $plans,
             'can_pause' => in_array($row->status, [
                 \App\Domain\Subscription\Models\CustomerSubscription::STATUS_ACTIVE,
@@ -443,6 +442,24 @@ class AccountController extends Controller
             'can_reactivate' => $row->canReactivate(),
             'can_change_plan' => $manageable && count($plans) > 1,
         ];
+    }
+
+    /** @var array<int, \Illuminate\Support\Collection> */
+    private array $savedMethodsByCustomer = [];
+
+    /**
+     * Which saved method renews this subscription ("Visa •••• 4242"), or "link" when each
+     * period is paid through an emailed link. Renewals use the default method for the
+     * subscription's gateway: there is no per-subscription choice.
+     *
+     * @return array<string, mixed>
+     */
+    protected function subscriptionRenewalPayment(\App\Domain\Subscription\Models\CustomerSubscription $row): array
+    {
+        $customerId = (int) $row->customer_id;
+        $this->savedMethodsByCustomer[$customerId] ??= \App\Domain\Payment\Support\SavedMethodView::methodsFor($customerId);
+
+        return \App\Domain\Payment\Support\SavedMethodView::renewalSummary($row, $this->savedMethodsByCustomer[$customerId]);
     }
 
     protected function presentSubscriptionPaymentStatus(
@@ -488,10 +505,10 @@ class AccountController extends Controller
         $perPage = max(1, min(50, (int) $request->integer('per_page', 10)));
 
         return response()->json([
-            'orders' => $request->user('customer')->orders()
+            'orders' => ShopperPayload::clean($request->user('customer')->orders()
                 ->with(['items.product', 'paymentMethod'])
                 ->latest()
-                ->paginate($perPage),
+                ->paginate($perPage)),
         ]);
     }
 
@@ -595,7 +612,7 @@ class AccountController extends Controller
             : [];
 
         return response()->json([
-            'order' => $orderPayload,
+            'order' => ShopperPayload::clean($orderPayload),
             'seller_orders' => $order->sellerOrders->map(static function ($sellerOrder) use ($fulfillment) {
                 $active = $sellerOrder->shipments
                     ->where('status', '!=', \App\Domain\Shipping\Models\Shipment::STATUS_CANCELLED)
@@ -853,9 +870,11 @@ class AccountController extends Controller
 
         if ($customer->wishlist()->where('product_id', $product->id)->exists()) {
             $customer->wishlist()->detach($product->id);
+            \App\Domain\Customer\WishlistEvents::removed((int) $customer->id, (int) $product->id);
             $on = false;
         } else {
             $customer->wishlist()->attach($product->id);
+            \App\Domain\Customer\WishlistEvents::added((int) $customer->id, (int) $product->id);
             $on = true;
         }
 

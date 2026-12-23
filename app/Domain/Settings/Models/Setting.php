@@ -2,6 +2,7 @@
 
 namespace App\Domain\Settings\Models;
 
+use App\Domain\Settings\SecretSettings;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -10,19 +11,48 @@ use Illuminate\Support\Facades\Cache;
 #[Fillable(['key', 'value'])]
 class Setting extends Model
 {
+    /** Bumped on every save so guest API response caches drop bodies built from old settings. */
+    public const VERSION_KEY = 'wento.settings.ver';
+
     /** @var array<string, mixed>|null */
     protected static ?array $requestMemo = null;
 
+    /** @var array<string, mixed> decrypted secret values for this request */
+    protected static array $revealed = [];
+
+    /**
+     * Secret keys (see SecretSettings) are stored encrypted; the cache holds the stored
+     * (encrypted) values and callers get the plain value.
+     */
     public static function getValue(string $key, mixed $default = null): mixed
     {
-        return static::allCached()[$key] ?? $default;
+        $all = static::allCached();
+        if (! isset($all[$key])) {
+            return $default;
+        }
+        if (! SecretSettings::isSecretKey($key)) {
+            return $all[$key];
+        }
+
+        return self::$revealed[$key] ??= SecretSettings::reveal($all[$key]);
     }
 
     public static function setValue(string $key, mixed $value): void
     {
-        static::query()->updateOrCreate(['key' => $key], ['value' => is_array($value) ? json_encode($value) : (string) $value]);
+        $stored = is_array($value) ? (string) json_encode($value) : (string) $value;
+        if (SecretSettings::isSecretKey($key)) {
+            $stored = SecretSettings::seal($stored);
+        }
+        static::query()->updateOrCreate(['key' => $key], ['value' => $stored]);
         self::$requestMemo = null;
+        self::$revealed = [];
         Cache::forget('wento.settings');
+        Cache::forever(self::VERSION_KEY, self::version() + 1);
+    }
+
+    public static function version(): int
+    {
+        return (int) Cache::get(self::VERSION_KEY, 0);
     }
 
     /**
@@ -37,6 +67,7 @@ class Setting extends Model
         if (self::$requestMemo !== null) {
             return self::$requestMemo;
         }
+        self::$revealed = [];
 
         try {
             $normalized = static::normalize(Cache::get('wento.settings'));

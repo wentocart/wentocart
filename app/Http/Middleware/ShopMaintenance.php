@@ -17,6 +17,17 @@ class ShopMaintenance
             return $next($request);
         }
 
+        // New files, old database: stay offline (no IP allowlist) until the admin or CLI upgrade finishes.
+        if (\App\Domain\Platform\Upgrade\PlatformMeta::upgradePending()) {
+            return app(SecurityHeaders::class)->handle($request, fn () => response()->view('storefront.maintenance', [
+                'message' => 'We are upgrading the store. Please check back in a few minutes.',
+                'header' => '',
+                'footer' => '',
+                'banner' => '',
+                'shop' => config('app.name'),
+            ], 503));
+        }
+
         $on = false;
         try {
             $on = ShopSetting::bool('advanced.maintenance', false);

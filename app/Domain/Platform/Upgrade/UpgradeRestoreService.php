@@ -30,24 +30,38 @@ final class UpgradeRestoreService
             throw new RuntimeException('Invalid backup manifest.');
         }
 
-        $dbName = (string) ($manifest['database_file'] ?? 'database.sql');
-        $coreName = (string) ($manifest['core_file'] ?? 'core.zip');
-        $dbFile = $dir.DIRECTORY_SEPARATOR.$dbName;
-        $coreFile = $dir.DIRECTORY_SEPARATOR.$coreName;
+        $dbName = (string) ($manifest['database_file'] ?? '');
+        $coreName = (string) ($manifest['core_file'] ?? '');
+        $dbFile = $dbName !== '' ? $dir.DIRECTORY_SEPARATOR.$dbName : '';
+        $coreFile = $coreName !== '' ? $dir.DIRECTORY_SEPARATOR.$coreName : '';
 
-        $progress && $progress('Restoring database…');
-        $this->restoreDatabase($dbFile);
+        if ($dbFile !== '' && is_file($dbFile)) {
+            $progress && $progress('Restoring database…');
+            $this->restoreDatabase($dbFile);
+        }
 
-        $progress && $progress('Restoring core files…');
-        if (is_file($coreFile)) {
+        if ($coreFile !== '' && is_file($coreFile)) {
+            $progress && $progress('Restoring core files…');
             $this->restoreCore($coreFile);
         }
 
         $progress && $progress('Clearing caches…');
         try {
-            Artisan::call('optimize:clear');
+            \Illuminate\Support\Facades\Cache::flush();
         } catch (Throwable) {
-            // ignore when artisan not fully available
+            // ignore cache driver failures during restore
+        }
+        foreach (['config.php', 'routes-v7.php', 'events.php', 'services.php', 'packages.php'] as $cacheFile) {
+            $path = base_path('bootstrap'.DIRECTORY_SEPARATOR.'cache'.DIRECTORY_SEPARATOR.$cacheFile);
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        }
+        $viewsDir = storage_path('framework'.DIRECTORY_SEPARATOR.'views');
+        if (is_dir($viewsDir)) {
+            foreach (File::glob($viewsDir.DIRECTORY_SEPARATOR.'*.php') as $viewFile) {
+                @unlink($viewFile);
+            }
         }
         if (function_exists('opcache_reset')) {
             @opcache_reset();
@@ -76,37 +90,26 @@ final class UpgradeRestoreService
         if (str_ends_with(strtolower($dbFile), '.sql')) {
             $sql = File::get($dbFile);
             DB::unprepared('SET FOREIGN_KEY_CHECKS=0');
-            // Split on ;\n for large dumps — keep simple for PHP dumps / mysqldump
-            foreach ($this->splitSql($sql) as $statement) {
-                $statement = trim($statement);
-                if ($statement === '' || str_starts_with($statement, '--')) {
-                    continue;
-                }
-                try {
-                    DB::unprepared($statement);
-                } catch (Throwable $e) {
-                    // continue on non-fatal; rethrow if empty restore
-                    if (! str_contains($e->getMessage(), 'already exists')) {
-                        // keep going for multi-statement noise
+            $failed = [];
+            try {
+                foreach (SqlStatementSplitter::split($sql) as $statement) {
+                    try {
+                        DB::unprepared($statement);
+                    } catch (Throwable $e) {
+                        $failed[] = $e->getMessage();
                     }
                 }
+            } finally {
+                DB::unprepared('SET FOREIGN_KEY_CHECKS=1');
             }
-            DB::unprepared('SET FOREIGN_KEY_CHECKS=1');
-
+            // A restore that silently skipped statements leaves a shop half old, half new. Say so.
+            if ($failed !== []) {
+                throw new RuntimeException(count($failed).' statement(s) of the database backup failed to restore. First error: '.mb_substr($failed[0], 0, 300));
+            }
             return;
         }
 
         throw new RuntimeException('Unsupported database backup format.');
-    }
-
-    /**
-     * @return list<string>
-     */
-    protected function splitSql(string $sql): array
-    {
-        $parts = preg_split('/;\s*\n/', $sql) ?: [];
-
-        return array_values(array_filter(array_map('trim', $parts)));
     }
 
     protected function restoreCore(string $coreFile): void

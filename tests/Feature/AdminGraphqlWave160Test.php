@@ -22,7 +22,7 @@ class AdminGraphqlWave160Test extends TestCase
                     name: "Wave160 Custom"
                     neverExpires: true
                     permissionMode: "custom"
-                    permissions: ["settings.manage"]
+                    permissions: ["settings.advanced"]
                   ) {
                     id
                     plain_token
@@ -35,7 +35,7 @@ class AdminGraphqlWave160Test extends TestCase
         $create->assertOk();
         $this->assertArrayNotHasKey('errors', $create->json() ?? [], json_encode($create->json()));
         $this->assertSame('custom', (string) $create->json('data.createIntegrationToken.permissionMode'));
-        $this->assertContains('settings.manage', $create->json('data.createIntegrationToken.permissions') ?? []);
+        $this->assertContains('settings.advanced', $create->json('data.createIntegrationToken.permissions') ?? []);
         $plain = (string) $create->json('data.createIntegrationToken.plain_token');
 
         $ok = $this->withToken($plain)->postJson('/api/v1/console/graphql', [
@@ -47,8 +47,8 @@ class AdminGraphqlWave160Test extends TestCase
         $denied = $this->withToken($plain)->postJson('/api/v1/console/graphql', [
             'query' => '{ adminCustomers(limit: 1) { id email } }',
         ]);
-        $denied->assertOk();
-        $message = strtolower((string) ($denied->json('errors.0.message') ?? ''));
-        $this->assertStringContainsString('forbidden', $message);
+        // Root-field permission guard: a scoped token is refused before any resolver runs.
+        $denied->assertForbidden();
+        $this->assertSame('FORBIDDEN', $denied->json('errors.0.extensions.code'));
     }
 }

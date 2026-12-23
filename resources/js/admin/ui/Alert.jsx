@@ -101,21 +101,41 @@ export function Flash({ flash: flashProp, variant, className }) {
     const page = usePage();
     const flash = resolveFlash(flashProp, page);
     const hasMessage = Boolean(flash.success || flash.error || flash.warning || flash.info);
+    // Growl only when a list-level action marked the flash with toast=true.
+    // Form create/edit/save use plain session flash → inline banner (legacy UI).
+    const useGrowl = variant === 'growl' || (variant !== 'inline' && flash.toast);
+    const banner = useRef(null);
+
+    // An action clicked far down the page (preserveScroll) answers with this banner at the top:
+    // bring it into view, or the click looks like it did nothing. Runs once per visit (page.props).
+    useEffect(() => {
+        const el = banner.current;
+        if (useGrowl || !hasMessage || !el || typeof window === 'undefined') {
+            return;
+        }
+        // The admin scrolls <main scroll-region>, not the window, and Inertia puts that region's
+        // scroll back after the visit (preserveScroll). Wait until it has, then go to the top.
+        const timer = window.setTimeout(() => {
+            const region = el.closest('[scroll-region]');
+            const scroller = region || document.scrollingElement || document.documentElement;
+            if (scroller.scrollTop > 0) {
+                scroller.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }, 120);
+
+        return () => window.clearTimeout(timer);
+    }, [page.props, useGrowl, hasMessage]);
 
     if (!hasMessage && !flash.toast) {
         return null;
     }
-
-    // Growl only when a list-level action marked the flash with toast=true.
-    // Form create/edit/save use plain session flash → inline banner (legacy UI).
-    const useGrowl = variant === 'growl' || (variant !== 'inline' && flash.toast);
 
     if (useGrowl) {
         return <FlashGrowl flash={flash} />;
     }
 
     return (
-        <div className={className}>
+        <div ref={banner} className={className}>
             {flash.success ? <Alert type="ok">{flash.success}</Alert> : null}
             {flash.error ? <Alert type="error">{flash.error}</Alert> : null}
             {flash.warning ? <Alert type="warning">{flash.warning}</Alert> : null}

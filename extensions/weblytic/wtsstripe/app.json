@@ -1,0 +1,36 @@
+{
+  "vendor": "weblytic",
+  "name": "wtsstripe",
+  "display_name": "Stripe All-in-One",
+  "version": "1.1.0",
+  "author": "Weblytic Labs",
+  "type": "certified",
+  "category": "payment",
+  "description": "Stripe payments with hosted checkout, Payment Element, or Card Element. Apple Pay, Google Pay and Link, saved cards, subscription renewals, authorize and capture later, full and partial refunds, dispute alerts, and one-click webhook setup.",
+  "capabilities": [
+    "payment.driver",
+    "http.outbound",
+    "admin.pages",
+    "admin.assets","admin.assets.global",
+    "storefront.pages",
+    "storefront.slot",
+    "view.slot",
+    "settings",
+    "orders.read",
+    "checkout.payment.ui",
+    "security.csp",
+    "hook.listen"
+  ],
+  "hooks": [
+    "action.order.cancel.after"
+  ],
+  "csp": {
+    "script-src": ["https://js.stripe.com"],
+    "frame-src": ["https://js.stripe.com", "https://hooks.stripe.com"],
+    "child-src": ["https://js.stripe.com", "https://hooks.stripe.com"],
+    "connect-src": ["https://api.stripe.com", "https://js.stripe.com", "https://hooks.stripe.com"]
+  },
+  "outbound_hosts": ["api.stripe.com", "js.stripe.com"],
+  "min_app_version": "1.0.0",
+  "preview": "preview.svg"
+}

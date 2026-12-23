@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import Icon from '../../ui/Icon';
 import { Button, ColorField, Field, Input, LocalizedField, Select, Textarea, Toggle, Thumb, ui, t, cx } from '../../ui';
+import { withLeadingRequiredMark } from '../../ui/Field';
 import { resolveFieldCopy } from './moduleLabel';
 
 function isUploadField(field) {
@@ -35,7 +36,7 @@ function ExtensionUploadField({ field: rawField, value, onChange, error }) {
         : t('admin.apps.upload_file_hint', 'PDF, Office, CSV, TXT, ZIP or images. Drag a file here or click to choose.'));
 
     return (
-        <Field label={field.label} hint={hint} error={error} required={field.required}>
+        <Field label={field.label} hint={hint} error={error} required={field.required} inline={!!field.inline} alignTop>
             <input
                 ref={inputRef}
                 type="file"
@@ -124,6 +125,11 @@ function matchesWhen(when, values) {
     if (!when) {
         return true;
     }
+    if (when.field === undefined && typeof when === 'object' && !Array.isArray(when)) {
+        return Object.entries(when).every(([key, expected]) => (
+            Array.isArray(expected) ? expected.includes(values?.[key]) : values?.[key] === expected
+        ));
+    }
     const current = values?.[when.field];
     if (when.equals !== undefined) {
         return current === when.equals;
@@ -210,6 +216,13 @@ function AutofillSafeInput({ field, readOnlyGuard = false, ...props }) {
             {...props}
             {...secretFieldInputProps(field)}
             readOnly={locked || props.readOnly}
+            // Unlock on the first press too: unlocking only on focus left the first click unable to type.
+            onPointerDown={(event) => {
+                if (locked) {
+                    setLocked(false);
+                }
+                props.onPointerDown?.(event);
+            }}
             onFocus={(event) => {
                 if (locked) {
                     setLocked(false);
@@ -236,6 +249,9 @@ function PasswordFieldControl({ field, value, onChange, placeholder, error, clas
                     value={value ?? ''}
                     placeholder={placeholder || (field.required ? 'Enter key' : 'Optional')}
                     readOnly={locked}
+                    onPointerDown={() => {
+                        if (locked) setLocked(false);
+                    }}
                     onFocus={() => {
                         if (locked) setLocked(false);
                     }}
@@ -312,7 +328,7 @@ function CopyReadonlyControl({ value }) {
                     readOnly
                     value={text}
                     className={ui.configCopyInput}
-                    aria-label="Read-only value"
+                    aria-label={t('admin.apps.read_only_value', 'Read-only value')}
                 />
                 <button
                     type="button"
@@ -369,7 +385,7 @@ export function ExtensionField({ field: rawField, value, masked, onChange, value
                 <div className={ui.configRow}>
                     <div className={ui.configLabelCol}>
                         <div className={ui.configLabelAlign}>
-                            <span className={ui.configLabel}>{field.label}</span>
+                            <span className={ui.configLabel}>{withLeadingRequiredMark(field.label, field.required)}</span>
                         </div>
                     </div>
                     <div className={ui.configFieldCol}>
@@ -407,23 +423,44 @@ export function ExtensionField({ field: rawField, value, masked, onChange, value
 
     if (field.type === 'color') {
         return (
-            <Field label={field.label} hint={field.hint} error={error} required={field.required}>
-                <ColorField value={resolvedValue} onChange={onChange} />
-                {link}
+            <Field label={field.label} hint={field.hint} error={error} required={field.required} inline={!!field.inline}>
+                {field.inline ? wrapControlWithLink(
+                    <div className={ui.configInputWide}>
+                        <ColorField value={resolvedValue} onChange={onChange} />
+                    </div>,
+                    link,
+                ) : (
+                    <>
+                        <ColorField value={resolvedValue} onChange={onChange} />
+                        {link}
+                    </>
+                )}
             </Field>
         );
     }
 
     if (field.type === 'date') {
         return (
-            <Field label={field.label} hint={field.hint} error={error} required={field.required}>
-                <Input
-                    wide
-                    type="date"
-                    value={resolvedValue || ''}
-                    onChange={(e) => onChange(e.target.value)}
-                />
-                {link}
+            <Field label={field.label} hint={field.hint} error={error} required={field.required} inline={!!field.inline}>
+                {field.inline ? wrapControlWithLink(
+                    <Input
+                        className={ui.configInput}
+                        type="date"
+                        value={resolvedValue || ''}
+                        onChange={(e) => onChange(e.target.value)}
+                    />,
+                    link,
+                ) : (
+                    <>
+                        <Input
+                            wide
+                            type="date"
+                            value={resolvedValue || ''}
+                            onChange={(e) => onChange(e.target.value)}
+                        />
+                        {link}
+                    </>
+                )}
             </Field>
         );
     }

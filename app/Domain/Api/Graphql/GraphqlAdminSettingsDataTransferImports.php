@@ -30,6 +30,25 @@ final class GraphqlAdminSettingsDataTransferImports
     }
 
     /**
+     * Security: each import type writes a different kind of record, so it also needs the
+     * permission for that record: a customers import can overwrite existing customers,
+     * a tax_rates import changes every price's tax.
+     */
+    public static function assertCodePermission(Admin $admin, string $code): void
+    {
+        $permission = match ($code) {
+            'products' => 'catalog.products',
+            'categories' => 'catalog.categories',
+            'customers' => 'customers.customers',
+            'tax_rates' => 'taxes.manage',
+            default => null,
+        };
+        if ($permission === null || ! $admin->hasPermission($permission)) {
+            throw new UserError('Forbidden: importing '.$code.' needs the '.($permission ?? 'super admin').' permission.');
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @return array{data: list<array<string, mixed>>, meta: array<string, mixed>}
      */
@@ -185,7 +204,7 @@ final class GraphqlAdminSettingsDataTransferImports
      */
     public static function create(array $args): array
     {
-        self::assertManage();
+        $admin = self::assertManage();
         $code = strtolower(trim((string) ($args['code'] ?? $args['type'] ?? '')));
         $action = strtolower(trim((string) ($args['action'] ?? 'append')));
         $csv = (string) ($args['csvContent'] ?? $args['csv_content'] ?? '');
@@ -199,6 +218,7 @@ final class GraphqlAdminSettingsDataTransferImports
         if (! in_array($code, $allowed, true)) {
             throw new UserError('code must be one of: '.implode(', ', $allowed).'.');
         }
+        self::assertCodePermission($admin, $code);
         $row = DataTransferImport::query()->create([
             'code' => $code,
             'action' => $action,
@@ -221,12 +241,13 @@ final class GraphqlAdminSettingsDataTransferImports
      */
     public static function validate(array $args): array
     {
-        self::assertManage();
+        $admin = self::assertManage();
         $id = (int) ($args['importId'] ?? $args['id'] ?? 0);
         $row = DataTransferImport::query()->find($id);
         if (! $row) {
             throw new UserError('Import not found.');
         }
+        self::assertCodePermission($admin, (string) $row->code);
         if (in_array($row->state, ['cancelled', 'completed'], true)) {
             throw new UserError('Cannot validate a '.$row->state.' import.');
         }
@@ -286,11 +307,12 @@ final class GraphqlAdminSettingsDataTransferImports
      */
     public static function advance(array $args, string $nextState): array
     {
-        self::assertManage();
+        $admin = self::assertManage();
         $row = DataTransferImport::query()->find((int) ($args['id'] ?? 0));
         if (! $row) {
             throw new UserError('Import not found.');
         }
+        self::assertCodePermission($admin, (string) $row->code);
         $required = match ($nextState) {
             'processing' => 'validated',
             'linked' => 'processing',

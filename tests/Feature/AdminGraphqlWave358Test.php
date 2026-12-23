@@ -8,13 +8,27 @@ use App\Domain\Marketplace\MarketplaceSubscriptionPlanSchema;
 use App\Domain\Marketplace\Models\MarketplaceSellerSubscription;
 use App\Domain\Marketplace\Models\MarketplaceSubscriptionPlan;
 use App\Domain\Marketplace\Models\Seller;
+use App\Domain\Settings\ShopSetting;
 use App\Models\Admin;
 
 class AdminGraphqlWave358Test extends MarketplaceTestCase
 {
-    public function test_stripe_and_razorpay_plan_checkout_confirm(): void
+    /** Security: sandbox mode (APP_ENV not production) must not reopen self-activation either. */
+    public function test_stripe_plan_confirm_stays_pending_even_in_sandbox(): void
+    {
+        $this->runStripePlanConfirm(sandboxPay: true);
+    }
+
+    /** Security: the buyer-held token alone must never activate a paid plan. */
+    public function test_stripe_plan_confirm_without_verified_payment_stays_pending(): void
+    {
+        $this->runStripePlanConfirm(sandboxPay: false);
+    }
+
+    private function runStripePlanConfirm(bool $sandboxPay): void
     {
         $this->seed();
+        ShopSetting::put('payments.sandbox_pay', $sandboxPay);
         MarketplaceSubscriptionPlanSchema::ensure();
         $admin = Admin::query()->firstOrFail();
         $suffix = strtolower(substr(uniqid(), -6));
@@ -81,10 +95,15 @@ class AdminGraphqlWave358Test extends MarketplaceTestCase
         $token = (string) ($buy->json('data.paymentToken') ?? '');
         $this->assertStringStartsWith('ST-', $token);
 
-        $confirm = $this->postJson('/api/v1/account/seller/plans/stripe/confirm', ['token' => $token]);
-        $confirm->assertOk();
+        foreach (['stripe', 'razorpay', 'payu'] as $gateway) {
+            $this->postJson('/api/v1/account/seller/plans/'.$gateway.'/confirm', ['token' => $token])
+                ->assertStatus($gateway === 'stripe' ? 402 : 404);
+        }
+        $this->postJson('/api/v1/account/seller/plans/stripe/confirm', ['token' => $token])
+            ->assertStatus(402)
+            ->assertJsonPath('error', 'payment_unverified');
         $this->assertSame(
-            MarketplaceSellerSubscription::STATUS_ACTIVE,
+            MarketplaceSellerSubscription::STATUS_PENDING,
             MarketplaceSellerSubscription::query()->find((int) $buy->json('data.id'))?->status
         );
     }

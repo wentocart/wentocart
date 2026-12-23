@@ -4,7 +4,8 @@
         <input type="text" name="query" required toolparamdescription="Product name, SKU, slug, or catalog path">
         <button type="submit" tabindex="-1">view_product</button>
     </form>
-    <form action="{{ url('/webmcp/wishlist/add') }}" method="GET" toolname="add_to_wishlist" tooldescription="Add a product to the signed-in customer's wishlist and open the wishlist. Guests are sent to sign in.">
+    <form action="{{ url('/webmcp/wishlist/add') }}" method="POST" toolname="add_to_wishlist" tooldescription="Add a product to the signed-in customer's wishlist and open the wishlist. Guests are sent to sign in.">
+        @csrf
         <input type="text" name="query" required toolparamdescription="Product name, SKU, slug, or catalog path">
         <button type="submit" tabindex="-1">add_to_wishlist</button>
     </form>

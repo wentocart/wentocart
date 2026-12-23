@@ -44,8 +44,8 @@ class AdminMultivendorTest extends MarketplaceTestCase
         $this->postJson('/api/v1/auth/register', [
             'name' => 'Ada Seller',
             'email' => 'ada@example.com',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
+            'password' => 'Password123',
+            'password_confirmation' => 'Password123',
         ])->assertOk();
 
         $this->postJson('/api/v1/account/seller/apply', $this->applyPayload())->assertCreated();
@@ -163,6 +163,11 @@ class AdminMultivendorTest extends MarketplaceTestCase
         $this->post('/admin/multivendor/brands', [
             'seller_id' => $seller->id,
             'name' => 'Ada Goods',
+            'address' => '12 Market Street',
+            'city' => 'Austin',
+            'state' => 'TX',
+            'postcode' => '78701',
+            'country' => 'US',
             'is_enabled' => true,
         ])->assertRedirect('/admin/multivendor/brands');
         $brand = SellerBrand::query()->firstOrFail();
@@ -186,7 +191,7 @@ class AdminMultivendorTest extends MarketplaceTestCase
             'stock_qty' => 4,
             'category_id' => $category->category_id,
             'is_enabled' => true,
-        ])->assertRedirect('/admin/multivendor/products');
+        ])->assertRedirect('/admin/multivendor/products/'.SellerProduct::query()->value('id').'/edit');
         $this->assertDatabaseHas('seller_products', [
             'seller_id' => $seller->id,
             'name' => 'Clay mug',

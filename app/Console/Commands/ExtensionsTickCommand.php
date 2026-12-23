@@ -22,6 +22,7 @@ class ExtensionsTickCommand extends Command
                 app(PluginKernel::class)->boot();
             }
             $ran = ModuleBuses::runScheduleTicks();
+            \App\Support\Hooks\HookManager::fire('action.schedule.tick', ['at' => now()->toIso8601String()]);
             $this->info("Extension schedule tick finished ({$ran} callback(s)).");
         } catch (Throwable $e) {
             $this->error('Extension schedule tick failed: '.$e->getMessage());

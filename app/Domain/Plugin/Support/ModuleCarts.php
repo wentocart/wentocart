@@ -2,7 +2,10 @@
 
 namespace App\Domain\Plugin\Support;
 
+use App\Domain\Catalog\Models\Product;
 use App\Domain\Checkout\Models\Cart;
+use App\Domain\Checkout\Models\CartItem;
+use App\Domain\Checkout\Services\CartService;
 use App\Domain\Plugin\Capabilities;
 use App\Domain\Plugin\PluginManifest;
 use Illuminate\Support\Str;
@@ -102,6 +105,57 @@ class ModuleCarts
     }
 
     /**
+     * Add a product line to an existing cart (auto-gift, quick-order, sample flows).
+     *
+     * @return array{id: int, product_id: int, qty: int, unit_price: float}
+     */
+    public function addItem(int $cartId, int $productId, float $qty = 1, ?int $combinationId = null): array
+    {
+        $this->assertCanWrite();
+        $cart = Cart::query()->find($cartId);
+        $product = Product::query()->find($productId);
+        if (! $cart || ! $product) {
+            throw ValidationException::withMessages(['cart_id' => 'Cart or product was not found.']);
+        }
+        $item = app(CartService::class)->add($cart, $product, max(1, $qty), combinationId: $combinationId);
+
+        return [
+            'id' => (int) $item->id,
+            'product_id' => (int) $item->product_id,
+            'qty' => (int) $item->qty,
+            'unit_price' => round((float) $item->unit_price, 2),
+        ];
+    }
+
+    /**
+     * Remove a specific item line from a cart.
+     */
+    public function removeItem(int $cartId, int $itemId): void
+    {
+        $this->assertCanWrite();
+        $item = CartItem::query()->where('cart_id', $cartId)->whereKey($itemId)->first();
+        if ($item) {
+            \App\Domain\Checkout\CartEvents::deleteItem($item);
+        }
+    }
+
+    public function updateItemQuantity(int $cartId, int $itemId, float $quantity): void
+    {
+        $this->assertCanWrite();
+        $cart = Cart::query()->findOrFail($cartId);
+        app(CartService::class)->updateQty($cart, $itemId, $quantity);
+    }
+
+    /**
+     * Empty all items from a cart.
+     */
+    public function clear(int $cartId): void
+    {
+        $this->assertCanWrite();
+        \App\Domain\Checkout\CartEvents::deleteItems((int) $cartId, CartItem::query()->where('cart_id', $cartId));
+    }
+
+    /**
      * @return array<string, string>
      */
     public function meta(int $cartId): array
@@ -130,6 +184,7 @@ class ModuleCarts
     protected function serialize(Cart $cart): array
     {
         $items = $cart->items->map(static fn ($item) => [
+            'id' => (int) $item->id,
             'product_id' => (int) $item->product_id,
             'qty' => (int) $item->qty,
             'unit_price' => round((float) $item->unit_price, 2),

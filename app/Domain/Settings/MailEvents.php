@@ -4,6 +4,8 @@ namespace App\Domain\Settings;
 
 use App\Domain\Settings\Models\EmailEventSetting;
 use App\Domain\Settings\Models\EmailTemplate;
+use App\Domain\Store\Models\Store;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Shop email events the admin can switch on or off.
@@ -14,6 +16,8 @@ final class MailEvents
     public const CUSTOMER_CREATED = 'customer.created';
 
     public const CUSTOMER_FORGOT_PASSWORD = 'customer.forgot_password';
+
+    public const CUSTOMER_VERIFY_EMAIL = 'customer.verify_email';
 
     public const ADMIN_FORGOT_PASSWORD = 'admin.forgot_password';
 
@@ -28,6 +32,8 @@ final class MailEvents
     public const GIFT_CARD_ISSUED = 'gift_card.issued';
 
     public const STOCK_LOW = 'stock.low';
+
+    public const STORE_HEALTH_ALERT = 'store_health.alert';
 
     public const PRODUCT_REVIEW_SUBMITTED = 'product.review_submitted';
 
@@ -113,6 +119,21 @@ final class MailEvents
                         'hint' => 'Required. The customer cannot reset a password without this email.',
                         'required' => true,
                         'template' => 'forgot_password',
+                    ],
+                ],
+            ],
+            [
+                'code' => self::CUSTOMER_VERIFY_EMAIL,
+                'name' => 'Verify email',
+                'hint' => 'Link a new customer opens to confirm their email address.',
+                'group' => 'customers',
+                'recipients' => [
+                    [
+                        'key' => 'customer',
+                        'label' => 'Verification email to customer',
+                        'hint' => 'Required. When email verification is required, customers cannot sign in without this email.',
+                        'required' => true,
+                        'template' => 'verify_email',
                     ],
                 ],
             ],
@@ -232,6 +253,21 @@ final class MailEvents
                         'hint' => 'Sent to the store email in Settings. Turned off per product with Notify when low stock.',
                         'required' => false,
                         'template' => 'stock_low',
+                    ],
+                ],
+            ],
+            [
+                'code' => self::STORE_HEALTH_ALERT,
+                'name' => 'Store health alert',
+                'hint' => 'Fired after a Store health scan when the score drops by 5 points or more, or a new critical issue appears. Turned on or off in Store health → Settings.',
+                'group' => 'store',
+                'recipients' => [
+                    [
+                        'key' => 'admin',
+                        'label' => 'Store health alert to admin',
+                        'hint' => 'Sent to the store email in Settings.',
+                        'required' => false,
+                        'template' => 'store_health_alert',
                     ],
                 ],
             ],
@@ -580,20 +616,20 @@ final class MailEvents
     public static function ensure(?int $storeId = null): void
     {
         // Check each table — templates can gain store_id before events (or vice versa) mid-migrate.
-        $eventsHaveStore = \Illuminate\Support\Facades\Schema::hasTable('email_event_settings')
-            && \Illuminate\Support\Facades\Schema::hasColumn('email_event_settings', 'store_id');
-        $templatesHaveStore = \Illuminate\Support\Facades\Schema::hasTable('email_templates')
-            && \Illuminate\Support\Facades\Schema::hasColumn('email_templates', 'store_id');
+        $eventsHaveStore = Schema::hasTable('email_event_settings')
+            && Schema::hasColumn('email_event_settings', 'store_id');
+        $templatesHaveStore = Schema::hasTable('email_templates')
+            && Schema::hasColumn('email_templates', 'store_id');
 
         if (($eventsHaveStore || $templatesHaveStore) && $storeId === null) {
             try {
-                $storeId = \App\Domain\Store\Models\Store::query()->where('is_default', true)->value('id');
+                $storeId = Store::query()->where('is_default', true)->value('id');
             } catch (\Throwable) {
                 $storeId = null;
             }
         }
 
-        if (\Illuminate\Support\Facades\Schema::hasTable('email_event_settings')) {
+        if (Schema::hasTable('email_event_settings')) {
             foreach (self::catalog() as $event) {
                 foreach ($event['recipients'] as $row) {
                     $keys = ['event_code' => $event['code'], 'recipient' => $row['key']];
@@ -607,7 +643,7 @@ final class MailEvents
             }
         }
 
-        if (! \Illuminate\Support\Facades\Schema::hasTable('email_templates')) {
+        if (! Schema::hasTable('email_templates')) {
             return;
         }
 
@@ -690,6 +726,18 @@ final class MailEvents
                     '<p style="margin:0 0 16px;">Hi {{customer_name}},</p><p style="margin:0 0 16px;">Use the button below to choose a new password. If you did not ask for this, you can ignore the email.</p>',
                     'Reset password',
                     '{{reset_url}}',
+                ),
+            ],
+            'verify_email' => [
+                'name' => 'Email verification',
+                'event_code' => self::CUSTOMER_VERIFY_EMAIL,
+                'recipient' => 'customer',
+                'subject' => 'Confirm your email for {{shop_name}}',
+                'body' => DefaultMailHtml::make(
+                    'Confirm your email',
+                    '<p style="margin:0 0 16px;">Hi {{customer_name}},</p><p style="margin:0 0 16px;">Please confirm this is your email address. The link works for {{verify_hours}} hours. If you did not create an account, you can ignore this email.</p>',
+                    'Confirm email',
+                    '{{verify_url}}',
                 ),
             ],
             'admin_forgot_password' => [
@@ -793,6 +841,18 @@ final class MailEvents
                     'Low stock',
                     '<p style="margin:0 0 16px;"><strong>{{product_name}}</strong> ({{sku}}) is down to <strong>{{qty}}</strong>. The alert level is {{threshold}}.</p>',
                     'Open product',
+                    '{{admin_url}}',
+                ),
+            ],
+            'store_health_alert' => [
+                'name' => 'Store health alert',
+                'event_code' => self::STORE_HEALTH_ALERT,
+                'recipient' => 'admin',
+                'subject' => 'Store health: {{headline}}',
+                'body' => DefaultMailHtml::make(
+                    'Store health alert',
+                    '<p style="margin:0 0 16px;">Store health score: <strong>{{score}}/100</strong> (was {{previous_score}}).</p><p style="margin:0 0 16px;">{{summary}}</p>',
+                    'Open Store health',
                     '{{admin_url}}',
                 ),
             ],

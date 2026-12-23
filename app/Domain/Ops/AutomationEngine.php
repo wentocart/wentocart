@@ -6,6 +6,7 @@ use App\Domain\Ops\Models\Automation;
 use App\Domain\Ops\Models\AutomationRun;
 use App\Domain\Ops\Models\CommerceEvent;
 use App\Domain\Ops\Models\Operation;
+use App\Models\Admin;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -62,9 +63,11 @@ final class AutomationEngine
         }
 
         try {
+            $author = $rule->author_admin_id ? Admin::query()->find($rule->author_admin_id) : null;
             $operation = app(Operator::class)->execute($rule->ability, is_array($rule->action_input) ? $rule->action_input : [], [
                 'source' => 'automation',
                 'reason' => 'Automation: '.$rule->name,
+                'author' => $author,
             ]);
             AutomationRun::query()->create([
                 'automation_id' => $rule->id,

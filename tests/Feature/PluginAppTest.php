@@ -155,7 +155,7 @@ class PluginAppTest extends TestCase
         $this->assertSame('acme/tables-signed', $manifest->id());
     }
 
-    public function test_safe_zip_installs_disabled_until_enable(): void
+    public function test_safe_zip_installs_enabled_and_can_be_toggled(): void
     {
         $this->seed();
         $this->actingAs(Admin::query()->first(), 'admin');
@@ -174,13 +174,32 @@ class PluginAppTest extends TestCase
         $this->post('/admin/apps', ['zip' => new UploadedFile($path, 'hello-banner.zip', 'application/zip', null, true)])
             ->assertRedirect();
 
+        // Since 1.1.0 a fresh upload installs enabled (receiveUpload: "not installed → install (enabled)").
+        $this->assertDatabaseHas('plugins', [
+            'vendor' => 'acme',
+            'name' => 'hello-banner',
+            'is_enabled' => 1,
+        ]);
+
+        $this->post('/admin/apps/acme/hello-banner/enable', ['enabled' => false])->assertRedirect();
         $this->assertDatabaseHas('plugins', [
             'vendor' => 'acme',
             'name' => 'hello-banner',
             'is_enabled' => 0,
         ]);
 
+        HookManager::flush();
+        PluginKernel::reset();
+        app(PluginKernel::class)->boot();
+        $payload = HookManager::fire('storefront.header.notice', ['notice' => '']);
+        $this->assertSame('', $payload['notice']);
+
         $this->post('/admin/apps/acme/hello-banner/enable', ['enabled' => true])->assertRedirect();
+        $this->assertDatabaseHas('plugins', [
+            'vendor' => 'acme',
+            'name' => 'hello-banner',
+            'is_enabled' => 1,
+        ]);
 
         HookManager::flush();
         PluginKernel::reset();

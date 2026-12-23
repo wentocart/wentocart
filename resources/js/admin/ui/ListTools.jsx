@@ -5,6 +5,7 @@ import Button from './Button';
 import Icon from './Icon';
 import { ui, cx } from './classes';
 import { t } from './i18n';
+import { confirmDialog } from './ConfirmDialog';
 
 /** Shared list selection for checkboxes + bulk actions. */
 export function useListSelection(rows = [], { idKey = 'id', canSelect } = {}) {
@@ -168,8 +169,8 @@ export function BulkDelete({
             type="button"
             variant="danger"
             icon="trash"
-            onClick={() => {
-                if (!window.confirm(confirmMessage)) {
+            onClick={async () => {
+                if (!await confirmDialog(confirmMessage)) {
                     return;
                 }
                 if (onDelete) {
@@ -414,9 +415,9 @@ export function RowActions({
                         type="button"
                         role="menuitem"
                         className={ui.rowActionsItemDanger}
-                        onClick={() => {
+                        onClick={async () => {
                             close();
-                            if (window.confirm(confirmMessage)) {
+                            if (await confirmDialog(confirmMessage)) {
                                 onDelete();
                             }
                         }}

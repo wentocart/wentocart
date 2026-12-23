@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\CurrencyController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerGroupController;
 use App\Http\Controllers\Admin\CustomerSettingsController;
+use App\Http\Controllers\Admin\CustomerSubscriptionController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\DiscountRuleController;
 use App\Http\Controllers\Admin\DocumentController;
@@ -36,14 +37,19 @@ use App\Http\Controllers\Admin\DocumentTemplateController;
 use App\Http\Controllers\Admin\EditorUploadController;
 use App\Http\Controllers\Admin\EmailTemplateController;
 use App\Http\Controllers\Admin\EmployeeController;
-use App\Http\Controllers\Admin\FeatureController;
 use App\Http\Controllers\Admin\EuWithdrawalRequestController;
+use App\Http\Controllers\Admin\ExtensionMarketplaceBrowseController;
+use App\Http\Controllers\Admin\FeatureController;
+use App\Http\Controllers\Admin\FeatureValueController;
+use App\Http\Controllers\Admin\FinishUpgradeController;
 use App\Http\Controllers\Admin\GdprRequestController;
 use App\Http\Controllers\Admin\GdprSettingsController;
-use App\Http\Controllers\Admin\FeatureValueController;
+use App\Http\Controllers\Admin\GiftCardController;
 use App\Http\Controllers\Admin\HealthController;
+use App\Http\Controllers\Admin\HealthNotFoundController;
 use App\Http\Controllers\Admin\ImageSettingsController;
 use App\Http\Controllers\Admin\ImportStudioController;
+use App\Http\Controllers\Admin\IntegrationsController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\LanguageController;
 use App\Http\Controllers\Admin\LocalizationController;
@@ -71,44 +77,57 @@ use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\OrderSettingsController;
 use App\Http\Controllers\Admin\OrderStageController;
 use App\Http\Controllers\Admin\PaymentMethodController;
-use App\Http\Controllers\Admin\PlatformUpgradeController;
 use App\Http\Controllers\Admin\PerformanceSettingsController;
+use App\Http\Controllers\Admin\PlatformUpgradeController;
+use App\Http\Controllers\Admin\PosRegisterController;
 use App\Http\Controllers\Admin\ProductController;
+use App\Http\Controllers\Admin\ProductMassEditController;
 use App\Http\Controllers\Admin\ProductQuestionController;
 use App\Http\Controllers\Admin\ProductSettingsController;
-use App\Http\Controllers\Admin\StockAlertController;
 use App\Http\Controllers\Admin\ProfileController;
 use App\Http\Controllers\Admin\PurchaseOrderController;
-use App\Http\Controllers\Admin\GiftCardController;
 use App\Http\Controllers\Admin\ReviewController;
 use App\Http\Controllers\Admin\SeoSettingsController;
-use App\Http\Controllers\Admin\CustomerSubscriptionController;
 use App\Http\Controllers\Admin\ShippingMethodController;
 use App\Http\Controllers\Admin\ShopController;
 use App\Http\Controllers\Admin\ShopGroupController;
+use App\Http\Controllers\Admin\StockAlertController;
 use App\Http\Controllers\Admin\StoreSettingsController;
 use App\Http\Controllers\Admin\SubscriptionPlanController;
-use App\Http\Controllers\Admin\SupportController;
 use App\Http\Controllers\Admin\SupplierController;
+use App\Http\Controllers\Admin\SupportController;
 use App\Http\Controllers\Admin\TaxController;
 use App\Http\Controllers\Admin\TeamController;
 use App\Http\Controllers\Admin\ThemeController;
 use App\Http\Controllers\Admin\UiKitController;
 use App\Http\Controllers\Admin\UiTranslationController;
 use App\Http\Controllers\Admin\UrlSettingsController;
+use App\Http\Controllers\Admin\VisualBuilderController;
 use App\Http\Controllers\Admin\WarehouseController;
+use App\Http\Controllers\Api\ApiLandingController;
 use App\Http\Controllers\AttachmentDownloadController;
 use App\Http\Controllers\CatalogMediaController;
 use App\Http\Controllers\Installer\InstalledController;
+use App\Http\Controllers\IntegrationTokenRevokeController;
 use App\Http\Controllers\PluginAssetController;
+use App\Http\Controllers\Storefront\ApplePayDomainController;
 use App\Http\Controllers\Storefront\CloneHomeController;
+use App\Http\Controllers\Storefront\EmailVerificationController;
 use App\Http\Controllers\Storefront\HostedPayController;
+use App\Http\Controllers\Storefront\ImpersonationHandoffController;
+use App\Http\Controllers\Storefront\ModuleFrontController;
+use App\Http\Controllers\Storefront\NewsletterUnsubscribeController;
 use App\Http\Controllers\Storefront\SeoController;
 use App\Http\Controllers\Storefront\SocialAuthController;
 use App\Http\Controllers\Storefront\StorefrontController;
 use App\Http\Controllers\Storefront\WebMcpController;
 use App\Http\Controllers\ThemeAssetController;
+use App\Http\Middleware\BootPlugins;
+use App\Http\Middleware\CaptureProfiler;
 use App\Http\Middleware\EnsureAdminMfa;
+use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\MarkAdminListToast;
+use App\Http\Middleware\ShopMaintenance;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/media/{path}', [CatalogMediaController::class, 'show'])->where('path', '.*')->name('media.show');
@@ -116,6 +135,9 @@ Route::redirect('/install', '/setup/index.php', 302)->name('install.show');
 Route::get('/installed', InstalledController::class)->name('installed');
 
 Route::prefix('admin')->name('admin.')->group(function () {
+    // New files on an old database: finish the upgrade (no admin session; checks super admin credentials itself).
+    Route::get('finish-upgrade', [FinishUpgradeController::class, 'show'])->name('finish-upgrade');
+    Route::post('finish-upgrade', [FinishUpgradeController::class, 'run'])->middleware('throttle:6,1,admin-finish-upgrade')->name('finish-upgrade.run');
     Route::get('login', [AdminAuthController::class, 'create'])->name('login');
     Route::post('login', [AdminAuthController::class, 'store'])->middleware('throttle:5,1,admin-login')->name('login.store');
     Route::get('forgot-password', [AdminAuthController::class, 'forgotCreate'])->name('password.request');
@@ -139,6 +161,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('account/edit', [AccountController::class, 'edit'])->name('account.edit');
         Route::put('account', [AccountController::class, 'update'])->name('account.update');
         Route::get('dashboards', [DashboardController::class, 'index'])->name('dashboards.index');
+        Route::post('dashboards/launch-checklist', [DashboardController::class, 'launchChecklist'])->middleware('throttle:30,1')->name('dashboards.launch-checklist');
+        Route::post('dashboards/launch-checklist/steps', [DashboardController::class, 'markLaunchStep'])->middleware('throttle:30,1')->name('dashboards.launch-checklist.steps');
         Route::middleware('permission:dashboards.manage')->group(function () {
             Route::get('dashboards/create', [DashboardController::class, 'create'])->name('dashboards.create');
             Route::get('dashboards/search/admins', [DashboardController::class, 'searchAdmins'])->name('dashboards.search.admins');
@@ -177,6 +201,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('health/issues', [HealthController::class, 'issues'])->name('health.issues');
             Route::get('health/issues/{finding}', [HealthController::class, 'issueShow'])->name('health.issues.show');
             Route::post('health/issues/{finding}/fix', [HealthController::class, 'fix'])->name('health.issues.fix');
+            Route::post('health/fixes/{job}/undo', [HealthController::class, 'undoFix'])->name('health.fixes.undo');
             Route::post('health/issues/{finding}/ignore', [HealthController::class, 'ignore'])->name('health.issues.ignore');
             Route::post('health/issues/{finding}/ai', [HealthController::class, 'aiGenerate'])->name('health.issues.ai');
             Route::get('health/seo', [HealthController::class, 'seo'])->name('health.seo');
@@ -184,6 +209,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('health/images', [HealthController::class, 'images'])->name('health.images');
             Route::get('health/performance', [HealthController::class, 'performance'])->name('health.performance');
             Route::get('health/technical', [HealthController::class, 'technical'])->name('health.technical');
+            Route::post('health/exposed-files-check', [HealthController::class, 'exposedFilesCheck'])->middleware('throttle:6,1')->name('health.exposed-files-check');
             Route::get('health/cleanup', [HealthController::class, 'cleanup'])->name('health.cleanup');
             Route::get('health/fix-center', [HealthController::class, 'fixCenter'])->name('health.fix-center');
             Route::get('health/ai', [HealthController::class, 'aiWorkspace'])->name('health.ai');
@@ -191,6 +217,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('health/ai/{proposal}/apply', [HealthController::class, 'aiApply'])->name('health.ai.apply');
             Route::get('health/inspector', [HealthController::class, 'pageInspector'])->name('health.inspector');
             Route::get('health/history', [HealthController::class, 'history'])->name('health.history');
+            Route::get('health/not-found', [HealthNotFoundController::class, 'index'])->name('health.not-found');
+            Route::post('health/not-found/clear', [HealthNotFoundController::class, 'clear'])->name('health.not-found.clear');
+            Route::post('health/not-found/{notFound}/redirect', [HealthNotFoundController::class, 'redirect'])->middleware('throttle:60,1')->name('health.not-found.redirect');
+            Route::post('health/not-found/{notFound}/ignore', [HealthNotFoundController::class, 'ignore'])->name('health.not-found.ignore');
             Route::get('health/settings', [HealthController::class, 'settings'])->name('health.settings');
             Route::put('health/settings', [HealthController::class, 'saveSettings'])->name('health.settings.update');
             Route::post('health/scan', [HealthController::class, 'scan'])->name('health.scan');
@@ -229,10 +259,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('ops-tools/keys', [OpsToolsController::class, 'storeKey'])->name('ops-tools.keys.store');
             Route::delete('ops-tools/keys/{key}', [OpsToolsController::class, 'destroyKey'])->name('ops-tools.keys.destroy');
             Route::post('ops-tools/keys/{key}/toggle', [OpsToolsController::class, 'toggleKey'])->name('ops-tools.keys.toggle');
+            Route::post('ops-tools/keys/{key}/claim', [OpsToolsController::class, 'claimKey'])->name('ops-tools.keys.claim');
             Route::post('ops-tools/try', [OpsToolsController::class, 'tryWebservice'])->name('ops-tools.try');
         });
         Route::middleware('permission:catalog.products')->group(function () {
             Route::get('products/search', [ProductController::class, 'search'])->name('products.search');
+            Route::get('products/mass-edit', [ProductMassEditController::class, 'index'])->name('products.mass-edit');
+            Route::patch('products/mass-edit', [ProductMassEditController::class, 'update'])->name('products.mass-edit.update');
             Route::get('products/export', [ProductController::class, 'export'])->name('products.export');
             Route::post('products/import', [ProductController::class, 'import'])->name('products.import');
             Route::get('products/import/sample', [ProductController::class, 'importSample'])->name('products.import.sample');
@@ -251,6 +284,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('stock-alerts/bulk', [StockAlertController::class, 'bulk'])->name('stock-alerts.bulk');
             Route::post('stock-alerts/{alert}/resend', [StockAlertController::class, 'resend'])->name('stock-alerts.resend');
             Route::delete('stock-alerts/{alert}', [StockAlertController::class, 'destroy'])->name('stock-alerts.destroy');
+        });
+
+        // Security: purchase orders, gift cards, the till and the visual builder each have
+        // their own permission. They used to sit under catalog.products, which an
+        // Inventory-only role also received, so it could issue gift cards of any value
+        // and sell through the till.
+        Route::middleware('permission:catalog.purchase-orders')->group(function () {
             Route::get('purchase-orders/export', [PurchaseOrderController::class, 'export'])->name('purchase-orders.export');
             Route::post('purchase-orders/import', [PurchaseOrderController::class, 'import'])->name('purchase-orders.import');
             Route::get('purchase-orders/import/sample', [PurchaseOrderController::class, 'importSample'])->name('purchase-orders.import.sample');
@@ -260,16 +300,39 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('purchase-orders/{purchaseOrder}/receipts/{receipt}/reverse', [PurchaseOrderController::class, 'reverseReceipt'])->name('purchase-orders.receipts.reverse');
             Route::get('purchase-orders/{purchaseOrder}/print', [PurchaseOrderController::class, 'print'])->name('purchase-orders.print');
             Route::get('purchase-orders/{purchaseOrder}/pdf', [PurchaseOrderController::class, 'pdf'])->name('purchase-orders.pdf');
-
             Route::resource('purchase-orders', PurchaseOrderController::class)->except(['show']);
+        });
+        Route::middleware('permission:catalog.gift-cards')->group(function () {
             Route::get('gift-cards', [GiftCardController::class, 'index'])->name('gift-cards.index');
             Route::get('gift-cards/create', [GiftCardController::class, 'create'])->name('gift-cards.create');
             Route::post('gift-cards', [GiftCardController::class, 'store'])->name('gift-cards.store');
-            Route::get('gift-cards/customers', [GiftCardController::class, 'searchCustomers'])->name('gift-cards.customers');
+            Route::get('gift-cards/customers', [GiftCardController::class, 'searchCustomers'])->middleware('permission:customers.customers')->name('gift-cards.customers');
             Route::get('gift-cards/orders', [GiftCardController::class, 'searchOrders'])->name('gift-cards.orders');
             Route::get('gift-cards/{giftCard}', [GiftCardController::class, 'show'])->name('gift-cards.show');
             Route::post('gift-cards/{giftCard}/status', [GiftCardController::class, 'updateStatus'])->name('gift-cards.status');
             Route::post('gift-cards/{giftCard}/resend', [GiftCardController::class, 'resend'])->name('gift-cards.resend');
+        });
+        // POS: customer search and quick-create return customer contact details, so they
+        // also need customers.customers.
+        Route::middleware('permission:orders.pos')->group(function () {
+            Route::get('pos', [PosRegisterController::class, 'index'])->name('pos.index');
+            Route::post('pos/outlets', [PosRegisterController::class, 'storeOutlet'])->name('pos.outlets.store');
+            Route::get('pos/products', [PosRegisterController::class, 'searchProducts'])->name('pos.products');
+            Route::get('pos/customers', [PosRegisterController::class, 'searchCustomers'])->middleware('permission:customers.customers')->name('pos.customers');
+            Route::post('pos/customers', [PosRegisterController::class, 'createCustomer'])->middleware('permission:customers.customers')->name('pos.customers.store');
+            Route::post('pos/session/open', [PosRegisterController::class, 'openSession'])->name('pos.session.open');
+            Route::post('pos/session/movement', [PosRegisterController::class, 'recordCashMovement'])->name('pos.session.movement');
+            Route::post('pos/session/close', [PosRegisterController::class, 'closeSession'])->name('pos.session.close');
+            Route::post('pos/hold', [PosRegisterController::class, 'holdOrder'])->name('pos.hold');
+            Route::delete('pos/held/{held}', [PosRegisterController::class, 'deleteHeldOrder'])->name('pos.held.delete');
+            Route::get('pos/orders', [PosRegisterController::class, 'recentOrders'])->name('pos.orders');
+            Route::post('pos/orders/{order}/refund', [PosRegisterController::class, 'refundOrder'])->middleware('permission:orders.manage')->name('pos.orders.refund');
+            Route::post('pos/checkout', [PosRegisterController::class, 'checkout'])->name('pos.checkout');
+            Route::post('pos/sync-offline', [PosRegisterController::class, 'syncOffline'])->name('pos.sync-offline');
+        });
+        Route::middleware('permission:cms.pages')->group(function () {
+            Route::get('design/visual-builder', [VisualBuilderController::class, 'index'])->name('design.visual-builder');
+            Route::post('design/visual-builder/save', [VisualBuilderController::class, 'save'])->name('design.visual-builder.save');
         });
 
         Route::middleware('permission:catalog.inventory,catalog.products,catalog.warehouses,catalog.manage')->group(function () {
@@ -438,6 +501,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('orders/{order}/label', [OrderController::class, 'buyLabel'])->name('orders.label');
             Route::post('orders/{order}/label/void', [OrderController::class, 'voidLabel'])->name('orders.label.void');
             Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund');
+            Route::post('orders/{order}/refund-amount', [OrderController::class, 'refundAmount'])->middleware('throttle:20,1')->name('orders.refund-amount');
+            Route::post('orders/{order}/payment/capture', [OrderController::class, 'capturePayment'])->middleware('throttle:20,1')->name('orders.payment.capture');
+            Route::post('orders/{order}/payment/void', [OrderController::class, 'voidPayment'])->middleware('throttle:20,1')->name('orders.payment.void');
             Route::post('orders/{order}/comments', [OrderController::class, 'comment'])->name('orders.comments');
             Route::post('orders/{order}/pay-link', [OrderController::class, 'payLink'])->name('orders.pay-link');
             Route::post('orders/{order}/record-payment', [OrderController::class, 'recordPayment'])->name('orders.record-payment');
@@ -508,6 +574,7 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('payments/import', [PaymentMethodController::class, 'import'])->name('payments.import');
             Route::get('payments/import/sample', [PaymentMethodController::class, 'importSample'])->name('payments.import.sample');
             Route::get('payments', [PaymentMethodController::class, 'index'])->name('payments.index');
+            Route::post('payments/apple-pay-domain-file', [PaymentMethodController::class, 'saveApplePayDomainFile'])->middleware('throttle:20,1')->name('payments.apple-pay-domain-file');
             Route::get('payments/create', [PaymentMethodController::class, 'create'])->name('payments.create');
             Route::get('payments/search/customers', [PaymentMethodController::class, 'searchCustomers'])->name('payments.search.customers');
             Route::get('payments/search/categories', [PaymentMethodController::class, 'searchCategories'])->name('payments.search.categories');
@@ -596,7 +663,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('customers', [CustomerController::class, 'store'])->name('customers.store');
             Route::get('customers/{customer}', [CustomerController::class, 'show'])->name('customers.show');
             Route::post('customers/{customer}/impersonate', [CustomerController::class, 'impersonate'])->name('customers.impersonate');
+            Route::post('customers/{customer}/email-verified', [CustomerController::class, 'markEmailVerified'])->middleware('throttle:20,1')->name('customers.email-verified');
+            Route::post('customers/{customer}/verification-email', [CustomerController::class, 'sendVerificationEmail'])->middleware('throttle:10,1')->name('customers.verification-email');
             Route::post('customers/{customer}/desk-notes', [CustomerController::class, 'storeDeskNote'])->name('customers.desk-notes.store');
+            Route::delete('customers/{customer}/payment-methods/{method}', [CustomerController::class, 'removePaymentMethod'])->whereNumber('method')->name('customers.payment-methods.destroy');
             Route::put('customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
             Route::post('customers/{customer}/addresses', [CustomerController::class, 'storeAddress'])->name('customers.addresses.store');
             Route::put('customers/{customer}/addresses/{address}', [CustomerController::class, 'updateAddress'])->name('customers.addresses.update');
@@ -674,6 +744,9 @@ Route::prefix('admin')->name('admin.')->group(function () {
                 Route::get('multivendor/seller-requests', [SellerRequestController::class, 'index'])->name('multivendor.seller-requests.index');
                 Route::get('multivendor/seller-requests/{seller}', [SellerRequestController::class, 'show'])->name('multivendor.seller-requests.show');
                 Route::post('multivendor/seller-requests/{seller}/review', [SellerRequestController::class, 'review'])->name('multivendor.seller-requests.review');
+            });
+            // Seller list: its own page permission (seller-requests and customers.sellers still grant it).
+            Route::middleware('permission:multivendor.sellers')->group(function () {
                 Route::get('multivendor/sellers', [SellerRequestController::class, 'sellers'])->name('multivendor.sellers.index');
                 Route::get('multivendor/sellers/{seller}', [SellerRequestController::class, 'show'])->name('multivendor.sellers.show');
             });
@@ -860,9 +933,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('themes/modules/{code}', [ClassicModuleController::class, 'show'])->name('themes.modules.show');
             Route::post('themes/modules/{code}/media', [ClassicModuleController::class, 'uploadMedia'])->name('themes.modules.media');
             Route::put('themes/modules/{code}', [ClassicModuleController::class, 'update'])->name('themes.modules.update');
-            Route::post('themes', [ThemeController::class, 'store'])->name('themes.store');
+            // Security: an uploaded theme ships JavaScript that runs on every storefront page,
+            // on the shop's own origin. Uploading one is as powerful as installing an
+            // extension, so it needs apps.manage (super admins have it) on top of design.themes.
+            Route::post('themes/inspect', [ThemeController::class, 'inspect'])->middleware('permission:apps.manage')->name('themes.inspect');
+            Route::post('themes', [ThemeController::class, 'store'])->middleware('permission:apps.manage')->name('themes.store');
             Route::post('themes/enable', [ThemeController::class, 'enable'])->name('themes.enable');
             Route::post('themes/preview', [ThemeController::class, 'preview'])->name('themes.preview');
+            Route::post('themes/rollback', [ThemeController::class, 'rollback'])->name('themes.rollback');
             Route::delete('themes/{theme}', [ThemeController::class, 'destroy'])->name('themes.destroy');
         });
 
@@ -881,6 +959,10 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('extensions', [AppController::class, 'index'])->name('extensions.index');
             Route::post('extensions', [AppController::class, 'store'])->name('extensions.store');
             Route::post('extensions/catalog/{vendor}/{name}', [AppController::class, 'installCatalog'])->name('extensions.catalog');
+            // Browse marketplace (read-only JSON; fetched only when the tab opens). One-click install
+            // is registered before extensions/{vendor}/{name} so that route does not swallow it.
+            Route::get('extensions/marketplace', [ExtensionMarketplaceBrowseController::class, 'index'])->name('extensions.marketplace');
+            Route::post('extensions/marketplace/install', [ExtensionMarketplaceBrowseController::class, 'install'])->name('extensions.marketplace.install');
             Route::get('extensions/{vendor}/{name}', [AppController::class, 'show'])->name('extensions.show');
             Route::match(['put', 'post'], 'extensions/{vendor}/{name}', [AppController::class, 'update'])->name('extensions.update');
             Route::post('extensions/{vendor}/{name}/enable', [AppController::class, 'enable'])->name('extensions.enable');
@@ -911,17 +993,22 @@ Route::prefix('admin')->name('admin.')->group(function () {
 
         Route::post('shop-context', [ShopController::class, 'switchContext'])->name('shop-context');
 
-        Route::middleware('permission:settings.store')->group(function () {
+        // The General page (admin address, session lengths, search shortcut) has its own
+        // permission; settings.store still grants it. Holding settings.general alone no
+        // longer opens the Store page.
+        Route::middleware('permission:settings.general')->group(function () {
             Route::get('general', [StoreSettingsController::class, 'general'])->name('store.general');
+            Route::post('store/admin-path', [StoreSettingsController::class, 'updateAdminPath'])->name('store.admin-path');
+            Route::put('store/sessions', [StoreSettingsController::class, 'updateSessions'])->name('store.sessions');
+            Route::put('store/search-shortcut', [StoreSettingsController::class, 'updateSearchShortcut'])->name('store.search-shortcut');
+        });
+        Route::middleware('permission:settings.store')->group(function () {
             Route::get('store', [StoreSettingsController::class, 'edit'])->name('store.edit');
             Route::put('store', [StoreSettingsController::class, 'update'])->name('store.update');
             Route::post('store/multishop', [StoreSettingsController::class, 'toggleMultishop'])->name('store.multishop');
             Route::post('store/multivendor', [StoreSettingsController::class, 'toggleMultivendor'])->name('store.multivendor');
             Route::post('store/community', [StoreSettingsController::class, 'toggleCommunity'])->name('store.community');
             Route::post('shop/community', [StoreSettingsController::class, 'toggleCommunity'])->name('shop.community');
-            Route::post('store/admin-path', [StoreSettingsController::class, 'updateAdminPath'])->name('store.admin-path');
-            Route::put('store/sessions', [StoreSettingsController::class, 'updateSessions'])->name('store.sessions');
-            Route::put('store/search-shortcut', [StoreSettingsController::class, 'updateSearchShortcut'])->name('store.search-shortcut');
             Route::post('store/purpose', [StoreSettingsController::class, 'applyPurpose'])->name('store.purpose');
         });
 
@@ -950,11 +1037,17 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('ai/connections/{connection}/activate', [AiSettingsController::class, 'activateConnection'])->name('ai.connections.activate');
             Route::put('ai/assistant', [AiAssistantController::class, 'updateSettings'])->name('ai.assistant.update');
             Route::put('ai/storefront-assistant', [AiCustomerAssistantController::class, 'updateSettings'])->name('ai.storefront.update');
+        });
+        // Security: chat-log pages have their own permissions (settings.ai still grants
+        // them) so a log reviewer does not need, or get, the AI provider settings.
+        Route::middleware('permission:settings.ai.admin')->group(function () {
             Route::get('ai/logs', [AiAssistantController::class, 'logs'])->name('ai.logs');
             Route::get('ai/logs/export', [AiAssistantController::class, 'exportLogs'])->name('ai.logs.export');
             Route::post('ai/logs/bulk-delete', [AiAssistantController::class, 'bulkDestroyLogs'])->name('ai.logs.bulk-delete');
             Route::get('ai/logs/{chat}', [AiAssistantController::class, 'showLogChat'])->name('ai.logs.show');
             Route::delete('ai/logs/{chat}', [AiAssistantController::class, 'destroyLogChat'])->name('ai.logs.destroy');
+        });
+        Route::middleware('permission:settings.ai.customer')->group(function () {
             Route::get('ai/customer-chats', [AiCustomerAssistantController::class, 'index'])->name('ai.customer-chats');
             Route::get('ai/customer-chats/export', [AiCustomerAssistantController::class, 'exportCustomerChats'])->name('ai.customer-chats.export');
             Route::post('ai/customer-chats/bulk-delete', [AiCustomerAssistantController::class, 'bulkDestroyCustomerChats'])->name('ai.customer-chats.bulk-delete');
@@ -981,17 +1074,26 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('images/regenerate', [ImageSettingsController::class, 'regenerate'])->name('images.regenerate');
         });
 
+        // The combined settings pages open for anyone holding one of their tabs; the
+        // controller only shows the tabs the admin holds. Saving the main tab still
+        // needs the main permission.
+        Route::get('product-settings', [ProductSettingsController::class, 'edit'])
+            ->middleware('permission:settings.products,settings.inventory,settings.pricing,settings.search')
+            ->name('product-settings.edit');
         Route::middleware('permission:settings.products')->group(function () {
-            Route::get('product-settings', [ProductSettingsController::class, 'edit'])->name('product-settings.edit');
             Route::put('product-settings', [ProductSettingsController::class, 'update'])->name('product-settings.update');
         });
 
+        Route::get('order-settings', [OrderSettingsController::class, 'edit'])
+            ->middleware('permission:settings.orders,settings.cart,settings.returns,settings.document-rules')
+            ->name('order-settings.edit');
         Route::middleware('permission:settings.orders')->group(function () {
-            Route::get('order-settings', [OrderSettingsController::class, 'edit'])->name('order-settings.edit');
             Route::put('order-settings', [OrderSettingsController::class, 'update'])->name('order-settings.update');
         });
+        Route::get('customer-settings', [CustomerSettingsController::class, 'edit'])
+            ->middleware('permission:settings.customers,settings.reviews')
+            ->name('customer-settings.edit');
         Route::middleware('permission:settings.customers')->group(function () {
-            Route::get('customer-settings', [CustomerSettingsController::class, 'edit'])->name('customer-settings.edit');
             Route::put('customer-settings', [CustomerSettingsController::class, 'update'])->name('customer-settings.update');
         });
         Route::middleware('permission:settings.gdpr')->group(function () {
@@ -1046,6 +1148,14 @@ Route::prefix('admin')->name('admin.')->group(function () {
         });
 
         Route::middleware('permission:settings.advanced')->group(function () {
+            Route::get('settings/integrations', [IntegrationsController::class, 'index'])->name('settings.integrations.index');
+            Route::post('settings/integrations', [IntegrationsController::class, 'store'])->name('settings.integrations.store');
+            Route::put('settings/integrations/{id}', [IntegrationsController::class, 'update'])->name('settings.integrations.update')->whereNumber('id');
+            Route::post('settings/integrations/{id}/regenerate', [IntegrationsController::class, 'regenerate'])->name('settings.integrations.regenerate')->whereNumber('id');
+            Route::delete('settings/integrations/{id}', [IntegrationsController::class, 'destroy'])->name('settings.integrations.destroy')->whereNumber('id');
+        });
+
+        Route::middleware('permission:settings.advanced')->group(function () {
             Route::get('advanced', [AdvancedSettingsController::class, 'edit'])->name('advanced.edit');
             Route::put('advanced/profiler', [AdvancedSettingsController::class, 'updateProfiler'])->name('advanced.profiler');
             Route::put('advanced/jump', [AdvancedSettingsController::class, 'updateJump'])->name('advanced.jump');
@@ -1055,16 +1165,26 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::post('advanced/demo/remove', [AdvancedSettingsController::class, 'removeDemo'])->name('advanced.demo.remove');
             Route::post('advanced/demo/millions', [AdvancedSettingsController::class, 'installMillions'])->name('advanced.demo.millions');
             Route::get('advanced/email-logs/export', [AdvancedSettingsController::class, 'exportEmailLogs'])->name('advanced.email-logs.export');
-            Route::post('advanced/queries/run', [AdvancedSettingsController::class, 'runQuery'])->name('advanced.queries.run');
-            Route::post('advanced/queries', [AdvancedSettingsController::class, 'saveQuery'])->name('advanced.queries.store');
-            Route::delete('advanced/queries/{savedQuery}', [AdvancedSettingsController::class, 'destroyQuery'])->name('advanced.queries.destroy');
 
-            Route::get('platform-upgrade/status', [PlatformUpgradeController::class, 'status'])->name('platform-upgrade.status');
-            Route::post('platform-upgrade/backup', [PlatformUpgradeController::class, 'backup'])->name('platform-upgrade.backup');
-            Route::post('platform-upgrade/apply', [PlatformUpgradeController::class, 'apply'])->name('platform-upgrade.apply');
-            Route::post('platform-upgrade/restore', [PlatformUpgradeController::class, 'restore'])->name('platform-upgrade.restore');
-            Route::get('platform-upgrade/backups/{backup}/download/{file}', [PlatformUpgradeController::class, 'download'])->name('platform-upgrade.download');
-            Route::delete('platform-upgrade/backups/{backup}', [PlatformUpgradeController::class, 'destroyBackup'])->name('platform-upgrade.destroy-backup');
+            // Security: the SQL console reads any table (password hashes, MFA secrets) and
+            // platform upgrade / restore / backup download replace code or expose full DB
+            // dumps and recovery credentials. Super admins only, never a delegated staff role.
+            Route::middleware('super_admin')->group(function () {
+                Route::post('advanced/queries/run', [AdvancedSettingsController::class, 'runQuery'])->name('advanced.queries.run');
+                Route::post('advanced/queries', [AdvancedSettingsController::class, 'saveQuery'])->name('advanced.queries.store');
+                Route::delete('advanced/queries/{savedQuery}', [AdvancedSettingsController::class, 'destroyQuery'])->name('advanced.queries.destroy');
+
+                Route::get('platform-upgrade/status', [PlatformUpgradeController::class, 'status'])->name('platform-upgrade.status');
+                Route::get('platform-upgrade/check', [PlatformUpgradeController::class, 'checkRemote'])->name('platform-upgrade.check');
+                Route::post('platform-upgrade/maintenance', [PlatformUpgradeController::class, 'toggleMaintenance'])->name('platform-upgrade.maintenance');
+                Route::post('platform-upgrade/backup', [PlatformUpgradeController::class, 'backup'])->name('platform-upgrade.backup');
+                Route::post('platform-upgrade/remote', [PlatformUpgradeController::class, 'installRemote'])->name('platform-upgrade.remote');
+                Route::post('platform-upgrade/upload', [PlatformUpgradeController::class, 'uploadPackage'])->name('platform-upgrade.upload');
+                Route::post('platform-upgrade/apply', [PlatformUpgradeController::class, 'apply'])->name('platform-upgrade.apply');
+                Route::post('platform-upgrade/restore', [PlatformUpgradeController::class, 'restore'])->name('platform-upgrade.restore');
+                Route::get('platform-upgrade/backups/{backup}/download/{file}', [PlatformUpgradeController::class, 'download'])->name('platform-upgrade.download');
+                Route::delete('platform-upgrade/backups/{backup}', [PlatformUpgradeController::class, 'destroyBackup'])->name('platform-upgrade.destroy-backup');
+            });
         });
 
         Route::middleware('permission:settings.shops')->group(function () {
@@ -1251,20 +1371,29 @@ Route::prefix('admin')->name('admin.')->group(function () {
     });
 });
 
-Route::get('/api.json', \App\Http\Controllers\Api\ApiLandingController::class)
+Route::get('/api.json', ApiLandingController::class)
     ->middleware('throttle:60,1');
 
+Route::get('/.well-known/apple-developer-merchantid-domain-association', ApplePayDomainController::class)->name('apple-pay.domain-association');
 Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
 Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
 Route::get('/sitemap/{name}.xml', [SeoController::class, 'sitemapChunk'])->where('name', 'pages|product-[0-9]+|category-[0-9]+|cms-[0-9]+|brand-[0-9]+')->name('sitemap.chunk');
 Route::get('/feeds/google-merchant.xml', [SeoController::class, 'googleMerchant'])->name('feeds.google-merchant');
 Route::get('/pay/{driver}/{number}', [HostedPayController::class, 'show'])->middleware(['signed', 'throttle:30,1'])->name('pay.show');
 Route::post('/pay/{driver}/{number}', [HostedPayController::class, 'confirm'])->middleware(['signed', 'throttle:10,1'])->name('pay.confirm');
-Route::get('/integrations/tokens/{token}/revoke', [\App\Http\Controllers\IntegrationTokenRevokeController::class, 'confirm'])
+Route::get('/newsletter/unsubscribe/{subscriber}', [NewsletterUnsubscribeController::class, 'confirm'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->whereNumber('subscriber')
+    ->name('newsletter.unsubscribe');
+Route::post('/newsletter/unsubscribe/{subscriber}', [NewsletterUnsubscribeController::class, 'submit'])
+    ->middleware(['signed', 'throttle:10,1'])
+    ->whereNumber('subscriber')
+    ->name('newsletter.unsubscribe.submit');
+Route::get('/integrations/tokens/{token}/revoke', [IntegrationTokenRevokeController::class, 'confirm'])
     ->middleware(['signed', 'throttle:30,1'])
     ->whereNumber('token')
     ->name('integrations.token.revoke.confirm');
-Route::post('/integrations/tokens/{token}/revoke', [\App\Http\Controllers\IntegrationTokenRevokeController::class, 'submit'])
+Route::post('/integrations/tokens/{token}/revoke', [IntegrationTokenRevokeController::class, 'submit'])
     ->middleware(['signed', 'throttle:10,1'])
     ->whereNumber('token')
     ->name('integrations.token.revoke.submit');
@@ -1272,21 +1401,30 @@ Route::post('/integrations/tokens/{token}/revoke', [\App\Http\Controllers\Integr
 Route::get('/download/attachment/{attachment}/preview', [AttachmentDownloadController::class, 'preview'])->name('attachments.preview');
 Route::get('/download/attachment/{attachment}', AttachmentDownloadController::class)->name('attachments.download');
 Route::get('/themes/{theme}/{path}', ThemeAssetController::class)->where('path', '.*')->name('theme.asset');
+Route::match(['get', 'post'], '/m/{vendor}/{name}/{page?}', ModuleFrontController::class)->name('module.front');
 // Logos are static files. Skip the admin boot so a page of cards does not boot every extension once per image.
 Route::get('/plugins/{vendor}/{name}/{path}', PluginAssetController::class)
     ->where('path', '.*')
     ->withoutMiddleware([
-        \App\Http\Middleware\BootPlugins::class,
-        \App\Http\Middleware\HandleInertiaRequests::class,
-        \App\Http\Middleware\CaptureProfiler::class,
-        \App\Http\Middleware\MarkAdminListToast::class,
-        \App\Http\Middleware\ShopMaintenance::class,
+        BootPlugins::class,
+        HandleInertiaRequests::class,
+        CaptureProfiler::class,
+        MarkAdminListToast::class,
+        ShopMaintenance::class,
     ])
     ->name('plugin.asset');
 
 Route::get('/clone/{path?}', CloneHomeController::class)->where('path', '.*')->name('clone.home');
 
 Route::middleware('throttle:20,1')->group(function () {
+    Route::get('/impersonate/{token}', ImpersonationHandoffController::class)
+        ->where('token', '[A-Za-z0-9]{64}')
+        ->name('storefront.impersonate');
+    Route::get('/email/verify/{id}/{expires}/{signature}', EmailVerificationController::class)
+        ->whereNumber('id')
+        ->whereNumber('expires')
+        ->where('signature', '[a-f0-9]{64}')
+        ->name('storefront.email.verify');
     Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])
         ->whereIn('provider', ['google', 'facebook', 'linkedin'])
         ->name('social.redirect');
@@ -1297,10 +1435,11 @@ Route::middleware('throttle:20,1')->group(function () {
 
 Route::middleware('throttle:60,1')->prefix('webmcp')->name('webmcp.')->group(function () {
     Route::get('/product', [WebMcpController::class, 'product'])->name('product');
-    Route::get('/wishlist/add', [WebMcpController::class, 'addToWishlist'])->name('wishlist.add');
+    // POST: it changes the wishlist, so a link or image on another site must not trigger it.
+    Route::post('/wishlist/add', [WebMcpController::class, 'addToWishlist'])->name('wishlist.add');
     Route::post('/newsletter', [WebMcpController::class, 'subscribeNewsletter'])->name('newsletter');
 });
 
 $adminSegment = (string) config('wento.admin_prefix', 'admin');
 $adminSegment = strcasecmp($adminSegment, 'admin') === 0 ? '' : '|'.preg_quote($adminSegment, '/');
-Route::get('/{path?}', StorefrontController::class)->where('path', '^(?!admin|api|install|installed|up|storage|build|setup|sanctum|sitemap|robots\\.txt|feeds|themes|plugins|clone|download|pay|auth|webmcp'.$adminSegment.').*$')->name('storefront');
+Route::get('/{path?}', StorefrontController::class)->middleware('storefront.fpc')->where('path', '^(?!(?:admin|api|install|installed|up|storage|build|setup|sanctum|sitemap|robots\\.txt|feeds|themes|plugins|m|clone|download|pay|auth|webmcp'.$adminSegment.')(?:[/.]|$)).*$')->name('storefront');

@@ -21,7 +21,7 @@ function bufToB64u(buf) {
     return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export default function MfaEnroll({ otpauth, secret, has_passkeys = false }) {
+export default function MfaEnroll({ otpauth, secret, totp_confirmed = false, has_passkeys = false }) {
     const { i18n } = usePage().props;
     setI18nMessages(i18n?.messages);
     const form = useForm({ code: '' });
@@ -63,8 +63,8 @@ export default function MfaEnroll({ otpauth, secret, has_passkeys = false }) {
             body: JSON.stringify({
                 credential_id: bufToB64u(cred.rawId),
                 client_data_json: bufToB64u(att.clientDataJSON),
-                public_key: bufToB64u(att.getPublicKey()),
-                authenticator_data: bufToB64u(att.getAuthenticatorData()),
+                // The server reads the key, credential id and counter from the attestation object.
+                attestation_object: bufToB64u(att.attestationObject),
                 name: 'Admin passkey',
             }),
         });
@@ -85,11 +85,20 @@ export default function MfaEnroll({ otpauth, secret, has_passkeys = false }) {
                 }}
             >
                 <h1 className={ui.loginTitle}>{t('admin.mfa.enroll', 'Set up authenticator')}</h1>
-                <p className={ui.loginMuted}>
-                    {t('admin.mfa.enroll_hint', 'Add this shop to your authenticator app, then enter a code to confirm.')}
-                </p>
-                <p className="break-all font-mono text-xs text-neutral-600">{secret}</p>
-                <p className="break-all text-[11px] text-neutral-500">{otpauth}</p>
+                {totp_confirmed ? (
+                    <p className={ui.loginMuted}>
+                        {t('admin.mfa.already_connected', 'Your authenticator app is already connected. You can add a passkey below.')}
+                    </p>
+                ) : (
+                    <>
+                        <p className={ui.loginMuted}>
+                            {t('admin.mfa.enroll_hint', 'Add this shop to your authenticator app, then enter a code to confirm.')}
+                        </p>
+                        <p className="break-all font-mono text-xs text-neutral-600">{secret}</p>
+                        <p className="break-all text-[11px] text-neutral-500">{otpauth}</p>
+                    </>
+                )}
+                {!totp_confirmed && (<>
                 <Input
                     unstyled
                     className={ui.loginInput}
@@ -108,6 +117,13 @@ export default function MfaEnroll({ otpauth, secret, has_passkeys = false }) {
                 <Button variant="login" icon="check" busy={form.processing}>
                     {t('admin.mfa.confirm', 'Confirm and continue')}
                 </Button>
+                </>)}
+                {totp_confirmed && form.errors.code && (
+                    <p className={ui.loginError} role="alert">
+                        <Icon name="alert-circle" />
+                        {form.errors.code}
+                    </p>
+                )}
                 <Button
                     type="button"
                     variant="secondary"

@@ -23,9 +23,16 @@ function TrendBadge({ trend, tone }) {
     );
 }
 
+/** A trend is shown only when there is a previous period to compare with (null / missing = no data). */
+export function hasTrend(trend) {
+    return trend !== null && trend !== undefined && trend !== '' && Number.isFinite(Number(trend));
+}
+
 /**
  * Shared Back Office list KPI cards (exactly 4 recommended).
  * items: [{ key, label, value, trend? }]
+ * Leave `trend` out (or null) when there is no previous-period data: a new shop then sees plain numbers
+ * instead of "↑ 100.0%" or "— 0.0%" badges.
  */
 export default function KpiCards({ items = [], loading = false }) {
     if (!items.length) {
@@ -36,28 +43,37 @@ export default function KpiCards({ items = [], loading = false }) {
         <div className="kpi-grid">
             {items.slice(0, 4).map((item, index) => {
                 const tone = item.tone || TONES[index] || 'sky';
+                const hideTrend = Boolean(item.hide_trend) || (!loading && !hasTrend(item.trend));
                 return (
                     <div key={item.key || item.label} className={`kpi-card kpi-card--${tone}`}>
                         <div className="kpi-label">{moduleLabel(item, item.label)}</div>
                         <div className="kpi-row">
-                            <div className="kpi-trend-wrap">
-                                {loading ? (
-                                    <div className="kpi-badge kpi-badge--flat">
-                                        <div className="kpi-delta">&nbsp;</div>
-                                        <div className="kpi-vs">&nbsp;</div>
+                            {hideTrend ? null : (
+                                <>
+                                    <div className="kpi-trend-wrap">
+                                        {loading ? (
+                                            <div className="kpi-badge kpi-badge--flat">
+                                                <div className="kpi-delta">&nbsp;</div>
+                                                <div className="kpi-vs">&nbsp;</div>
+                                            </div>
+                                        ) : (
+                                            <TrendBadge trend={item.trend} tone={tone} />
+                                        )}
                                     </div>
-                                ) : (
-                                    <TrendBadge trend={item.trend ?? 0} tone={tone} />
-                                )}
-                            </div>
-                            <div className="kpi-divider" aria-hidden="true" />
-                            <div className="kpi-value">{item.value}</div>
+                                    <div className="kpi-divider" aria-hidden="true" />
+                                </>
+                            )}
+                            <div className={`kpi-value${hideTrend ? ' kpi-value--full' : ''}`}>{item.value}</div>
                         </div>
                     </div>
                 );
             })}
         </div>
     );
+}
+
+function optionalTrend(value) {
+    return hasTrend(value) ? Number(value) : null;
 }
 
 /**
@@ -74,25 +90,25 @@ export function statusCountKpis(counts = {}, labels = {}) {
             key: 'total',
             label: labels.total || t('admin.common.total', 'Total'),
             value: all.toLocaleString(),
-            trend: Number(labels.totalTrend ?? counts.total_trend ?? 0),
+            trend: optionalTrend(labels.totalTrend ?? counts.total_trend),
         },
         {
             key: 'active',
             label: labels.active || t('admin.common.active', 'Active'),
             value: active.toLocaleString(),
-            trend: Number(labels.activeTrend ?? counts.active_trend ?? 0),
+            trend: optionalTrend(labels.activeTrend ?? counts.active_trend),
         },
         {
             key: 'inactive',
             label: labels.inactive || t('admin.common.inactive', 'Inactive'),
             value: inactive.toLocaleString(),
-            trend: Number(labels.inactiveTrend ?? counts.inactive_trend ?? 0),
+            trend: optionalTrend(labels.inactiveTrend ?? counts.inactive_trend),
         },
         {
             key: 'rate',
             label: labels.rate || t('admin.common.active_rate', 'Active rate'),
             value: `${rate}%`,
-            trend: Number(labels.rateTrend ?? counts.rate_trend ?? 0),
+            trend: optionalTrend(labels.rateTrend ?? counts.rate_trend),
         },
     ];
 }
