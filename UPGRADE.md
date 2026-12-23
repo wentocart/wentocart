@@ -9,7 +9,14 @@ Fresh installs load `database/schema/mysql-schema.sql`. Live shops apply **addit
 1.0.0 cannot download new versions itself, so this one upgrade starts with copying files. From 1.1.0 on, **Settings → Advanced → Upgrade → Check for updates** does it in one click.
 
 1. **Back up first.** In your hosting panel, export the database (phpMyAdmin → Export) and download a copy of the shop folder, including `.env`. The upgrade also makes its own backup in step 4, but keep this one in case.
-2. **Copy the new files.** Download `wentocart.zip` (1.1.0). In your hosting file manager (or FTP), upload it to the shop folder and extract it **over** the existing files, replacing them. The zip does not contain `.env`, your uploads in `storage/`, your installed extensions or your admin address, so those stay as they are.
+2. **Copy the new files.** The new shop files are in `shop.zip`, which is inside the download.
+   1. Download `wentocart.zip` (1.1.0) and unzip it **on your computer**.
+   2. Upload only the `shop.zip` you find inside to your shop folder (the one that contains `artisan` and `.env`), using your hosting file manager or FTP.
+   3. Extract `shop.zip` there, **over** the existing files, and replace them all, including `.htaccess`. Then delete `shop.zip`.
+
+   `shop.zip` does not contain `.env`, your uploads in `storage/`, your own extensions or your admin address, so those stay as they are.
+
+   > **Do not extract `wentocart.zip` in a live shop.** Its outer files are the installer for new shops. They replace your shop's `index.php` and `.htaccess`, which takes the shop offline and can make private files such as `.env` public. If you already did this, extract `shop.zip` over the shop folder straight away, continue with step 3, then change your database password (in your hosting panel and in `.env`).
 3. **Open your admin.** Any admin page now shows **Finish upgrading WentoCart (1.0.0 → 1.1.0)**. Your storefront shows a maintenance page in the meantime.
 4. **Click Upgrade now.** Enter a super admin email and password. WentoCart makes a fresh backup, applies the database updates, adds the bundled Stripe and PayPal apps, and takes the shop out of maintenance.
 5. **Sign in** and check your storefront.
