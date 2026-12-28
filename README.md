@@ -174,3 +174,5 @@ Marketplace extensions and themes may use separate terms. Installing an extensio
 - Demo: [demo.wentocart.com](https://demo.wentocart.com/)
 - Extensions: [marketplace.wentocart.com](https://marketplace.wentocart.com/)
 - License (web): [wentocart.com/license](https://wentocart.com/license/)
+
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
