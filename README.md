@@ -2,12 +2,16 @@
 
 WentoCart is a free, self-hosted ecommerce platform built on Laravel 13 and React. Run one online store or a multi-vendor marketplace on your own server, with no platform fees.
 
-**[Live demo](https://demo.wentocart.com/)** (no sign-up) · **[Download](https://wentocart.com/download/)** · **[Documentation](https://wentocart.com/documentation/)** · **[Free extensions](https://marketplace.wentocart.com/)** · **[Forum](https://forum.wentocart.com/)**
+**[Live demo](https://demo.wentocart.com/)** (no sign-up) · **[Watch the 2-minute demo](https://youtu.be/mKY0Rj4kDbc)** · **[Download](https://wentocart.com/download/)** · **[Documentation](https://wentocart.com/documentation/)** · **[Free extensions](https://marketplace.wentocart.com/)** · **[Forum](https://forum.wentocart.com/)**
 
 [![License: OSL-3.0](https://img.shields.io/badge/license-OSL--3.0-0B57D0)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wentocart/wentocart)](https://github.com/wentocart/wentocart/releases)
 [![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-777BB4)](docs/INSTALL.md)
 [![Laravel 13](https://img.shields.io/badge/Laravel-13-FF2D20)](https://laravel.com)
+
+<a href="https://youtu.be/mKY0Rj4kDbc"><img src="https://i.ytimg.com/vi/mKY0Rj4kDbc/maxresdefault.jpg" alt="Watch the WentoCart demo video on YouTube (2 min 15 s)" width="640"></a>
+
+*Full demo in 2 minutes: the shop, the admin, sellers and commission.*
 
 ![WentoCart admin dashboard with orders, revenue and store activity](https://wentocart.com/wp-content/themes/wentocart/assets/home-admin-dashboard-20261027.png)
 
