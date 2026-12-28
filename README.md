@@ -1,25 +1,36 @@
-# WentoCart
+# WentoCart: open-source multi-vendor ecommerce platform for Laravel and React
 
-Open-source, self-hosted commerce for merchants who want a full shop they can run on their own server.
+WentoCart is a free, self-hosted ecommerce platform built on Laravel 13 and React. Run one online store or a multi-vendor marketplace on your own server, with no platform fees.
+
+**[Live demo](https://demo.wentocart.com/)** (no sign-up) · **[Download](https://wentocart.com/download/)** · **[Documentation](https://wentocart.com/documentation/)** · **[Free extensions](https://marketplace.wentocart.com/)** · **[Forum](https://forum.wentocart.com/)**
 
 [![License: OSL-3.0](https://img.shields.io/badge/license-OSL--3.0-0B57D0)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/wentocart/wentocart)](https://github.com/wentocart/wentocart/releases)
 [![PHP 8.3+](https://img.shields.io/badge/PHP-8.3%2B-777BB4)](docs/INSTALL.md)
 [![Laravel 13](https://img.shields.io/badge/Laravel-13-FF2D20)](https://laravel.com)
 
-The product name is **WentoCart**. The storefront title shoppers see still comes from shop information (`APP_NAME` on a new install).
+![WentoCart admin dashboard with orders, revenue and store activity](https://wentocart.com/wp-content/themes/wentocart/assets/home-admin-dashboard-20261027.png)
 
-Merchants who want a one-step install should use the official zip from [wentocart.com/download](https://wentocart.com/download/). This repository is the product source for developers and contributors.
+## Why WentoCart
 
-## What you get
+- **Multi-vendor in core:** sellers sign up, manage products and orders in their own dashboard, and you earn a commission. No paid add-on.
+- **Payments included:** Stripe and PayPal come with every shop, with partial refunds, authorize and capture, and subscription renewals.
+- **B2B selling:** customer groups, group prices and quote requests.
+- **500+ free extensions and themes** on the [WentoCart Marketplace](https://marketplace.wentocart.com/).
+- **Built to extend:** an extension SDK with its own tables, webhooks and background jobs, plus REST and GraphQL APIs.
+- **Your server, your data:** open source under OSL-3.0.
 
-- **Storefront** — Classic theme with home, catalog, product pages, cart, one-page checkout, and order confirmation
-- **Customer account** — login, register, password reset, orders, profile, addresses, reviews, and help
-- **Catalog** — products, categories, brands, combinations, reviews, and Q&A
-- **Admin** — Inertia React back office for catalog, orders, customers, design, and settings
-- **Marketplace** — customers can request to become sellers; approved sellers run a storefront dashboard (not `/admin`)
-- **International** — languages, translations, and a currency switcher
-- **Apps and themes** — install community modules and optional theme zips on top of Classic
-- **SEO** — Laravel renders title, description, canonical, and JSON-LD before React hydrates
+Moving from Shopify, WooCommerce, Magento or PrestaShop? See [how the platforms compare](https://wentocart.com/compare/) and [what can be moved](https://wentocart.com/move-to-wentocart/).
+
+## Features
+
+- **Storefront:** home, catalog, product pages, cart, one-page checkout and order confirmation
+- **Customer accounts:** sign-in, orders, addresses, reviews and help
+- **Catalog:** products, categories, brands, combinations, reviews and Q&A
+- **Admin:** catalog, orders, customers, design and settings, built with Inertia and React
+- **International:** languages, translations and a currency switcher
+- **SEO:** Laravel sends titles, descriptions, canonical links and structured data before React loads. Store health finds page and SEO problems.
+- **AI tools:** content assistant and chatbots for customers and staff
 
 ## Stack
 
@@ -66,7 +77,7 @@ If the folder is already served by Apache, nginx, XAMPP, WAMP, or Laragon, point
 ### Developers — from source
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/wentocart/wentocart.git
 cd wentocart
 
 composer install
