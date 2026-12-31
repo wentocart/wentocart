@@ -456,7 +456,6 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__cart_items` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `__DB_PREFIX__cart_items_cart_id_product_id_unique` (`cart_id`,`product_id`),
   KEY `__DB_PREFIX__cart_items_product_id_foreign` (`product_id`),
   KEY `__DB_PREFIX__cart_items_shipping_method_id_foreign` (`shipping_method_id`),
   KEY `__DB_PREFIX__cart_items_cart_id_product_id_index` (`cart_id`,`product_id`),
@@ -1176,9 +1175,11 @@ CREATE TABLE IF NOT EXISTS `__DB_PREFIX__discount_rules` (
   `updated_at` timestamp NULL DEFAULT NULL,
   `seller_id` bigint(20) unsigned DEFAULT NULL,
   `parent_id` bigint(20) unsigned DEFAULT NULL,
+  `extension` varchar(120) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `__DB_PREFIX__discount_rules_code_store_id_unique` (`code`,`store_id`),
   KEY `__DB_PREFIX__discount_rules_apply_as_is_enabled_priority_index` (`apply_as`,`is_enabled`,`priority`),
+  KEY `__DB_PREFIX__discount_rules_extension_index` (`extension`),
   KEY `__DB_PREFIX__discount_rules_parent_id_index` (`parent_id`),
   KEY `__DB_PREFIX__discount_rules_seller_id_index` (`seller_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

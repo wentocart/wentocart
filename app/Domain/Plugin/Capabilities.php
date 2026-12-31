@@ -110,6 +110,20 @@ final class Capabilities
     /** Queue background jobs. */
     public const QUEUE_JOBS = 'queue.jobs';
 
+    /** Make voucher codes and manage the ones this app made. */
+    public const DISCOUNTS_WRITE = 'discounts.write';
+
+    public const DISCOUNTS_READ = 'discounts.read';
+
+    /** Move the date of an order. */
+    public const ORDERS_DATE = 'orders.date';
+
+    /** Delete orders for good and put them back from their encrypted copy. */
+    public const ORDERS_DELETE = 'orders.delete';
+
+    /** List and delete pictures nobody uses. */
+    public const MEDIA_CLEAN = 'media.clean';
+
     /** Safe apps may only use these. */
     public const SAFE = [
         self::ADMIN_PAGE,
@@ -167,6 +181,11 @@ final class Capabilities
         self::AUTH_PASSWORD_LEGACY,
         self::ORDERS_REFUND,
         self::ADMIN_ASSETS_GLOBAL,
+        self::DISCOUNTS_WRITE,
+        self::DISCOUNTS_READ,
+        self::ORDERS_DATE,
+        self::ORDERS_DELETE,
+        self::MEDIA_CLEAN,
     ];
 
     /** @return array<string, string> */
@@ -215,6 +234,11 @@ final class Capabilities
             self::HTTP_OUTBOUND => 'Call listed remote URLs (certified apps only)',
             self::REVIEWS_READ => 'Read product reviews through the Module Query',
             self::ORDERS_REFUND => 'Refund orders through the payment gateway (certified apps only)',
+            self::DISCOUNTS_WRITE => 'Create voucher codes and manage its own ones (certified apps only)',
+            self::DISCOUNTS_READ => 'Read the voucher codes of the shop and what they bring for a cart (certified apps only)',
+            self::ORDERS_DATE => 'Change the date of orders (certified apps only)',
+            self::ORDERS_DELETE => 'Delete orders and put deleted orders back (certified apps only)',
+            self::MEDIA_CLEAN => 'Find and delete unused pictures (certified apps only)',
             self::OWN_TABLES => 'Keep its own data in tables declared in app.json (core tables are never touched)',
             self::SCHEMA_TABLES => 'Create prefixed tables (certified apps only)',
             self::ORDERS_READ => 'Read order data (certified apps only)',

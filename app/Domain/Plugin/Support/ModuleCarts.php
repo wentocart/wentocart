@@ -80,6 +80,15 @@ class ModuleCarts
         return $cart ? $this->serialize($cart) : null;
     }
 
+    /** Take the voucher code off a cart. False when it had none. */
+    public function removeVoucher(int $cartId): bool
+    {
+        $this->assertCanWrite();
+
+        return Cart::query()->whereKey($cartId)->where(fn ($query) => $query->whereNotNull('discount_rule_id')->orWhereNotNull('coupon_id'))
+            ->update(['discount_rule_id' => null, 'coupon_id' => null]) > 0;
+    }
+
     /**
      * Merge allowlisted scalar meta onto a cart (delivery date, option codes, …).
      *
@@ -153,6 +162,46 @@ class ModuleCarts
     {
         $this->assertCanWrite();
         \App\Domain\Checkout\CartEvents::deleteItems((int) $cartId, CartItem::query()->where('cart_id', $cartId));
+    }
+
+    /**
+     * Carts nobody touched for some days, the oldest first, with and without products or customer.
+     *
+     * @return list<array{id: int, customer_id: ?int, updated_at: string, item_count: int, value: float}>
+     */
+    public function old(int $days, int $limit = 100, bool $guestsOnly = false, bool $emptyOnly = false, int $afterId = 0): array
+    {
+        $this->assertCanRead();
+
+        return Cart::query()
+            ->with('items:id,cart_id,qty,unit_price')
+            ->where('id', '>', $afterId)
+            ->where('updated_at', '<', now()->subDays(max(1, $days)))
+            ->when($guestsOnly, fn ($q) => $q->whereNull('customer_id'))
+            ->when($emptyOnly, fn ($q) => $q->doesntHave('items'))
+            ->orderBy('id')
+            ->limit(max(1, min(500, $limit)))
+            ->get()
+            ->map(static fn (Cart $cart): array => [
+                'id' => (int) $cart->id,
+                'customer_id' => $cart->customer_id !== null ? (int) $cart->customer_id : null,
+                'updated_at' => (string) $cart->updated_at,
+                'item_count' => $cart->items->count(),
+                'value' => round((float) $cart->items->sum(fn ($item) => (float) $item->qty * (float) $item->unit_price), 2),
+            ])->values()->all();
+    }
+
+    /** Delete a cart with its products. Orders are not touched. False when there is no such cart. */
+    public function delete(int $cartId): bool
+    {
+        $this->assertCanWrite();
+        $cart = Cart::query()->find($cartId);
+        if (! $cart) {
+            return false;
+        }
+        \App\Domain\Checkout\CartEvents::deleteItems($cartId, CartItem::query()->where('cart_id', $cartId));
+
+        return (bool) $cart->delete();
     }
 
     /**

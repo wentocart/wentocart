@@ -35,6 +35,8 @@ class CancelUnpaidOrdersCommand extends Command
         Order::query()
             ->whereIn('payment_status', ['pending', 'partial'])
             ->whereNotIn('status', ['cancelled', 'refunded', 'completed', 'shipped'])
+            // Orders an extension brought in are paid (or not) on their own channel.
+            ->where(fn ($query) => $query->whereNull('channel')->orWhere('channel', '!=', 'connector'))
             ->where('created_at', '<=', $cutoff)
             ->orderBy('id')
             ->chunkById(50, function ($orders) use ($stages, &$cancelled) {

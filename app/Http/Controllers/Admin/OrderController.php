@@ -7,6 +7,7 @@ use App\Domain\Catalog\Models\Product;
 use App\Domain\Catalog\Services\InventoryService;
 use App\Domain\Catalog\Services\PreorderService;
 use App\Domain\Customer\Models\Customer;
+use App\Domain\Customer\Models\CustomerAddress;
 use App\Domain\Customer\Services\StoreCreditService;
 use App\Domain\Localization\Models\Currency;
 use App\Domain\Ops\ShopStats;
@@ -207,6 +208,7 @@ class OrderController extends Controller
             'billing_address.line1' => ['required', 'string'],
             'billing_address.city' => ['required', 'string'],
             'billing_address.country_code' => ['required', 'string'],
+            ...self::optionalAddressRules('billing_address'),
             'shipping_address' => ['nullable', 'array'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
@@ -228,6 +230,8 @@ class OrderController extends Controller
             'created_at' => ['nullable', 'date'],
             'draft' => ['nullable', 'boolean'],
         ]);
+
+        $data['billing_address'] = $this->completeAddress($data['billing_address'], (int) $data['customer_id']);
 
         OrderStageCatalog::seed();
         $totals = $this->buildOrderTotals($data);
@@ -605,6 +609,7 @@ class OrderController extends Controller
             'billing_address.line1' => ['required', 'string'],
             'billing_address.city' => ['required', 'string'],
             'billing_address.country_code' => ['required', 'string'],
+            ...self::optionalAddressRules('billing_address'),
             'shipping_address' => ['nullable', 'array'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['nullable', 'integer', 'exists:products,id'],
@@ -627,6 +632,19 @@ class OrderController extends Controller
             'shipping_total' => ['nullable', 'numeric', 'min:0'],
             'created_at' => ['nullable', 'date'],
         ]);
+
+        $data['billing_address'] = $this->completeAddress(
+            $data['billing_address'],
+            (int) $data['customer_id'],
+            is_array($order->billing_address) ? $order->billing_address : [],
+        );
+        if (is_array($data['shipping_address'] ?? null) && $data['shipping_address'] !== []) {
+            $data['shipping_address'] = $this->completeAddress(
+                $data['shipping_address'],
+                (int) $data['customer_id'],
+                is_array($order->shipping_address) ? $order->shipping_address : [],
+            );
+        }
 
         $stage = OrderStage::query()->whereKey((int) $data['order_stage_id'])->firstOrFail();
         $data['status'] = $stage->code;
@@ -1733,6 +1751,55 @@ class OrderController extends Controller
             'shipping_tax' => round($shipTax, 2),
             'grand_total' => round($subtotal - $discountTotal + $taxTotal + $shippingTotal, 2),
         ];
+    }
+
+    /**
+     * validate() returns only the address fields that have a rule, so each optional one needs its own.
+     *
+     * @return array<string, list<string>>
+     */
+    private static function optionalAddressRules(string $prefix): array
+    {
+        $rules = [$prefix.'.id' => ['nullable', 'integer']];
+        foreach (['last_name', 'company', 'tax_id', 'phone', 'line2', 'state', 'postal_code'] as $field) {
+            $rules[$prefix.'.'.$field] = ['nullable', 'string', 'max:255'];
+        }
+
+        return $rules;
+    }
+
+    /**
+     * The order forms do not send every address field (company, tax number, second line). A field that was not sent
+     * is taken from the order before, or from the address book, as long as it is still the same address.
+     *
+     * @param  array<string, mixed>  $address
+     * @param  array<string, mixed>  $before
+     * @return array<string, mixed>
+     */
+    private function completeAddress(array $address, int $customerId, array $before = []): array
+    {
+        $sources = [$before];
+        if (! empty($address['id'])) {
+            $sources[] = CustomerAddress::query()
+                ->where('customer_id', $customerId)
+                ->find((int) $address['id'])
+                ?->only(['line1', 'city', 'country_code', 'company', 'tax_id', 'line2']) ?? [];
+        }
+
+        foreach ($sources as $source) {
+            foreach (['line1', 'city', 'country_code'] as $field) {
+                if (trim((string) ($source[$field] ?? '')) !== trim((string) ($address[$field] ?? ''))) {
+                    continue 2;
+                }
+            }
+            foreach (['company', 'tax_id', 'line2'] as $field) {
+                if (! array_key_exists($field, $address) && ! empty($source[$field])) {
+                    $address[$field] = $source[$field];
+                }
+            }
+        }
+
+        return $address;
     }
 
     /**

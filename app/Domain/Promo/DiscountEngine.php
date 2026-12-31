@@ -334,6 +334,45 @@ class DiscountEngine
         return round(array_sum(array_slice($units, 0, $free)), 2);
     }
 
+    /**
+     * Why a voucher code does or does not fit this cart. Reason: '' (fits), over, used (limit for this customer),
+     * people (group, customer, country, currency, extension), products, quantity, amount.
+     *
+     * @param  list<array{product: ?Product, qty: int, line_total: float}>  $lines
+     * @return array{reason: string, missing_amount: float, missing_qty: int, amount: float}
+     */
+    public function explain(DiscountRule $rule, DiscountContext $context, array $lines): array
+    {
+        $rule->loadMissing('conditions');
+        $answer = static fn (string $reason, float $amount = 0.0, float $missing = 0.0, int $pieces = 0): array => ['reason' => $reason, 'missing_amount' => round($missing, 2), 'missing_qty' => $pieces, 'amount' => round($amount, 2)];
+        if (! $rule->isLive()) {
+            return $answer('over');
+        }
+        if (! $this->withinPerCustomerLimit($rule, $context)) {
+            return $answer('used');
+        }
+        if (! $this->contextMatches($rule, $context)) {
+            return $answer('people');
+        }
+        $matching = array_intersect_key($lines, array_flip($this->eligibleLineKeys($rule, $context, $lines)));
+        if ($matching === []) {
+            return $answer('products');
+        }
+        $qty = array_sum(array_map(static fn (array $line): int => (int) $line['qty'], $matching));
+        $need = max((int) ($rule->min_qty ?? 0), $rule->action === 'buy_x_get_y' ? max(1, (int) $rule->value) + 1 : 0);
+        $least = $rule->min_cart === null ? 0.0 : (float) $rule->convertAmount((float) $rule->min_cart, Money::defaultCode());
+        if ($qty < $need) {
+            return $answer('quantity', 0.0, max(0.0, $least - $context->cartSubtotal), $need - $qty);
+        }
+        if ($context->cartSubtotal < $least) {
+            return $answer('amount', 0.0, $least - $context->cartSubtotal);
+        }
+
+        return $answer('', $rule->action === 'buy_x_get_y'
+            ? $this->bogoReduction($rule, $context, $lines)
+            : $rule->reductionFor((float) array_sum(array_map(static fn (array $line): float => (float) $line['line_total'], $matching))));
+    }
+
     protected function meetsMinCart(DiscountRule $rule, float $cartSubtotal): bool
     {
         if ($rule->min_cart === null) {

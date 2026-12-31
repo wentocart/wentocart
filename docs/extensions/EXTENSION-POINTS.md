@@ -155,7 +155,7 @@ Joins and selects are allowlisted in `ExtensionCatalog::lists()`.
 | `filter.tax.calculate` | Certified. Replace the tax amount (clamped) |
 | `filter.shipping.rate` | Certified. Change one shipping method's price. Payload: `price`, `method_id`, `code`, `driver`, `currency`, `destination`, `items`, `cart_subtotal`, `cart_weight`, `customer_group_id`. Only `price` may change; it never goes below 0. Applied wherever the method is priced, so the shown and charged price match |
 | `filter.discount.eligible` | Certified. Withdraw a discount rule for this cart. Return `eligible => false`; an app can never make a rule apply |
-| `filter.order.number` / `filter.invoice.number` | Certified. Number formats |
+| `filter.order.number` / `filter.invoice.number` | Certified. Number formats. Return `number`. The invoice hook also gets `sequence`, `order_id`, `order_number`, `order_date` and `store_id`; letters, digits, space and `. _ / -`, up to 48 characters, and no number twice (called since 1.2.0) |
 | `action.shipping.rates.collect` | Read-only notice with the rates offered (`cart_id`, `currency`, `destination`, `rates`) |
 | `view.{slot}` | Mirror of each view slot id |
 | `action.{name}.before` / `.after` | See actions below |

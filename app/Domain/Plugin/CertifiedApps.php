@@ -28,6 +28,12 @@ final class CertifiedApps
             Capabilities::SECURITY_CSP,
             // Admin scripts for payment screens. The app already runs reviewed server code, which reaches further.
             Capabilities::ADMIN_ASSETS_GLOBAL,
+            // Each one works only inside its own guarded API, and the merchant sees it before switching the app on.
+            Capabilities::DISCOUNTS_WRITE,
+            Capabilities::DISCOUNTS_READ,
+            Capabilities::ORDERS_DATE,
+            Capabilities::ORDERS_DELETE,
+            Capabilities::MEDIA_CLEAN,
         ]);
 
         return array_diff($caps, $allowed) === [];

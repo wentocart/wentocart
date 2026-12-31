@@ -183,8 +183,15 @@ class ModuleCatalogWrite
         if (! $product) {
             throw ValidationException::withMessages(['id' => 'Product '.$id.' was not found.']);
         }
-        $payload = $this->normalize($input, forUpdate: true, existing: $product);
-        app(ProductService::class)->save($payload, $product);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($product, $input): void {
+            // Stock goes through the stock journal, so warehouses and the product keep the same total.
+            if (isset($input['stock_qty']) && is_numeric($input['stock_qty'])) {
+                app(\App\Domain\Catalog\Services\InventoryService::class)->setStock($product, (float) $input['stock_qty'], null, $this->stockReference());
+                $product = $product->fresh();
+                unset($input['stock_qty']);
+            }
+            app(ProductService::class)->save($this->normalize($input, forUpdate: true, existing: $product), $product);
+        });
     }
 
     /** @return list<array{code: string, name: string, is_default: bool}> */
@@ -252,7 +259,7 @@ class ModuleCatalogWrite
     /**
      * Exact SKU lookup for connector matching.
      *
-     * @return array{id: int, sku: string, name: string, price: float, stock_qty: int, is_enabled: bool}|null
+     * @return array{id: int, sku: string, name: string, price: float, stock_qty: int|float, is_enabled: bool}|null
      */
     public function findBySku(string $sku): ?array
     {
@@ -275,7 +282,7 @@ class ModuleCatalogWrite
             'sku' => (string) $product->sku,
             'name' => (string) ($product->translations->first()?->name ?? $product->sku),
             'price' => (float) $product->price,
-            'stock_qty' => (int) $product->stock_qty,
+            'stock_qty' => floor((float) $product->stock_qty) === (float) $product->stock_qty ? (int) $product->stock_qty : (float) $product->stock_qty,
             'is_enabled' => (bool) $product->is_enabled,
         ];
     }
@@ -582,48 +589,32 @@ class ModuleCatalogWrite
         }
 
         $locale = Language::defaultCode();
-        $attrSlug = Str::slug($attrName, '_');
-        $attr = CatalogAttribute::query()
-            ->where('code', $attrSlug)
-            ->orWhereHas('translations', fn ($q) => $q->where('language_code', $locale)->where('name', $attrName))
-            ->first();
+        [$attr, $val] = \Illuminate\Support\Facades\DB::transaction(function () use ($attrName, $valName, $locale): array {
+            $attr = $this->matchOption(CatalogAttribute::query(), 'name', $attrName, $locale);
+            if (! $attr) {
+                $attr = CatalogAttribute::query()->create([
+                    'code' => $this->freeOptionCode(CatalogAttribute::query(), $attrName, 'attr'),
+                    'type' => 'select',
+                    'is_enabled' => true,
+                    'position' => 0,
+                ]);
+                AttributeTranslation::query()->create(['attribute_id' => $attr->id, 'language_code' => $locale, 'name' => $attrName]);
+            }
 
-        if (! $attr) {
-            $attr = CatalogAttribute::query()->create([
-                'code' => $attrSlug !== '' ? $attrSlug : ('attr_'.Str::random(6)),
-                'type' => 'select',
-                'is_enabled' => true,
-                'position' => 0,
-            ]);
-            AttributeTranslation::query()->create([
-                'catalog_attribute_id' => $attr->id,
-                'language_code' => $locale,
-                'name' => $attrName,
-            ]);
-        }
+            $values = fn () => AttributeValue::query()->where('attribute_id', $attr->id);
+            $val = $this->matchOption($values(), 'value', $valName, $locale);
+            if (! $val) {
+                $val = AttributeValue::query()->create([
+                    'attribute_id' => $attr->id,
+                    'code' => $this->freeOptionCode($values(), $valName, 'val'),
+                    'is_enabled' => true,
+                    'position' => 0,
+                ]);
+                AttributeValueTranslation::query()->create(['attribute_value_id' => $val->id, 'language_code' => $locale, 'value' => $valName]);
+            }
 
-        $valCode = Str::slug($valName, '_');
-        $val = AttributeValue::query()
-            ->where('attribute_id', $attr->id)
-            ->where(function ($q) use ($valCode, $locale, $valName) {
-                $q->where('code', $valCode)
-                    ->orWhereHas('translations', fn ($t) => $t->where('language_code', $locale)->where('name', $valName));
-            })
-            ->first();
-
-        if (! $val) {
-            $val = AttributeValue::query()->create([
-                'attribute_id' => $attr->id,
-                'code' => $valCode !== '' ? $valCode : ('val_'.Str::random(6)),
-                'is_enabled' => true,
-                'position' => 0,
-            ]);
-            AttributeValueTranslation::query()->create([
-                'attribute_value_id' => $val->id,
-                'language_code' => $locale,
-                'name' => $valName,
-            ]);
-        }
+            return [$attr, $val];
+        });
 
         return [
             'attribute_id' => (int) $attr->id,
@@ -631,6 +622,31 @@ class ModuleCatalogWrite
             'value_id' => (int) $val->id,
             'value_name' => $valName,
         ];
+    }
+
+    /** An attribute or value with this name, else one whose code stands for it ("C" and "C+" share a code but are not the same). */
+    private function matchOption(\Illuminate\Database\Eloquent\Builder $query, string $column, string $name, string $locale): CatalogAttribute|AttributeValue|null
+    {
+        $exact = (clone $query)->whereHas('translations', fn ($q) => $q->where('language_code', $locale)->where($column, $name))->orderBy('id')->first();
+        $code = Str::slug($name, '_');
+        if ($exact || $code === '') {
+            return $exact;
+        }
+        $row = (clone $query)->where('code', $code)->first();
+        $known = trim((string) $row?->translations()->where('language_code', $locale)->value($column));
+        $plain = static fn (string $text): string => (string) preg_replace('/[\s_-]+/u', '', mb_strtolower($text));
+
+        return $known !== '' && Str::slug($known, '_') === $code && $plain($known) !== $plain($name) ? null : $row;
+    }
+
+    private function freeOptionCode(\Illuminate\Database\Eloquent\Builder $query, string $name, string $prefix): string
+    {
+        $base = Str::limit(Str::slug($name, '_'), 200, '') ?: $prefix.'_'.Str::lower(Str::random(6));
+        for ($code = $base, $i = 2; (clone $query)->where('code', $code)->exists(); $i++) {
+            $code = $base.'_'.$i;
+        }
+
+        return $code;
     }
 
     /**
@@ -662,7 +678,7 @@ class ModuleCatalogWrite
                 'attribute_id' => (int) $av->attribute_id,
                 'attribute_name' => (string) ($av->attribute?->translations->first()?->name ?? $av->attribute?->code ?? ''),
                 'value_id' => (int) $av->id,
-                'value_name' => (string) ($av->translations->first()?->name ?? $av->code ?? ''),
+                'value_name' => (string) ($av->translations->first()?->value ?? $av->code ?? ''),
             ])->values()->all();
 
             return [
@@ -671,9 +687,14 @@ class ModuleCatalogWrite
                 'attribute_value_ids' => $v->attributeValues->pluck('id')->map(fn ($id) => (int) $id)->values()->all(),
                 'attributes' => $attrs,
                 'sku' => (string) $v->sku,
+                'barcode' => (string) $v->barcode,
                 'price' => $v->price !== null ? (float) $v->price : (float) $product->price,
+                'sale_price' => $v->sale_price !== null ? (float) $v->sale_price : null,
+                'sale_price_type' => (string) $v->sale_price_type,
                 'weight' => $v->weight !== null ? (float) $v->weight : 0.0,
                 'stock_qty' => (float) $v->stock_qty,
+                'manage_stock' => (bool) $v->manage_stock,
+                'image_id' => $v->cover_image_id ? (int) $v->cover_image_id : null,
                 'is_enabled' => (bool) $v->is_enabled,
                 'is_default' => (bool) $v->is_default,
                 'position' => (int) $v->position,
@@ -875,16 +896,23 @@ class ModuleCatalogWrite
     }
 
     /**
-     * Fast stock-only update without rewriting translations or SEO fields.
+     * Fast stock-only update without rewriting translations or SEO fields. Give $combinationId for one variant; the
+     * product total follows. The change is in the stock history and fires action.inventory.changed with the reference
+     * "ext:{vendor}/{name}", so an extension can skip its own changes.
      */
-    public function updateStock(int $productId, int $qty): void
+    public function updateStock(int $productId, int|float $qty, ?int $combinationId = null): void
     {
         $this->assertCanWrite();
         $product = Product::query()->find($productId);
         if (! $product) {
             throw ValidationException::withMessages(['id' => 'Product '.$productId.' was not found.']);
         }
-        $product->update(['stock_qty' => max(0, $qty)]);
+        app(\App\Domain\Catalog\Services\InventoryService::class)->setStock($product, (float) $qty, $combinationId, $this->stockReference());
+    }
+
+    private function stockReference(): string
+    {
+        return 'ext:'.$this->manifest->id();
     }
 
     /**
@@ -1234,7 +1262,7 @@ class ModuleCatalogWrite
             'type' => $existing?->type ?: 'simple',
             'sku' => $sku,
             'price' => (float) $price,
-            'stock_qty' => (int) ($clean['stock_qty'] ?? $existing?->stock_qty ?? 0),
+            'stock_qty' => round((float) ($clean['stock_qty'] ?? $existing?->stock_qty ?? 0), 3),
             'is_enabled' => array_key_exists('is_enabled', $clean)
                 ? (bool) $clean['is_enabled']
                 : (bool) ($existing?->is_enabled ?? true),

@@ -581,7 +581,7 @@ class CombinationService
 
     public function syncParentInventory(Product $product): void
     {
-        $total = (int) $product->variants()
+        $total = (float) $product->variants()
             ->where('is_enabled', true)
             ->where('manage_stock', true)
             ->sum('stock_qty');

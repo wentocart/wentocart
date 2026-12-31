@@ -79,7 +79,7 @@ class ModuleTablesTest extends TestCase
             $this->assertSame('1.0.0', PlatformMeta::installedVersion());
             \Database\Upgrades\V1_1_0_ZzRetryProbe::$fail = false;
             (new PlatformUpgradeService)->apply();
-            $this->assertSame('1.1.0', PlatformMeta::installedVersion());
+            $this->assertSame((string) config('wento.version'), PlatformMeta::installedVersion());
             $this->assertSame(1, \Database\Upgrades\V1_1_0_ZzRetryProbe::$ran);
         } finally {
             File::delete($file);

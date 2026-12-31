@@ -2,6 +2,7 @@
 
 namespace App\Domain\Order;
 
+use App\Domain\Catalog\Models\InventoryMovement;
 use App\Domain\Catalog\Services\InventoryService;
 use App\Domain\Ops\ShopStats;
 use App\Domain\Order\Models\Order;
@@ -153,14 +154,78 @@ class OrderStageService
         });
     }
 
-    protected function restockOrder(Order $order): void
+    /**
+     * Change the stage for a connector: no mail to the buyer and no change of the payment status. Stock follows as usual,
+     * but goods of an imported order move only when the import booked them.
+     */
+    public function moveQuietly(Order $order, OrderStage $stage, string $comment): void
+    {
+        $previous = (string) $order->status;
+        ShopMailer::withoutMailTo($order->email, fn () => DB::transaction(function () use ($order, $stage, $comment, $previous): void {
+            $order->updateTrusted(['status' => $stage->code, 'order_stage_id' => $stage->id]);
+            if ($previous !== $stage->code) {
+                if (OrderSettings::shouldDeductForStatus($stage->code) && $order->channel !== 'connector') {
+                    $this->deductOrderStock($order);
+                }
+                if ($stage->stock_move === 'return') {
+                    $this->restockOrder($order, bookedOnly: $order->channel === 'connector');
+                }
+            }
+            $order->statusHistories()->create(['status' => $stage->code, 'order_stage_id' => $stage->id, 'comment' => $comment]);
+            ShopStats::flushOrders();
+        }));
+    }
+
+    /** Take the goods of an order that was sold elsewhere out of stock, also when there is not enough left. */
+    public function bookSoldElsewhere(Order $order): void
+    {
+        // Fresh: creating a paid order already read its goods, before there were any.
+        $order->load(['items.product']);
+        foreach ($order->items as $item) {
+            $product = $item->product;
+            if (! $product || $product->isGiftCard() || $product->isRental()) {
+                continue;
+            }
+            if ($product->isCombination() && ! $item->combination_id) {
+                continue;
+            }
+            $lineRef = InventoryService::lineReference((string) $order->number, (int) $item->id);
+            $warehouse = $this->inventory->pickWarehouse($product, (float) $item->qty);
+            $item->update(['warehouse_id' => $warehouse->id]);
+            $this->inventory->deduct(
+                $product,
+                (float) $item->qty,
+                InventoryMovement::ACTION_SALE,
+                $lineRef,
+                $warehouse,
+                $item->combination_id ? (int) $item->combination_id : null,
+                alreadySold: true,
+            );
+        }
+    }
+
+    private function wasBooked(string $lineRef): bool
+    {
+        return InventoryMovement::query()
+            ->where('action', InventoryMovement::ACTION_SALE)
+            ->where(fn ($q) => $q->where('reference', $lineRef)->orWhere('reference', 'like', addcslashes($lineRef, '\\%_').'#%'))
+            ->exists();
+    }
+
+    /** Put the goods of an order back into stock, whatever the setting for cancelled orders says (order deletion). */
+    public function returnStock(Order $order): void
+    {
+        $this->restockOrder($order, true);
+    }
+
+    protected function restockOrder(Order $order, bool $always = false, bool $bookedOnly = false): void
     {
         $order->loadMissing(['items.product']);
         $ref = $order->number ?? ('ORD-'.$order->id);
         $rentals = app(\App\Domain\Catalog\Services\RentalProductService::class);
         foreach ($order->items as $item) {
             $lineRef = InventoryService::lineReference($ref, (int) $item->id);
-            if (! $item->product) {
+            if (! $item->product || ($bookedOnly && ! $this->wasBooked($lineRef))) {
                 continue;
             }
             if ($item->product->isRental()) {
@@ -182,19 +247,19 @@ class OrderStageService
             );
             $this->inventory->release(
                 $item->product,
-                (int) $item->qty,
+                (float) $item->qty,
                 $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
                 $selection,
             );
-            if (! OrderSettings::restockOnCancellation()) {
+            if (! $always && ! OrderSettings::restockOnCancellation()) {
                 continue;
             }
             $this->inventory->restock(
                 $item->product,
-                (int) $item->qty,
-                \App\Domain\Catalog\Models\InventoryMovement::ACTION_RESTOCK,
+                (float) $item->qty,
+                InventoryMovement::ACTION_RESTOCK,
                 $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
@@ -235,7 +300,7 @@ class OrderStageService
             );
             $this->inventory->release(
                 $product,
-                (int) $item->qty,
+                (float) $item->qty,
                 $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,
@@ -243,8 +308,8 @@ class OrderStageService
             );
             $this->inventory->deduct(
                 $product,
-                (int) $item->qty,
-                \App\Domain\Catalog\Models\InventoryMovement::ACTION_SALE,
+                (float) $item->qty,
+                InventoryMovement::ACTION_SALE,
                 $lineRef,
                 $warehouse,
                 $item->combination_id ? (int) $item->combination_id : null,

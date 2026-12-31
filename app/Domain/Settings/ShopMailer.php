@@ -42,10 +42,40 @@ class ShopMailer
         $this->sendTemplate($def['template'], $vars, $to);
     }
 
+    /** @var array<string, int> addresses that get no mail right now (see withoutMailTo) */
+    private static array $muted = [];
+
+    /**
+     * Run something without any mail to this address: imported orders and quiet status changes never write to the buyer.
+     * Mail to the shop's own staff still goes out.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public static function withoutMailTo(?string $email, callable $work): mixed
+    {
+        $key = strtolower(trim((string) $email));
+        self::$muted[$key] = (self::$muted[$key] ?? 0) + 1;
+        try {
+            return $work();
+        } finally {
+            if (--self::$muted[$key] < 1) {
+                unset(self::$muted[$key]);
+            }
+        }
+    }
+
+    private static function isMuted(string $email): bool
+    {
+        return isset(self::$muted[strtolower(trim($email))]);
+    }
+
     public function sendTemplate(string $code, array $vars, ?string $to): void
     {
         $to = is_string($to) ? trim($to) : '';
-        if ($to === '' || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        if ($to === '' || self::isMuted($to) || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return;
         }
 
@@ -91,7 +121,7 @@ class ShopMailer
     public function sendHtml(string $to, string $subject, string $html, string $code = 'invoice'): bool
     {
         $to = trim($to);
-        if ($to === '' || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        if ($to === '' || self::isMuted($to) || ! filter_var($to, FILTER_VALIDATE_EMAIL)) {
             return false;
         }
 

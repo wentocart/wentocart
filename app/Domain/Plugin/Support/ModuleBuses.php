@@ -66,6 +66,12 @@ class ModuleBuses
     /** @var array{css: list<string>, js: list<string>} */
     protected static array $adminAssets = ['css' => [], 'js' => []];
 
+    /** Files of one kind that a single extension may add. There is no limit for all extensions together. */
+    private const ASSETS_PER_EXTENSION = 20;
+
+    /** @var array<string, int> */
+    private static array $assetCounts = [];
+
     /** @var list<callable> */
     protected static array $impersonationPolicies = [];
 
@@ -96,6 +102,7 @@ class ModuleBuses
         self::$scheduleTicks = [];
         self::$storefrontAssets = ['css' => [], 'js' => []];
         self::$adminAssets = ['css' => [], 'js' => []];
+        self::$assetCounts = [];
         self::$impersonationPolicies = [];
         self::$impersonationStartedListeners = [];
         self::$impersonationStoppedListeners = [];
@@ -844,12 +851,20 @@ class ModuleBuses
         }
         foreach (['css', 'js'] as $kind) {
             foreach (is_array($assets[$kind] ?? null) ? $assets[$kind] : [] as $file) {
-                if (! is_string($file) || trim($file) === '' || str_contains($file, '..') || count(self::$storefrontAssets[$kind]) >= 20) {
+                if (! is_string($file) || trim($file) === '' || str_contains($file, '..') || ! self::roomForAsset($manifest, 'storefront.'.$kind)) {
                     continue;
                 }
                 self::$storefrontAssets[$kind][] = $manifest->publicAssetUrl($file);
             }
         }
+    }
+
+    private static function roomForAsset(PluginManifest $manifest, string $kind): bool
+    {
+        $key = $manifest->vendor.'/'.$manifest->name.'/'.$kind;
+        self::$assetCounts[$key] = (self::$assetCounts[$key] ?? 0) + 1;
+
+        return self::$assetCounts[$key] <= self::ASSETS_PER_EXTENSION;
     }
 
     /**
@@ -866,7 +881,7 @@ class ModuleBuses
         foreach (['css', 'js'] as $kind) {
             foreach (is_array($assets[$kind] ?? null) ? $assets[$kind] : [] as $file) {
                 if (! is_string($file) || trim($file) === '' || str_contains($file, '..') || ! str_starts_with(ltrim($file, '/'), 'assets/')
-                    || count(self::$adminAssets[$kind]) >= 20) {
+                    || ! self::roomForAsset($manifest, 'admin.'.$kind)) {
                     continue;
                 }
                 self::$adminAssets[$kind][] = $manifest->publicAssetUrl($file);

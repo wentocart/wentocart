@@ -69,6 +69,7 @@ function render_compat(array $compat): void
         'steps' => wrapper_install_steps('System Check'),
         'heading' => 'System compatibility check',
         'paragraphs' => [
+            ...(wrapper_shop_version() !== null ? ['This will install WentoCart '.wrapper_shop_version().'.'] : []),
             'Only the PHP serving this page is checked. The shop stays packed until you continue.',
         ],
         'aside' => 'Fix any failed checks, then continue. Other PHP installs on this computer are ignored.',

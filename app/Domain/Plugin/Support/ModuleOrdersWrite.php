@@ -3,17 +3,21 @@
 namespace App\Domain\Plugin\Support;
 
 use App\Domain\Localization\Models\Currency;
+use App\Domain\Localization\Money;
 use App\Domain\Order\Models\Order;
 use App\Domain\Order\Models\OrderComment;
 use App\Domain\Order\Models\OrderItem;
 use App\Domain\Order\Models\OrderStage;
-use App\Domain\Order\Models\OrderStatusHistory;
 use App\Domain\Order\OrderStageService;
 use App\Domain\Order\Services\OrderNumberService;
+use App\Domain\Payment\Models\PaymentMethod;
 use App\Domain\Plugin\Capabilities;
 use App\Domain\Plugin\PluginManifest;
+use App\Domain\Settings\ShopMailer;
+use App\Domain\Shipping\Models\ShippingMethod;
 use App\Domain\Store\StoreContext;
 use App\Models\Admin;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
@@ -184,7 +188,7 @@ class ModuleOrdersWrite
             throw ValidationException::withMessages(['status' => 'Invalid order stage.']);
         }
         $note = $comment !== null
-            ? Str::limit(trim(strip_tags($comment)), 500, '')
+            ? Str::limit(trim(strip_tags($comment)), 250, '')
             : null;
 
         $stage = app(\App\Domain\Order\OrderStageService::class)->findByCode($code);
@@ -270,7 +274,18 @@ class ModuleOrdersWrite
     }
 
     /**
-     * Create a historical/imported order without sending buyer emails or decrementing stock.
+     * Create a historical/imported order without sending buyer emails.
+     *
+     * Besides email, number, customer_id, currency, total, subtotal, shipping, tax, paid, stage_code, addresses, note and
+     * items, since 1.2.0:
+     * - discount, fee: totals of the order
+     * - currency_rate: units of the order currency for 1 of the shop currency; default is the rate of the shop
+     * - payment_method, shipping_method: id or code of a method of this shop
+     * - placed_at: the real date of the order (a date in the future or before 2000 is ignored)
+     * - book_stock: true takes the goods out of stock, for orders sold just now on another channel. Items need a product_id,
+     *   and a combination_id for variants. Stock may fall below zero, because the goods are sold already.
+     *
+     * An order number that exists already returns that order; nothing is changed or booked twice.
      *
      * @param  array<string, mixed>  $input
      */
@@ -295,12 +310,21 @@ class ModuleOrdersWrite
         $total = max(0.0, round((float) ($input['total'] ?? 0), 2));
         $shipping = max(0.0, round((float) ($input['shipping'] ?? 0), 2));
         $tax = max(0.0, round((float) ($input['tax'] ?? 0), 2));
-        $subtotal = isset($input['subtotal']) ? max(0.0, round((float) $input['subtotal'], 2)) : max(0.0, round($total - $shipping - $tax, 2));
+        $discount = max(0.0, round((float) ($input['discount'] ?? 0), 2));
+        $fee = max(0.0, round((float) ($input['fee'] ?? 0), 2));
+        $subtotal = isset($input['subtotal']) ? max(0.0, round((float) $input['subtotal'], 2)) : max(0.0, round($total - $shipping - $tax - $fee + $discount, 2));
         $paid = (bool) ($input['paid'] ?? false);
         $stageCode = trim((string) ($input['stage_code'] ?? ($paid ? 'processing' : 'pending')));
         $stage = app(OrderStageService::class)->findByCode($stageCode);
         $defaultCurrency = (string) (Currency::query()->where('is_default', true)->value('code') ?: 'USD');
         $currency = strtoupper(trim((string) ($input['currency'] ?? $defaultCurrency)));
+
+        $rate = is_numeric($input['currency_rate'] ?? null) && (float) $input['currency_rate'] > 0
+            ? round((float) $input['currency_rate'], 6)
+            : ($currency === $defaultCurrency ? 1.0 : Money::rateFor($currency));
+        $placedAt = $this->importedDate($input['placed_at'] ?? null);
+        $paymentMethodId = $this->methodId(PaymentMethod::class, $input['payment_method'] ?? null);
+        $shippingMethodId = $this->methodId(ShippingMethod::class, $input['shipping_method'] ?? null);
 
         $billingAddress = $this->normalizeImportedAddress($input['billing_address'] ?? null);
         $shippingAddress = $this->normalizeImportedAddress($input['shipping_address'] ?? null, $billingAddress);
@@ -319,8 +343,8 @@ class ModuleOrdersWrite
         ], fn ($v) => $v !== null && $v !== '');
 
         // Order, items and note land together, so a failed import never leaves a half order that a retry would then skip.
-        return (int) \Illuminate\Support\Facades\DB::transaction(function () use ($input, $email, $number, $stage, $paid, $currency, $subtotal, $shipping, $tax, $total, $billingAddress, $shippingAddress, $paymentDetails, $fulfillmentDetails): int {
-            $order = Order::createTrusted([
+        return (int) \Illuminate\Support\Facades\DB::transaction(function () use ($input, $email, $number, $stage, $paid, $currency, $rate, $placedAt, $paymentMethodId, $shippingMethodId, $subtotal, $discount, $fee, $shipping, $tax, $total, $billingAddress, $shippingAddress, $paymentDetails, $fulfillmentDetails): int {
+            $order = ShopMailer::withoutMailTo($email, fn () => Order::createTrusted([
                 // Scheduled and CLI imports have no web request; never save an order that no store shows.
                 'store_id' => app(StoreContext::class)->requireId(),
                 // Only a customer of this store; an id from another store is dropped.
@@ -333,8 +357,10 @@ class ModuleOrdersWrite
                 'order_stage_id' => $stage?->id,
                 'payment_status' => $paid ? 'paid' : 'pending',
                 'currency_code' => $currency !== '' ? $currency : 'USD',
-                'currency_rate' => 1,
+                'currency_rate' => $rate,
                 'subtotal' => $subtotal,
+                'discount_total' => $discount,
+                'fee_total' => $fee,
                 'shipping_total' => $shipping,
                 'tax_total' => $tax,
                 'grand_total' => $total,
@@ -344,8 +370,10 @@ class ModuleOrdersWrite
                 'shipping_address' => $shippingAddress,
                 'payment_details' => $paymentDetails !== [] ? $paymentDetails : null,
                 'fulfillment_details' => $fulfillmentDetails !== [] ? $fulfillmentDetails : null,
+                'payment_method_id' => $paymentMethodId,
+                'shipping_method_id' => $shippingMethodId,
                 'channel' => 'connector',
-            ]);
+            ] + ($placedAt ? ['created_at' => $placedAt] : [])));
 
             foreach ((array) ($input['items'] ?? []) as $item) {
                 if (! is_array($item)) {
@@ -368,6 +396,12 @@ class ModuleOrdersWrite
                     'total' => $lineTotal,
                 ]);
             }
+            if ($placedAt) {
+                OrderItem::query()->where('order_id', $order->id)->update(['created_at' => $placedAt]);
+            }
+            if (filter_var($input['book_stock'] ?? false, FILTER_VALIDATE_BOOL)) {
+                app(OrderStageService::class)->bookSoldElsewhere($order);
+            }
 
             if (! empty($input['note']) && is_string($input['note'])) {
                 $this->addPrivateNote((int) $order->id, Str::limit(trim(strip_tags($input['note'])), 500, ''));
@@ -375,6 +409,34 @@ class ModuleOrdersWrite
 
             return (int) $order->id;
         });
+    }
+
+    private function importedDate(mixed $raw): ?Carbon
+    {
+        if (! is_scalar($raw) || trim((string) $raw) === '') {
+            return null;
+        }
+        try {
+            $date = Carbon::parse(trim((string) $raw))->setTimezone((string) config('app.timezone'));
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return $date->isFuture() || $date->year < 2000 ? null : $date;
+    }
+
+    /**
+     * @param  class-string<PaymentMethod|ShippingMethod>  $model
+     */
+    private function methodId(string $model, mixed $idOrCode): ?int
+    {
+        if (! is_scalar($idOrCode) || trim((string) $idOrCode) === '') {
+            return null;
+        }
+        $key = trim((string) $idOrCode);
+        $id = $model::query()->where('code', $key)->value('id') ?: (ctype_digit($key) ? $model::query()->whereKey((int) $key)->value('id') : null);
+
+        return $id ? (int) $id : null;
     }
 
     /** A staff-only order comment written on behalf of this extension. */
@@ -393,7 +455,8 @@ class ModuleOrdersWrite
     }
 
     /**
-     * Update order stage/status quietly (no buyer email) during connector sync.
+     * Update order stage/status quietly (no buyer email) during connector sync. The payment status stays as it is
+     * (setPaymentStatus). A cancelled or returned order gives its goods back; an imported one only when book_stock was used.
      */
     public function setStatusQuiet(int $orderId, string $stageCode, ?string $comment = null): void
     {
@@ -408,18 +471,8 @@ class ModuleOrdersWrite
             throw ValidationException::withMessages(['status' => 'Unknown or disabled order stage.']);
         }
 
-        $from = (string) $order->status;
-        $order->updateTrusted([
-            'status' => $stage->code,
-            'order_stage_id' => $stage->id,
-        ]);
-
-        OrderStatusHistory::query()->create([
-            'order_id' => $order->id,
-            'from_status' => $from,
-            'to_status' => $stage->code,
-            'comment' => $comment !== null ? Str::limit(trim(strip_tags($comment)), 500, '') : 'Synced quietly by extension.',
-        ]);
+        $note = $comment !== null ? Str::limit(trim(strip_tags($comment)), 250, '') : '';
+        app(OrderStageService::class)->moveQuietly($order, $stage, $note !== '' ? $note : 'Synced quietly by extension.');
     }
 
     /**
@@ -766,6 +819,80 @@ class ModuleOrdersWrite
         return $out;
     }
 
+    /**
+     * Move the date of an order (requires orders.date). History and comments move by the same time.
+     *
+     * @param  string  $date  Y-m-d H:i[:s] in the time zone of the server, not in the future
+     * @return string the former date
+     */
+    public function setPlacedAt(int $orderId, string $date): string
+    {
+        $this->assertCap(Capabilities::ORDERS_DATE);
+        $order = $this->findOrder($orderId);
+        try {
+            $to = \Illuminate\Support\Carbon::createFromFormat(strlen(trim($date)) > 16 ? 'Y-m-d H:i:s' : 'Y-m-d H:i', trim($date));
+        } catch (\Throwable) {
+            $to = null;
+        }
+        if (! $to) {
+            throw ValidationException::withMessages(['date' => 'Give the date as 2027-01-31 14:30.']);
+        }
+        if (strlen(trim($date)) <= 16) {
+            $to->second(0);
+        }
+        $before = app(\App\Domain\Order\Services\OrderRemovalService::class)->moveDate($order, $to);
+        wento_action('order.save', 'after', ['id' => (int) $order->id, 'order_id' => (int) $order->id, 'number' => (string) $order->number, 'status' => (string) $order->status, 'payment_status' => (string) $order->payment_status]);
+
+        return $before;
+    }
+
+    /** Why an order cannot be deleted, or null (requires orders.delete). */
+    public function deleteRefusal(int $orderId): ?string
+    {
+        $this->assertCap(Capabilities::ORDERS_DELETE);
+
+        return app(\App\Domain\Order\Services\OrderRemovalService::class)->refusal($this->findOrder($orderId));
+    }
+
+    /**
+     * Delete an order for good (requires orders.delete). The answer holds an encrypted copy for restoreDeleted().
+     *
+     * Money is never moved: refund first when a payment was taken.
+     *
+     * @return array{id: int, number: string, email: string, total: float, restocked: bool, archive: string}
+     */
+    public function delete(int $orderId, bool $restock = false): array
+    {
+        $this->assertCap(Capabilities::ORDERS_DELETE);
+        $order = $this->findOrder($orderId);
+        $payload = ['id' => (int) $order->id, 'order_id' => (int) $order->id, 'number' => (string) $order->number, 'extension' => $this->manifest->id()];
+        $before = wento_action('order.delete', 'before', $payload);
+        if (! empty($before['abort']) && is_string($before['abort'])) {
+            throw ValidationException::withMessages(['id' => $before['abort']]);
+        }
+        $done = app(\App\Domain\Order\Services\OrderRemovalService::class)->delete($order, $restock);
+        wento_action('order.delete', 'after', $payload + ['restocked' => $done['restocked']]);
+
+        return $done;
+    }
+
+    /** Put an order back that delete() removed (requires orders.delete). Returns its id. */
+    public function restoreDeleted(string $archive): int
+    {
+        $this->assertCap(Capabilities::ORDERS_DELETE);
+        $id = app(\App\Domain\Order\Services\OrderRemovalService::class)->restore($archive);
+        wento_action('order.restore', 'after', ['id' => $id, 'order_id' => $id, 'extension' => $this->manifest->id()]);
+
+        return $id;
+    }
+
+    protected function assertCap(string $capability): void
+    {
+        if (! $this->manifest->can($capability)) {
+            throw new InvalidArgumentException('This app did not declare '.$capability.'.');
+        }
+    }
+
     protected function findOrder(int $orderId): Order
     {
         $order = Order::query()->find($orderId);
@@ -998,8 +1125,14 @@ class ModuleOrdersWrite
             'number' => (string) $order->number,
             'email' => (string) $order->email,
             'status' => (string) $order->status,
+            'channel' => (string) $order->channel,
+            'customer_id' => $order->customer_id ? (int) $order->customer_id : null,
+            'created_at' => $order->created_at?->toIso8601String(),
             'currency_code' => (string) $order->currency_code,
+            'currency_rate' => (float) ($order->currency_rate ?: 1),
             'subtotal' => (float) $order->subtotal,
+            'discount_total' => (float) $order->discount_total,
+            'fee_total' => (float) $order->fee_total,
             'tax_total' => (float) $order->tax_total,
             'shipping_total' => (float) $order->shipping_total,
             'grand_total' => (float) $order->grand_total,

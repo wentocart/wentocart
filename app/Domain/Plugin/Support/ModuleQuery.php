@@ -17,7 +17,7 @@ class ModuleQuery
             'categories', 'category_translations',
             'brands', 'brand_translations',
             'suppliers', 'supplier_translations',
-            'attributes', 'attribute_values', 'product_combinations', 'warehouses',
+            'attributes', 'attribute_translations', 'attribute_values', 'attribute_value_translations', 'product_variants', 'warehouses',
         ],
         Capabilities::CMS_READ => [
             'cms_pages', 'cms_page_translations', 'url_rewrites', 'languages',

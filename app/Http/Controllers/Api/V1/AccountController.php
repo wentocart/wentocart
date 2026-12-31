@@ -1110,7 +1110,10 @@ class AccountController extends Controller
         $groupId = (string) ($customer->customer_group_id ?: '');
         $groupCode = strtoupper(trim((string) ($customer->customer_group ?? '')));
 
-        $vouchers = DiscountRule::query()->live()->with('conditions')->orderBy('priority')->orderBy('id')->get()
+        // Extensions can make many codes: load only the ones bound to a customer or a group.
+        $vouchers = DiscountRule::query()->live()
+            ->whereHas('conditions', fn ($query) => $query->whereIn('type', ['customer', 'customer_group']))
+            ->with('conditions')->orderBy('priority')->orderBy('id')->get()
             ->filter(function (DiscountRule $rule) use ($id, $groupId, $groupCode) {
                 $customerConds = $rule->conditions->where('type', 'customer');
                 $groupConds = $rule->conditions->where('type', 'customer_group');

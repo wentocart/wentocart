@@ -13,6 +13,7 @@ class AdminGraphqlWave152Test extends TestCase
 
     public function test_storefront_key_quota_shared_across_shop_graphql_and_rest_catalog(): void
     {
+        $this->travelTo(now()->startOfHour()->addMinutes(5));
         $this->seed();
         $admin = Admin::query()->firstOrFail();
 
@@ -34,6 +35,7 @@ class AdminGraphqlWave152Test extends TestCase
         $rest->assertOk();
         $this->assertSame('2', $rest->headers->get('X-RateLimit-Limit'));
 
+        $this->travel(10)->minutes();
         $blocked = $this->withHeader('X-STOREFRONT-KEY', $plain)->getJson('/api/v1/catalog/categories');
         $blocked->assertStatus(429);
         $this->assertSame('rate_limit_exceeded', $blocked->json('error'));

@@ -51,6 +51,8 @@ class PluginManifest
          * the provider and the flag is removed.
          */
         public readonly bool $experimental = false,
+        /** @var list<string> "browser_permissions": ["microphone", "camera", "geolocation"] in app.json, for the storefront only (requires security.csp) */
+        public readonly array $browserPermissions = [],
     ) {}
 
     public function id(): string
@@ -228,6 +230,7 @@ class PluginManifest
             signature: isset($raw['signature']) && is_string($raw['signature']) ? trim($raw['signature']) : null,
             tables: $tables,
             experimental: ($raw['experimental'] ?? false) === true,
+            browserPermissions: array_values(array_intersect(['microphone', 'camera', 'geolocation'], array_filter((array) ($raw['browser_permissions'] ?? []), 'is_string'))),
         );
     }
 

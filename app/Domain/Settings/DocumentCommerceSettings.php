@@ -2,6 +2,9 @@
 
 namespace App\Domain\Settings;
 
+use App\Domain\Plugin\HookCatalog;
+use App\Support\Hooks\HookManager;
+
 final class DocumentCommerceSettings
 {
     public const DEFAULT_INVOICE_FORMAT = 'INV-{number}';
@@ -161,6 +164,9 @@ final class DocumentCommerceSettings
         }
         $seq = DocumentSequence::next($sequence, $start);
         $number = str_replace('{number}', (string) $seq, $format);
+        if ($key === 'invoice_number') {
+            $number = self::filteredInvoiceNumber($order, $seq, $number);
+        }
         $details[$key] = $number;
         $order->fulfillment_details = $details;
         if ($order->exists) {
@@ -168,6 +174,29 @@ final class DocumentCommerceSettings
         }
 
         return $number;
+    }
+
+    /** Let an extension format the number. A malformed number, or one that another order has, is ignored. */
+    private static function filteredInvoiceNumber(\App\Domain\Order\Models\Order $order, int $sequence, string $number): string
+    {
+        $result = HookManager::fire(HookCatalog::FILTER_INVOICE_NUMBER, [
+            'sequence' => $sequence,
+            'number' => $number,
+            'order_id' => $order->exists ? (int) $order->id : null,
+            'order_number' => (string) $order->number,
+            'order_date' => $order->created_at?->toIso8601String(),
+            'store_id' => $order->store_id ? (int) $order->store_id : null,
+        ]);
+        $own = $result['number'] ?? null;
+        if (! is_string($own) || $own === $number || preg_match('#^[A-Za-z0-9][A-Za-z0-9 ._/-]{0,47}$#D', $own) !== 1) {
+            return $number;
+        }
+        $taken = \App\Domain\Order\Models\Order::query()->withoutGlobalScope('shop')
+            ->where('fulfillment_details->invoice_number', $own)
+            ->when($order->exists, fn ($query) => $query->whereKeyNot($order->id))
+            ->exists();
+
+        return $taken ? $number : $own;
     }
 
     /**

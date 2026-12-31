@@ -29,6 +29,8 @@ final class ActionCatalog
         'order.status',
         'order.cancel',
         'order.refund',
+        'order.delete',
+        'order.restore',
         'checkout.place',
         'quote.request',
         'review.submit',

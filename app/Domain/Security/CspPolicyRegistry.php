@@ -99,6 +99,37 @@ final class CspPolicyRegistry
         }
     }
 
+    /** Whether an enabled extension of this shop asks for a browser permission ("browser_permissions" in app.json). */
+    public static function extensionWants(string $permission): bool
+    {
+        return in_array($permission, self::extensionPermissions(), true);
+    }
+
+    /** @return list<string> browser permissions that the enabled extensions of this shop ask for */
+    public static function extensionPermissions(): array
+    {
+        $wanted = [];
+        try {
+            if (! \Illuminate\Support\Facades\Schema::hasTable('plugins')) {
+                return [];
+            }
+            $registry = app(PluginRegistry::class);
+            foreach (InstalledPlugin::query()->where('is_enabled', true)->get() as $row) {
+                if (! self::enabledForCurrentShop($row)) {
+                    continue;
+                }
+                $manifest = $registry->find($row->vendor, $row->name);
+                if ($manifest && $manifest->can(Capabilities::SECURITY_CSP)) {
+                    $wanted = array_merge($wanted, $manifest->browserPermissions);
+                }
+            }
+        } catch (\Throwable) {
+            return [];
+        }
+
+        return array_values(array_unique($wanted));
+    }
+
     /**
      * @param  array<string, list<string>>  $base
      * @param  array<string, list<string>>  $extension

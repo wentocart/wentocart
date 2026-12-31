@@ -46,7 +46,7 @@ return [
 
     'table_prefix' => wento_db_prefix(),
 
-    'version' => '1.1.0',
+    'version' => '1.2.0',
 
     'requires' => [
         'php' => '8.3.0',

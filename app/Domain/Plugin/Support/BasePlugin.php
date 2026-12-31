@@ -118,6 +118,11 @@ abstract class BasePlugin
         return $this->ctx->orders();
     }
 
+    protected function discounts(): ModuleDiscounts
+    {
+        return $this->ctx->discounts();
+    }
+
     protected function marketplace(): ModuleMarketplace
     {
         return $this->ctx->marketplace();

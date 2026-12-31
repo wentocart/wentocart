@@ -46,6 +46,37 @@ function wrapper_setup_ready(): bool
     return is_file(__DIR__.DIRECTORY_SEPARATOR.'setup'.DIRECTORY_SEPARATOR.'index.php');
 }
 
+/**
+ * WentoCart version of this package, read from the shop itself so it never needs a manual update.
+ * Null when it cannot be read; the page then leaves it out.
+ */
+function wrapper_shop_version(): ?string
+{
+    static $version = false;
+    if ($version !== false) {
+        return $version;
+    }
+
+    $config = null;
+    $unpacked = __DIR__.DIRECTORY_SEPARATOR.'config'.DIRECTORY_SEPARATOR.'wento.php';
+    if (is_file(wrapper_shop_archive()) && class_exists('ZipArchive')) {
+        $zip = new ZipArchive();
+        if ($zip->open(wrapper_shop_archive()) === true) {
+            $config = $zip->getFromName('config/wento.php');
+            if ($config === false) {
+                $config = $zip->getFromName('./config/wento.php');
+            }
+            $zip->close();
+        }
+    } elseif (is_file($unpacked)) {
+        $config = file_get_contents($unpacked);
+    }
+
+    return $version = preg_match('/^\s*\'version\'\s*=>\s*\'([0-9][0-9A-Za-z.+-]*)\'/m', (string) $config, $match) === 1
+        ? $match[1]
+        : null;
+}
+
 function wrapper_node_version(): ?string
 {
     $null = wrapper_is_windows() ? '2>NUL' : '2>/dev/null';
@@ -122,6 +153,18 @@ function wrapper_compatibility(): array
             'hint' => $archiveOk ? null : 'Unzip the customer wentocart.zip into this folder so '.SETUP_SHOP_ARCHIVE.' sits next to the installer, then click Refresh check.',
         ],
     ];
+
+    $shopVersion = wrapper_shop_version();
+    if ($shopVersion !== null) {
+        array_unshift($rows, [
+            'id' => 'wentocart_version',
+            'label' => 'WentoCart version',
+            'value' => $shopVersion,
+            'ok' => true,
+            'status' => 'Included',
+            'hint' => null,
+        ]);
+    }
 
     $ready = true;
     foreach ($rows as $row) {
@@ -244,6 +287,7 @@ function wrapper_render_install_guide(string $root): void
 function wrapper_render_page(array $page): void
 {
     $brand = (string) ($page['brand'] ?? 'WentoCart');
+    $version = wrapper_shop_version();
     $steps = is_array($page['steps'] ?? null) ? $page['steps'] : [];
     $heading = (string) ($page['heading'] ?? '');
     $paragraphs = is_array($page['paragraphs'] ?? null) ? $page['paragraphs'] : [];

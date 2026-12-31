@@ -104,6 +104,12 @@ class PluginContext
         return new ModuleOrdersWrite($this->manifest);
     }
 
+    /** Voucher codes of this app (requires discounts.write). */
+    public function discounts(): ModuleDiscounts
+    {
+        return new ModuleDiscounts($this->manifest);
+    }
+
     public function pdf(): ModulePdf
     {
         return new ModulePdf($this->manifest);

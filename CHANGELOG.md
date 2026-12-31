@@ -4,6 +4,46 @@ Notable changes to WentoCart are recorded here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version numbers follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-31
+
+New functions for extensions: voucher codes, order date, order deletion, old carts, unused pictures, microphone, camera and location, and everything that connectors for marketplaces, carriers and accounting need. Extensions that worked on 1.1.0 need no change.
+
+### Added
+
+- **Extension SDK, voucher codes:** `discounts()` lets a certified extension create one or many codes, change, switch off and delete them, see who used them, and give a use back after a cancelled order. An extension reaches only its own codes (`discounts.write`). With `discounts.read` it can also list the shop's codes and calculate what they would save for a cart.
+- **Extension SDK, orders:** `setPlacedAt()` changes the date of an order together with its history (`orders.date`). `deleteRefusal()`, `delete()` and `restoreDeleted()` remove an order for good, with an encrypted copy to put it back (`orders.delete`). New hooks `order.delete` and `order.restore`; an extension can stop a deletion.
+- **Extension SDK, carts:** `old()`, `delete()` and `removeVoucher()`.
+- **Extension SDK, pictures:** find uploaded pictures that nothing in the shop uses, move them aside, put them back or delete them (`media.clean`).
+- **Microphone, camera and location for extensions:** an extension can ask for them with `browser_permissions` in `app.json`. They are open only on the storefront and only while such an extension is enabled.
+- **Extension SDK, outside calls:** `http()` can send PATCH and HEAD, raw text such as XML, and files, and returns the response headers.
+- **Extension SDK, stock:** `updateStock()` sets the stock of one variant and accepts decimals. Warehouses follow, and the change is in the stock history.
+- **Extension SDK, imported orders:** `createImported()` takes discount, fee, currency rate, payment and delivery method and the real date, and with `book_stock` takes the goods out of stock.
+- **Extension SDK, variants:** `product_variants` and the names of attributes and values can be read with `query()`; `listProductCombinations()` also returns barcode, sale price and image.
+
+### Changed
+
+- **Installer:** the first page shows which WentoCart version will be installed. It is read from the package itself.
+- My account → vouchers loads only codes that belong to the customer or a customer group, so shops with thousands of codes stay fast.
+
+### Fixed
+
+- **Cart:** a second variant of the same product (or another booking date, bundle choice or personalisation) no longer ends in an error 500 on MySQL and MariaDB.
+- **Create order and Edit order in the admin** keep the whole billing address: last name, phone, state and postcode were lost. Company, tax number and the second address line stay too while the address is the same.
+- **Checkout:** carrier prices no longer stay on "Calculating…" after the customer changes country, state or postcode.
+- **Imported orders** of extensions no longer send "Payment received" or an invoice to the buyer, use the exchange rate of the shop instead of 1, and are not cancelled by the unpaid order timeout.
+- **Quiet status change** of extensions (`setStatusQuiet`) failed on MySQL and MariaDB. A cancelled order now also gives its goods back.
+- **Attributes made by extensions:** `upsertAttributeValue()` failed on every call, and variants showed the code of a value instead of its name. "C" and "C+" stay different values.
+- **Stock with decimals** is no longer cut to a whole number when an extension changes a product, when an order is cancelled or in the total of a product with variants.
+- **`filter.invoice.number`** was listed but never called. A malformed number, or one that another order has, is ignored.
+- **Storefront API keys:** the hourly request limit forgot its count after one second, so it hardly limited anything.
+- **Extension scripts and styles:** the limit of 20 files now counts for each extension, not for all extensions together, so shops with many extensions load all of them.
+
+### Upgrade notes
+
+- The upgrade adds the column `extension` to `discount_rules`. Existing vouchers are not changed.
+- The upgrade removes the unique key on cart and product from `cart_items`. Existing carts are not changed.
+- The new rights are for certified extensions only. The merchant sees them before switching an extension on.
+
 ## [1.1.0] — 2026-12-23
 
 Zero-core-edit theme architecture, security-hardened extension hooks/slots, and a multi-image product upload fix.

@@ -232,12 +232,15 @@ export default function Checkout() {
         return [];
     });
 
+    const carrierRequestRef = useRef(0);
     const fetchCarrierRates = useCallback((addressOverride) => {
         const addr = addressOverride || form.shipping_address;
         const country = addr?.country_code || countries[0]?.code || 'US';
         const postal = addr?.postal_code || '';
         const state = addr?.state || '';
         const city = addr?.city || '';
+        // Only the answer for the latest address counts.
+        const requestId = ++carrierRequestRef.current;
 
         api.get('/checkout/carrier-rates', {
             params: {
@@ -247,6 +250,9 @@ export default function Checkout() {
                 city: city,
             },
         }).then((res) => {
+            if (requestId !== carrierRequestRef.current) {
+                return;
+            }
             const rates = res.data?.rates || [];
             if (!rates.length) {
                 setOptions((prev) => ({
@@ -273,6 +279,9 @@ export default function Checkout() {
                 }),
             }));
         }).catch(() => {
+            if (requestId !== carrierRequestRef.current) {
+                return;
+            }
             setOptions((prev) => ({
                 ...prev,
                 shipping_methods: (prev.shipping_methods || []).map((m) =>
@@ -283,6 +292,10 @@ export default function Checkout() {
     }, [form.shipping_address, countries]);
 
     const prevCarrierAddrRef = useRef('');
+    const carrierTimerRef = useRef(null);
+    const latestCarrierFetchRef = useRef(null);
+    latestCarrierFetchRef.current = () => fetchCarrierRates(form.shipping_address);
+    useEffect(() => () => clearTimeout(carrierTimerRef.current), []);
     useEffect(() => {
         const addrKey = `${form.shipping_address.country_code || ''}|${form.shipping_address.postal_code || ''}|${form.shipping_address.state || ''}`;
         if (!prevCarrierAddrRef.current) {
@@ -310,11 +323,11 @@ export default function Checkout() {
             ),
         }));
 
-        const timer = setTimeout(() => {
-            fetchCarrierRates(form.shipping_address);
-        }, 350);
-        return () => clearTimeout(timer);
-    }, [form.shipping_address.country_code, form.shipping_address.postal_code, form.shipping_address.state, options.shipping_methods, fetchCarrierRates]);
+        // This effect runs again as soon as the options change (just above), so its cleanup must not stop the timer.
+        carrierRequestRef.current += 1;
+        clearTimeout(carrierTimerRef.current);
+        carrierTimerRef.current = setTimeout(() => latestCarrierFetchRef.current?.(), 350);
+    }, [form.shipping_address.country_code, form.shipping_address.postal_code, form.shipping_address.state, options.shipping_methods]);
 
     const loadCheckoutOptions = useCallback(() => {
         setOptionsLoading(true);

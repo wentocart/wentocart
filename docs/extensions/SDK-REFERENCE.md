@@ -1,4 +1,4 @@
-# SDK reference (1.1.0)
+# SDK reference (1.2.0)
 
 Everything an app reaches through `$this->context()` (or `$this->ctx` in controllers). Each accessor checks the capability it needs; a missing capability throws.
 
@@ -13,14 +13,15 @@ Source of truth: `App\Domain\Plugin\Support\PluginContext` and the `Module*` cla
 | `cache()` | — | `update` (per-app cache) |
 | `tables()` | `tables.own` | `rows`, `count`, `insert`, `insertOrIgnore`, `save`, `update`, `delete`, `transaction` |
 | `query()` | `catalog.read` / `customers.read` / `cms.read` / `reviews.read` | `rows`, `rowsSince`, `rowsAfter`, `count`, `aggregate` |
-| `catalog()` | `catalog.read` / `catalog.write` | products, copy, images, combinations, components, stock, `feed`, `listGroupPrices`, `replaceGroupPrices` |
+| `catalog()` | `catalog.read` / `catalog.write` | products, copy, images, combinations, components, stock (`updateStock($id, 2.5, $variantId)` since 1.2.0), `feed`, `listGroupPrices`, `replaceGroupPrices` |
 | `customers()` | `customers.read` / `customers.write` | `search`, `find`, `findByEmail`, `createCustomer`, groups, `setEnabled`, `setProfile`, `upsertAddress`, `isEmailVerified`, `markEmailVerified`, `sendVerificationEmail` (use these for email verification, not `setEnabled`) |
-| `orders()` | `orders.write` (reads: `orders.read` or `orders.write`) | payments, fulfillment, stages, `createImported`, `splitOrder`, `createShipment`, `updateShipment`, `listShipments` |
-| `carts()` | `carts.read` / `carts.write` | `abandoned`, `find`, `setMeta`, `addItem`, `removeItem`, `updateItemQuantity`, `clear` |
+| `orders()` | `orders.write` (reads: `orders.read` or `orders.write`) | payments, fulfillment, stages, `createImported`, `splitOrder`, `createShipment`, `updateShipment`, `listShipments`; since 1.2.0 `setPlacedAt` (`orders.date`), `deleteRefusal`, `delete`, `restoreDeleted` (`orders.delete`) |
+| `carts()` | `carts.read` / `carts.write` | `abandoned`, `find`, `setMeta`, `addItem`, `removeItem`, `updateItemQuantity`, `clear`; since 1.2.0 `old`, `delete`, `removeVoucher` |
+| `discounts()` | `discounts.write` / `discounts.read` | since 1.2.0, see [Voucher codes](#voucher-codes) |
 | `meta()` | — | `get`, `set`, `all`, `forget` |
 | `mail()` | `mail.send` | `sendTemplate`, `listTemplates` |
 | `pdf()` | `documents.pdf` | `renderHtml`, `mail` |
-| `media()` | — | `uploadRecord`, `deleteUpload`, `storePublicImage`, `storePrivateFile` |
+| `media()` | — | `uploadRecord`, `deleteUpload`, `storePublicImage`, `storePrivateFile`; since 1.2.0 `pictures`, `pictureFolders`, `trashPictures`, `restorePicture`, `purgePicture` (`media.clean`) |
 | `wishlist()` | `wishlist.read` / `wishlist.write` | `idsFor`, `add`, `remove`, `clear` |
 | `checkout()` | `checkout.adjust` / `checkout.*.filter` | `adjust`, `filterPayments`, `filterShipping` |
 | `schedule()` | `schedule.tick` | `onTick` |
@@ -28,7 +29,7 @@ Source of truth: `App\Domain\Plugin\Support\PluginContext` and the `Module*` cla
 | `queue()` | `queue.jobs` | `handle`, `dispatch` |
 | `auth()` | `auth.*` | login resolve, register, social and magic login |
 | `marketplace()` | `marketplace.read` / `.write` | sellers, products, orders, payouts, ledger |
-| `payments()` / `shipping()` / `http()` | certified | drivers and outbound calls |
+| `payments()` / `shipping()` / `http()` | certified | drivers and outbound calls, see [Outside calls](#outside-calls) |
 | `t($key, $replace, $locale)` | — | strings from `lang/{locale}.json` |
 
 ## Own tables
@@ -126,6 +127,61 @@ do {
 | `due_now` | Part of the total paid today (deposits, partial payment) |
 
 Each row also has `code`, `label` and `amount`.
+
+## Voucher codes
+
+Since 1.2.0, for certified apps. An app reaches only the codes it made itself; codes and rules of the merchant or of other apps are never changed.
+
+```php
+$voucher = $this->context()->discounts()->create([
+    'name' => 'Birthday', 'action' => 'percent', 'value' => 10, 'prefix' => 'BDAY-',
+    'max_uses' => 1, 'customer_ids' => [$customerId], 'expires_at' => '2027-02-28 23:59',
+]);
+$voucher['code']; // BDAY-7KQ2M9XA
+```
+
+With `discounts.write`: `create`, `createMany` (all codes or none), `find`, `findByCode`, `codeTaken`, `page`, `update`, `setEnabled`, `delete`, `uses`, `giveBack` (after a cancelled order). With `discounts.read`: `shopCodes`, `customerCodes` and `preview`, which says what codes would save for a cart without changing it.
+
+## Order date and order deletion
+
+Since 1.2.0, for certified apps. `orders()->setPlacedAt($id, '2026-11-02 10:15')` moves an order with its history. `orders()->delete($id, $restock)` removes an order for good and returns an encrypted `archive`; `restoreDeleted($archive)` puts it back. Ask `deleteRefusal($id)` first. Money is never moved. Extensions can stop a deletion in `action.order.delete.before` and clean up in `action.order.delete.after`.
+
+## Unused pictures
+
+Since 1.2.0, for certified apps. `media()->pictures($folder)` lists uploaded pictures that no text of the database mentions. It reads the whole database once, so call it from a button or a task. `trashPictures()` checks each one again and moves it to a private folder; `restorePicture()` and `purgePicture()` finish the job.
+
+## Microphone, camera and location
+
+Since 1.2.0, `"browser_permissions": ["microphone", "camera", "geolocation"]` in `app.json` (with `security.csp`) lets the shop's own storefront pages ask the visitor for them while the app is enabled. List only what you need. The admin never allows them.
+
+## Outside calls
+
+```php
+$answer = $this->context()->http()->request('PATCH', $url, ['json' => ['price' => 10], 'headers' => ['Authorization' => 'Bearer '.$token]]);
+$answer['status']; $answer['json']; $answer['body'];
+$answer['headers']['link']; // since 1.2.0, names in lower case
+
+$http->request('POST', $url, ['body' => $xml, 'content_type' => 'text/xml; charset=utf-8']); // since 1.2.0
+$http->request('POST', $url, ['files' => [['name' => 'image', 'contents' => $bytes, 'filename' => 'a.png', 'type' => 'image/png']], 'form' => ['model' => 'x']]); // since 1.2.0
+```
+
+Methods: GET, POST, PUT and DELETE; since 1.2.0 also PATCH and HEAD. Give one body: `json`, `form`, `body` or `files` (with `form` for text fields). Other options: `query`, `basic_auth`, `timeout`. Only public https addresses are allowed, and redirects are not followed.
+
+## Orders from other channels
+
+```php
+$id = $orders->createImported([
+    'number' => 'AMZ-702-1', 'email' => $email, 'paid' => true, 'currency' => 'EUR', 'placed_at' => '2026-12-30T09:12:00Z',
+    'total' => 20, 'shipping' => 2, 'discount' => 3, 'fee' => 1, 'payment_method' => 'bank_transfer', 'shipping_method' => 'flat',
+    'book_stock' => true,
+    'items' => [['product_id' => 5, 'combination_id' => 12, 'sku' => 'TS-RED', 'name' => 'T-shirt', 'qty' => 2, 'unit_price' => 10]],
+]);
+$orders->setStatusQuiet($id, 'shipped', 'Shipped by Amazon');
+```
+
+Neither call writes to the buyer. A number that exists already returns that order, so a repeated import is safe. Use `book_stock` for orders sold just now, not for old ones; the goods may push the stock below zero, because they are sold. Since 1.2.0: `discount`, `fee`, `currency_rate`, `payment_method`, `shipping_method` (id or code), `placed_at` as the date of the order, and `book_stock`.
+
+Your own stock changes come back in `action.inventory.changed` with the reference `ext:{vendor}/{name}` (and `#combo:{id}` for a variant). Skip those to avoid a loop.
 
 ## Webhooks from outside services
 

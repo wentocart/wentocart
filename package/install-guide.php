@@ -21,6 +21,7 @@ $stepNumber = 1;
         <div class="brand">
             <img class="brand-logo" src="<?= htmlspecialchars($logoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="" width="40" height="40">
             <strong><?= htmlspecialchars($brand, ENT_QUOTES, 'UTF-8') ?></strong>
+            <?php if (! empty($version)): ?><span class="brand-version">v<?= htmlspecialchars($version, ENT_QUOTES, 'UTF-8') ?></span><?php endif; ?>
         </div>
         <a class="help" href="https://wentocart.com/documentation/" target="_blank" rel="noopener">Need help?</a>
     </header>

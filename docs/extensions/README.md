@@ -89,4 +89,6 @@ Default install/enable matrix: `config('wento.apps.defaults')` (applied on fresh
 
 **1.1.0 SDK** (own tables, meta, shipments, feed, group prices, tax adjustments, webhooks, background jobs, language files, email templates, lifecycle callbacks): see [SDK-REFERENCE.md](SDK-REFERENCE.md).
 
+**1.2.0 SDK** (voucher codes, order date and deletion, old carts, unused pictures, microphone, camera and location, outside calls, orders from other channels): same page.
+
 **Shipped for Prime + Partial Payment + common catalog modules:** `catalog.write`, `customers.write`, `mail.send`, `checkout.adjust`, `checkout.payment.filter`, `checkout.shipping.filter`, `orders.write`, `documents.pdf`, `auth.login.resolve`, cart/checkout slots.

@@ -27,9 +27,19 @@ class SecurityHeaders
         // (the https origins they list under frame-src in app.json).
         $paymentOrigins = CspPolicyRegistry::paymentFrameOrigins();
         $quoted = implode(' ', array_map(static fn (string $origin): string => '"'.$origin.'"', $paymentOrigins));
-        $response->headers->set('Permissions-Policy', $paymentOrigins === []
-            ? 'camera=(), microphone=(), geolocation=(), payment=()'
-            : 'camera=(), microphone=(), geolocation=(), payment=(self '.$quoted.'), encrypted-media=(self '.$quoted.')');
+        // Extensions for voice, try-on or local delivery: the shop's own pages may ask the visitor for the microphone,
+        // the camera or the location; the admin never.
+        // Only documents can ask, so data answers skip the lookup.
+        $inAdmin = str_starts_with((string) $request->route()?->getName(), 'admin.');
+        $isPage = str_contains((string) $response->headers->get('Content-Type', 'text/html'), 'html');
+        $wanted = ! $inAdmin && $isPage ? CspPolicyRegistry::extensionPermissions() : [];
+        $asks = implode(', ', array_map(
+            static fn (string $name): string => $name.'='.(in_array($name, $wanted, true) ? '(self)' : '()'),
+            ['camera', 'microphone', 'geolocation'],
+        ));
+        $response->headers->set('Permissions-Policy', $asks.', '.($paymentOrigins === []
+            ? 'payment=()'
+            : 'payment=(self '.$quoted.'), encrypted-media=(self '.$quoted.')'));
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
         $response->headers->set('Cross-Origin-Opener-Policy', 'same-origin');
 

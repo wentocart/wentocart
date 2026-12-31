@@ -1031,6 +1031,35 @@ class CartService
         return $rule;
     }
 
+    /**
+     * What voucher codes would bring for this cart, without changing it. Amounts in the default currency.
+     * gain: how much less the customer pays than without any code, after automatic cart discounts.
+     *
+     * @param  iterable<DiscountRule>  $rules
+     * @return array{subtotal: float, applied: ?int, applied_gain: float, rules: array<int, array{reason: string, missing_amount: float, missing_qty: int, amount: float, gain: float}>}
+     */
+    public function previewCoupons(Cart $cart, iterable $rules): array
+    {
+        $cart = Cart::query()->with(['items.product.categories', 'customer', 'discountRule.conditions'])->find($cart->id) ?? $cart;
+        $context = DiscountContext::current($cart->customer);
+        $lines = $this->catalogLines($cart, $context);
+        $context->cartSubtotal = (float) array_sum(array_map(static fn (array $line): float => (float) $line['line_total'], $lines));
+        $with = function (?DiscountRule $rule) use ($cart, $context, $lines): float {
+            $cart->setRelation('discountRule', $rule);
+
+            return (float) $this->discounts->cartReduction($cart, $context, $lines)['amount'];
+        };
+        $applied = $cart->discountRule;
+        $plain = $with(null);
+        $out = ['subtotal' => round($context->cartSubtotal, 2), 'discount' => round($applied ? $with($applied) : $plain, 2), 'applied' => $applied ? (int) $applied->id : null, 'applied_gain' => $applied ? round(max(0, $with($applied) - $plain), 2) : 0.0, 'rules' => []];
+        foreach ($rules as $rule) {
+            $told = $this->discounts->explain($rule, $context, $lines);
+            $out['rules'][(int) $rule->id] = $told + ['gain' => $told['reason'] === '' ? round(max(0, $with($rule) - $plain), 2) : 0.0];
+        }
+
+        return $out;
+    }
+
     protected function couponLockKey(?string $clientKey): ?string
     {
         $clientKey = trim((string) $clientKey);

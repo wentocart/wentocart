@@ -26,7 +26,7 @@ final class StorefrontApiKeyRateLimit
 
         $max = (int) $max;
         $bucket = 'wento:sfkey:hour:'.$key->id.':'.now()->format('YmdH');
-        $secondsToHour = max(1, now()->endOfHour()->diffInSeconds(now()) + 1);
+        $secondsToHour = max(1, (int) now()->diffInSeconds(now()->endOfHour()) + 1);
 
         if (RateLimiter::tooManyAttempts($bucket, $max)) {
             $retry = $secondsToHour;

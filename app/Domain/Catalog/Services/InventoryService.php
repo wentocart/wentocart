@@ -246,6 +246,7 @@ class InventoryService
         ?Warehouse $warehouse = null,
         ?int $combinationId = null,
         ?array $componentSelection = null,
+        bool $alreadySold = false,
     ): void {
         if ($qty <= 0 || ! InventorySettings::enabled()) {
             return;
@@ -258,7 +259,8 @@ class InventoryService
                     $qty * $move['qty'],
                     $action,
                     $reference.'#comp:'.$move['product']->id,
-                    $warehouse
+                    $warehouse,
+                    alreadySold: $alreadySold,
                 );
             }
 
@@ -272,7 +274,7 @@ class InventoryService
         };
 
         if ($combinationId && $product->isCombination()) {
-            $this->deductCombination($product, $combinationId, $qty, $action, $reference, $warehouse);
+            $this->deductCombination($product, $combinationId, $qty, $action, $reference, $warehouse, $alreadySold);
 
             return;
         }
@@ -281,7 +283,7 @@ class InventoryService
             return;
         }
 
-        DB::transaction(function () use ($product, $qty, $action, $reference, $warehouse) {
+        DB::transaction(function () use ($product, $qty, $action, $reference, $warehouse, $alreadySold) {
             $locked = Product::query()->whereKey($product->id)->lockForUpdate()->first();
             if (! $locked || ! $locked->manage_stock) {
                 return;
@@ -294,7 +296,8 @@ class InventoryService
             $warehouse = $warehouse ?: $this->pickWarehouse($locked, $qty, $reference);
             $stock = $this->lockLocationStock($locked, $warehouse);
 
-            $allowOversell = InventorySettings::allowNegative() || $locked->allow_backorder;
+            // Sold elsewhere already (marketplace order): book it even when stock ran out in the meantime.
+            $allowOversell = $alreadySold || InventorySettings::allowNegative() || $locked->allow_backorder;
             if (! $allowOversell) {
                 if ($locked->availableStock() < $qty) {
                     throw ValidationException::withMessages([
@@ -334,8 +337,9 @@ class InventoryService
         string $action,
         string $reference,
         ?Warehouse $warehouse,
+        bool $alreadySold = false,
     ): void {
-        DB::transaction(function () use ($product, $combinationId, $qty, $action, $reference, $warehouse) {
+        DB::transaction(function () use ($product, $combinationId, $qty, $action, $reference, $warehouse, $alreadySold) {
             $lockedProduct = Product::query()->whereKey($product->id)->lockForUpdate()->first();
             if (! $lockedProduct) {
                 return;
@@ -352,14 +356,14 @@ class InventoryService
                 ->lockForUpdate()
                 ->first();
 
-            if (! $variant || ! $variant->is_enabled) {
+            if (! $variant || (! $variant->is_enabled && ! $alreadySold)) {
                 throw ValidationException::withMessages([
                     'combination_id' => 'That combination is not available.',
                 ]);
             }
 
             if ($variant->manage_stock) {
-                $allowOversell = InventorySettings::allowNegative() || $variant->allow_backorder;
+                $allowOversell = $alreadySold || InventorySettings::allowNegative() || $variant->allow_backorder;
                 if (! $allowOversell && $variant->availableStock() < $qty) {
                     throw ValidationException::withMessages([
                         'stock' => 'Not enough stock for combination '.($variant->sku ?: '#'.$variant->id).'.',
@@ -864,6 +868,65 @@ class InventoryService
             ['product_id' => $product->id, 'warehouse_id' => $warehouse->id],
             ['qty' => max(0, $qty), 'reserved_qty' => max(0, $reserved)]
         );
+    }
+
+    /**
+     * Set the stock of a product, or of one variant, to a counted number. Warehouses follow, the change is recorded.
+     */
+    public function setStock(Product $product, float $qty, ?int $combinationId = null, ?string $reference = null): void
+    {
+        $qty = max(0.0, round($qty, 3));
+        DB::transaction(function () use ($product, $qty, $combinationId, $reference): void {
+            $locked = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $row = $locked;
+            if ($combinationId) {
+                $row = ProductVariant::query()->where('product_id', $locked->id)->whereKey($combinationId)->lockForUpdate()->first();
+                if (! $row) {
+                    throw ValidationException::withMessages(['combination_id' => 'That combination does not belong to this product.']);
+                }
+            }
+            $delta = round($qty - (float) $row->stock_qty, 3);
+            $changes = ['stock_qty' => $qty];
+            if ($qty <= 0 && ! $row->allow_backorder) {
+                $changes['stock_status'] = 'out_of_stock';
+            } elseif ($qty > 0 && $row->stock_status === 'out_of_stock') {
+                $changes['stock_status'] = 'in_stock';
+            }
+            $row->update($changes);
+            if ($combinationId) {
+                app(CombinationService::class)->syncParentInventory($locked->fresh());
+            }
+            $warehouseId = $this->matchWarehousesToProduct($locked->fresh());
+            if ($delta != 0.0) {
+                $this->record($locked, InventoryMovement::ACTION_ADJUSTMENT, $delta, $reference !== null && $combinationId ? $reference.'#combo:'.$combinationId : $reference, $warehouseId);
+            }
+        });
+    }
+
+    /** Bring the warehouse stock in line with the product total: add to one warehouse, take from the fullest first. */
+    protected function matchWarehousesToProduct(Product $product): int
+    {
+        $target = $this->pickWarehouse($product, 0);
+        $rows = WarehouseStock::query()->where('product_id', $product->id)->lockForUpdate()->get()->sortByDesc(fn (WarehouseStock $row) => (float) $row->qty);
+        // Without any stock in a warehouse yet, the first sale seeds it from the product total (lockLocationStock).
+        if (! $rows->contains(fn (WarehouseStock $row) => (float) $row->qty > 0 || (float) $row->reserved_qty > 0)) {
+            return (int) $target->id;
+        }
+        $gap = round((float) $product->stock_qty - (float) $rows->sum(fn (WarehouseStock $row) => (float) $row->qty), 3);
+        if ($gap > 0) {
+            $row = $rows->firstWhere('warehouse_id', $target->id)
+                ?: WarehouseStock::query()->create(['product_id' => $product->id, 'warehouse_id' => $target->id, 'qty' => 0, 'reserved_qty' => 0]);
+            $row->update(['qty' => (float) $row->qty + $gap]);
+        }
+        foreach ($gap < 0 ? $rows : [] as $row) {
+            $take = min(-$gap, max(0.0, (float) $row->qty));
+            if ($take > 0) {
+                $row->update(['qty' => round((float) $row->qty - $take, 3)]);
+                $gap = round($gap + $take, 3);
+            }
+        }
+
+        return (int) $target->id;
     }
 
     public function rollupProductStock(Product $product): void

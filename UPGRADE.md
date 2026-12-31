@@ -4,13 +4,23 @@ Move a live WentoCart shop from one release to another (for example **1.0.0 → 
 
 Fresh installs load `database/schema/mysql-schema.sql`. Live shops apply **additive** patches from `database/upgrades/` only. The full schema dump is never re-imported on a live database.
 
-## From 1.0.0 to 1.1.0 (no SSH needed)
+## From 1.1.0 to 1.2.0
+
+**In the admin:** open **Settings → Advanced → Upgrade** and click **Check for updates**. WentoCart downloads 1.2.0, makes a backup and applies it. Export the database in your hosting panel first, to have a copy outside the shop as well.
+
+**By hand,** also when *Check for updates* cannot reach the release server: follow the steps under *From 1.0.0 to 1.1.0 or later* with the 1.2.0 download. They are the same: only `shop.zip` goes into a live shop, never `wentocart.zip`.
+
+What changes in the database: `discount_rules` gets a column `extension`, and `cart_items` loses its unique key on cart and product, so one cart can hold two variants of a product. Orders, customers, vouchers and open carts stay as they are.
+
+A shop on 1.0.0 can go straight to 1.2.0 with the steps below.
+
+## From 1.0.0 to 1.1.0 or later (no SSH needed)
 
 1.0.0 cannot download new versions itself, so this one upgrade starts with copying files. From 1.1.0 on, **Settings → Advanced → Upgrade → Check for updates** does it in one click.
 
 1. **Back up first.** In your hosting panel, export the database (phpMyAdmin → Export) and download a copy of the shop folder, including `.env`. The upgrade also makes its own backup in step 4, but keep this one in case.
 2. **Copy the new files.** The new shop files are in `shop.zip`, which is inside the download.
-   1. Download `wentocart.zip` (1.1.0) and unzip it **on your computer**.
+   1. Download the current `wentocart.zip` and unzip it **on your computer**.
    2. Upload only the `shop.zip` you find inside to your shop folder (the one that contains `artisan` and `.env`), using your hosting file manager or FTP.
    3. Extract `shop.zip` there, **over** the existing files, and replace them all, including `.htaccess`. Then delete `shop.zip`.
 
